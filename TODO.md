@@ -44,5 +44,5 @@
 
 #
 
-- add more syntetic problems
+- add more synthetic problems
 - add more engineering problems
