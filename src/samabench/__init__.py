@@ -1,2 +1,5 @@
-def hello() -> str:
-    return "Hello from samabench!"
+"""Surrogate Assisted Metaheuristic Algorithm Benchmark."""
+
+from importlib.metadata import version
+
+__version__ = version("samabench")

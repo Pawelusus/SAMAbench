@@ -47,11 +47,3 @@ class Optimizer(ABC):
         """
         # TODO: check if this is good enough - some optimizers
         # need more info (de, pso need info wich element this refers to)
-
-    @abstractmethod
-    def best(self) -> tuple[FloatArray, float]:
-        """Returns the best found point (``x``,, ``y``)
-
-        Returns:
-            tuple[FloatArray, float]: The best point ``x`` and its value ``y``.
-        """
