@@ -45,3 +45,6 @@ out/
 *.tmp
 *.temp
 *.log
+
+# Creator directories and files
+plan*
