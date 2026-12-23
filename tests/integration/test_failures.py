@@ -11,7 +11,7 @@ from hypothesis import strategies as st
 from samabench import cli
 from samabench.app import run_from_config
 from samabench.archive.measured import MeasuredArchive
-from samabench.config.loader import load_config
+from samabench.core.enums import ObjectiveDirection
 from samabench.errors import (
     ComponentError,
     ContractError,
@@ -19,12 +19,8 @@ from samabench.errors import (
     ObjectiveError,
     OutputError,
 )
-from samabench.output.evaluations import EvaluationWriter
-from samabench.output.writers import RunWriters
 from samabench.problems.sphere import Sphere
-from samabench.registry.builtins import optimizers, spaces
-from samabench.runner.experiment import Runner
-from tests.helpers import config
+from tests.helpers import config, make_runner
 
 # Values that are not a finite real number.
 INVALID_NUMBERS = st.one_of(
@@ -39,7 +35,7 @@ INVALID_NUMBERS = st.one_of(
 
 class FailingProblem:
     identity = "failing"
-    objective_direction = "minimize"
+    objective_direction = ObjectiveDirection.MINIMIZE
 
     def __init__(self) -> None:
         self.calls = 0
@@ -55,43 +51,13 @@ class FailingProblem:
 
 class ConstantProblem:
     identity = "constant"
-    objective_direction = "minimize"
+    objective_direction = ObjectiveDirection.MINIMIZE
 
     def __init__(self, result: object) -> None:
         self.result = result
 
     def evaluate_batch(self, candidates: Sequence[Sequence[float]]) -> object:
         return self.result
-
-
-def make_runner(
-    path: Path,
-    problem: Any,
-    *,
-    iterations: int = 4,
-    interval: int | None = 1,
-    batch_size: int = 1,
-) -> tuple[Runner, Path]:
-    out = path.parent / "out"
-    data = config(path, out, iterations, interval)
-    data["optimizer"]["parameters"]["batch_size"] = batch_size
-    path.write_text(json.dumps(data))
-    cfg = load_config(path)
-    space = spaces.create(cfg.space.name, cfg.space.parameters)
-    optimizer = optimizers.create(
-        cfg.optimizer.name,
-        cfg.optimizer.parameters,
-        space=space,
-        seed=cfg.experiment.seed,
-    )
-    return Runner(
-        cfg,
-        space,
-        problem,
-        optimizer,
-        EvaluationWriter(out / "evaluations.jsonl"),
-        RunWriters(out),
-    ), out
 
 
 def test_objective_failure_writes_failed_and_preserves_snapshots(
@@ -151,7 +117,7 @@ def test_cli_prints_the_error_and_its_notes(
 def test_archive_stores_nothing_of_an_invalid_batch(
     invalid: Any, position: int, in_candidate: bool
 ) -> None:
-    archive = MeasuredArchive()
+    archive = MeasuredArchive(ObjectiveDirection.MINIMIZE)
     stored = archive.append_batch(1, [(0.0, 1.0)], [1.0])
     candidates: list[Any] = [(0.0, 1.0), (2.0, 3.0), (4.0, 5.0)]
     values: list[Any] = [1.0, 13.0, 41.0]
@@ -166,7 +132,7 @@ def test_archive_stores_nothing_of_an_invalid_batch(
 
 
 def test_archive_refuses_a_batch_with_a_missing_value() -> None:
-    archive = MeasuredArchive()
+    archive = MeasuredArchive(ObjectiveDirection.MINIMIZE)
     with pytest.raises(ContractError):
         archive.append_batch(1, [(0.0,), (1.0,)], [0.0])
     assert archive.count == 0

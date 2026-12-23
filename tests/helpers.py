@@ -2,6 +2,12 @@ import json
 from pathlib import Path
 from typing import Any
 
+from samabench.config.loader import load_config
+from samabench.output.evaluations import EvaluationWriter
+from samabench.output.writers import RunWriters
+from samabench.registry.builtins import optimizers, spaces
+from samabench.runner.experiment import Runner
+
 
 def config(
     path: Path, out: Path, iterations: int = 5, interval: int | None = 2
@@ -24,3 +30,33 @@ def config(
     }
     path.write_text(json.dumps(d))
     return d
+
+
+def make_runner(
+    path: Path,
+    problem: Any,
+    *,
+    iterations: int = 4,
+    interval: int | None = 1,
+    batch_size: int = 1,
+) -> tuple[Runner, Path]:
+    out = path.parent / "out"
+    data = config(path, out, iterations, interval)
+    data["optimizer"]["parameters"]["batch_size"] = batch_size
+    path.write_text(json.dumps(data))
+    cfg = load_config(path)
+    space = spaces.create(cfg.space.name, cfg.space.parameters)
+    optimizer = optimizers.create(
+        cfg.optimizer.name,
+        cfg.optimizer.parameters,
+        space=space,
+        seed=cfg.experiment.seed,
+    )
+    return Runner(
+        cfg,
+        space,
+        problem,
+        optimizer,
+        EvaluationWriter(out / "evaluations.jsonl"),
+        RunWriters(out),
+    ), out

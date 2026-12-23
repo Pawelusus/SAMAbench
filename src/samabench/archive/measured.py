@@ -6,7 +6,10 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from samabench.core.enums import ObjectiveDirection
 from samabench.errors import ContractError, IssueCode
+
+_FITNESS_SIGNS = {ObjectiveDirection.MINIMIZE: 1.0, ObjectiveDirection.MAXIMIZE: -1.0}
 
 
 def is_finite_number(value: object) -> bool:
@@ -32,19 +35,25 @@ def _is_candidate(row: object) -> bool:
 
 @dataclass(frozen=True, slots=True)
 class Measurement:
-    """The stored record of one objective evaluation."""
+    """The stored record of one objective evaluation.
+
+    ``objective`` is the raw value the problem returned. ``fitness`` is the same value
+    oriented so that lower is always better.
+    """
 
     evaluation_id: int
     iteration: int
     batch_position: int
     candidate: tuple[float, ...]
     objective: float
+    fitness: float
 
 
 @dataclass
 class MeasuredArchive:
     """The append-only store of all measurements of one run."""
 
+    direction: ObjectiveDirection
     _records: list[Measurement] = field(default_factory=list)
 
     def append_batch(
@@ -71,6 +80,8 @@ class MeasuredArchive:
                     f"batch position {position} holds an invalid candidate or value: "
                     f"{candidate!r}, {value!r}",
                 )
+        # The only place where the objective direction is applied.
+        sign = _FITNESS_SIGNS[self.direction]
         first_id = len(self._records) + 1
         records = tuple(
             Measurement(
@@ -79,6 +90,7 @@ class MeasuredArchive:
                 position,
                 tuple(map(float, candidate)),
                 float(value),
+                sign * float(value),
             )
             for position, (candidate, value) in enumerate(
                 zip(candidates, values, strict=True)
@@ -99,7 +111,7 @@ class MeasuredArchive:
 
     @property
     def best(self) -> Measurement | None:
-        """The measurement with the lowest objective value; ties go to the earlier one."""
+        """The measurement with the lowest fitness; ties go to the earlier one."""
         return min(
-            self._records, key=lambda r: (r.objective, r.evaluation_id), default=None
+            self._records, key=lambda r: (r.fitness, r.evaluation_id), default=None
         )
