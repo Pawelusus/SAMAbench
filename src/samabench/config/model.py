@@ -1,143 +1,107 @@
-"""The validated form of a config file, and the checks that produce it."""
+"""The models a config file is validated with, and the issue codes of its errors."""
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
+
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    ValidationError,
+)
+from pydantic_core import ErrorDetails
 
 from samabench.errors import ConfigurationError, IssueCode
 
 
-def _int(
-    value: object, name: str, *, positive: bool = False, nonnegative: bool = False
-) -> int:
-    if isinstance(value, bool) or not isinstance(value, int):
-        codes = {
-            "seed": IssueCode.INVALID_SEED,
-            "iterations": IssueCode.INVALID_ITERATION_COUNT,
-            "snapshot_interval": IssueCode.INVALID_SNAPSHOT_INTERVAL,
-        }
-        raise ConfigurationError(
-            codes.get(name, IssueCode.INVALID_CONFIGURATION),
-            f"{name} must be an integer and not a Boolean",
-        )
-    if positive and value <= 0:
-        raise ConfigurationError(
-            IssueCode.INVALID_ITERATION_COUNT, f"{name} must be positive"
-        )
-    if nonnegative and value < 0:
-        raise ConfigurationError(
-            IssueCode.INVALID_SNAPSHOT_INTERVAL, f"{name} must be non-negative"
-        )
+def _not_blank(value: object) -> object:
+    if isinstance(value, str) and not value.strip():
+        raise ValueError("must not be blank")
     return value
+
+
+def _finite(parameters: dict[str, Any]) -> dict[str, Any]:
+    # The models' ``allow_inf_nan`` does not reach values of type ``Any``.
+    try:
+        json.dumps(parameters, allow_nan=False)
+    except ValueError:
+        raise ValueError("numbers must be finite") from None
+    return parameters
+
+
+class _StrictModel(BaseModel):
+    model_config = ConfigDict(
+        strict=True, extra="forbid", frozen=True, allow_inf_nan=False
+    )
 
 
 @dataclass(frozen=True, slots=True)
 class ComponentConfig:
     """The registered name of one component and its parameters."""
 
-    name: str
-    parameters: dict[str, Any]
+    name: Annotated[str, BeforeValidator(_not_blank)]
+    parameters: Annotated[dict[str, Any], AfterValidator(_finite)]
 
 
-@dataclass(frozen=True, slots=True)
-class ExperimentConfig:
+class ExperimentConfig(_StrictModel):
     """The settings of the run itself."""
 
-    name: str
-    seed: int
-    iterations: int
-    snapshot_interval: int | None
-    output_dir: Path
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+    seed: Annotated[int, Field(ge=0)]
+    iterations: Annotated[int, Field(gt=0)]
+    snapshot_interval: Annotated[int, Field(gt=0)] | None
+    output_dir: Annotated[Path, BeforeValidator(_not_blank)]
 
 
-@dataclass(frozen=True, slots=True)
-class AppConfig:
+class AppConfig(_StrictModel):
     """One whole config file."""
 
-    schema_version: int
+    # Not ``Literal[1]``: that accepts ``true`` and ``1.0`` even in strict mode.
+    schema_version: Annotated[int, Field(ge=1, le=1)]
     experiment: ExperimentConfig
     space: ComponentConfig
     problem: ComponentConfig
     optimizer: ComponentConfig
 
 
-def _object(
-    value: object, label: str, allowed: set[str], required: set[str]
-) -> dict[str, Any]:
-    if not isinstance(value, dict):
-        raise ConfigurationError(
-            IssueCode.INVALID_CONFIGURATION, f"{label} must be an object"
-        )
-    unknown = set(value) - allowed
-    missing = required - set(value)
-    if unknown:
-        raise ConfigurationError(
-            IssueCode.INVALID_CONFIGURATION,
-            f"unknown {label} fields: {sorted(unknown)}",
-        )
-    if missing:
-        raise ConfigurationError(
-            IssueCode.INVALID_CONFIGURATION,
-            f"missing {label} fields: {sorted(missing)}",
-        )
-    return value
+# A wrong value at one of these places has a code of its own.
+_ISSUE_CODES: dict[tuple[int | str, ...], IssueCode] = {
+    ("experiment", "seed"): IssueCode.INVALID_SEED,
+    ("experiment", "iterations"): IssueCode.INVALID_ITERATION_COUNT,
+    ("experiment", "snapshot_interval"): IssueCode.INVALID_SNAPSHOT_INTERVAL,
+    ("experiment", "output_dir"): IssueCode.INVALID_OUTPUT_CONFIGURATION,
+    ("space", "parameters"): IssueCode.INVALID_COMPONENT_PARAMETERS,
+    ("problem", "parameters"): IssueCode.INVALID_COMPONENT_PARAMETERS,
+    ("optimizer", "parameters"): IssueCode.INVALID_COMPONENT_PARAMETERS,
+}
+_KEY_ERRORS = {"missing", "extra_forbidden", "unexpected_keyword_argument"}
 
 
-def _component(value: object, label: str) -> ComponentConfig:
-    obj = _object(value, label, {"name", "parameters"}, {"name", "parameters"})
-    if not isinstance(obj["name"], str) or not obj["name"].strip():
-        raise ConfigurationError(
-            IssueCode.INVALID_CONFIGURATION, f"{label}.name must be non-empty"
-        )
-    if not isinstance(obj["parameters"], dict):
-        raise ConfigurationError(
-            IssueCode.INVALID_COMPONENT_PARAMETERS,
-            f"{label}.parameters must be an object",
-        )
-    return ComponentConfig(obj["name"], dict(obj["parameters"]))
+def _issue_code(error: ErrorDetails) -> IssueCode:
+    if error["type"] in _KEY_ERRORS:
+        return IssueCode.INVALID_CONFIGURATION
+    return _ISSUE_CODES.get(error["loc"][:2], IssueCode.INVALID_CONFIGURATION)
 
 
-def parse_config(data: object) -> AppConfig:
-    """Validate decoded JSON and return it as an ``AppConfig``."""
-    root = _object(
-        data,
-        "root",
-        {"schema_version", "experiment", "space", "problem", "optimizer"},
-        {"schema_version", "experiment", "space", "problem", "optimizer"},
-    )
-    if root["schema_version"] != 1:
-        raise ConfigurationError(
-            IssueCode.INVALID_CONFIGURATION, "schema_version must be 1"
+def parse_config(text: str) -> AppConfig:
+    """Validate the JSON text of a config file.
+
+    The first error decides the issue code; the message names every error and its place.
+    """
+    try:
+        # Only JSON text, not a decoded mapping, lets strict mode read paths and enums.
+        return AppConfig.model_validate_json(text)
+    except ValidationError as exc:
+        errors = exc.errors(include_url=False)
+        details = "; ".join(
+            f"{'.'.join(map(str, error['loc'])) or 'config'}: {error['msg']}"
+            for error in errors
         )
-    exp = _object(
-        root["experiment"],
-        "experiment",
-        {"name", "seed", "iterations", "snapshot_interval", "output_dir"},
-        {"name", "seed", "iterations", "snapshot_interval", "output_dir"},
-    )
-    if not isinstance(exp["name"], str) or not exp["name"].strip():
-        raise ConfigurationError(
-            IssueCode.INVALID_CONFIGURATION, "experiment.name must be non-empty"
-        )
-    seed = _int(exp["seed"], "seed")
-    iterations = _int(exp["iterations"], "iterations", positive=True)
-    interval = exp["snapshot_interval"]
-    if interval is not None:
-        interval = _int(interval, "snapshot_interval", nonnegative=True)
-        if interval == 0:
-            interval = None
-    if not isinstance(exp["output_dir"], str) or not exp["output_dir"].strip():
-        raise ConfigurationError(
-            IssueCode.INVALID_OUTPUT_CONFIGURATION, "output_dir must be non-empty"
-        )
-    return AppConfig(
-        1,
-        ExperimentConfig(
-            exp["name"].strip(), seed, iterations, interval, Path(exp["output_dir"])
-        ),
-        _component(root["space"], "space"),
-        _component(root["problem"], "problem"),
-        _component(root["optimizer"], "optimizer"),
-    )
+        raise ConfigurationError(_issue_code(errors[0]), details) from exc
