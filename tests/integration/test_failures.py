@@ -4,16 +4,29 @@ from pathlib import Path
 from typing import Any, NoReturn
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from samabench import cli
 from samabench.app import run_from_config
+from samabench.archive.measured import MeasuredArchive
 from samabench.config.loader import load_config
-from samabench.errors import IssueCode, ObjectiveError, OutputError
+from samabench.errors import ContractError, IssueCode, ObjectiveError, OutputError
 from samabench.output.evaluations import EvaluationWriter
 from samabench.output.writers import RunWriters
 from samabench.registry.builtins import optimizers, spaces
 from samabench.runner.experiment import Runner
 from tests.helpers import config
+
+# Values that are not a finite real number.
+INVALID_NUMBERS = st.one_of(
+    st.none(),
+    st.booleans(),
+    st.text(),
+    st.complex_numbers(),
+    st.lists(st.floats()),
+    st.sampled_from([float("nan"), float("inf"), float("-inf"), 10**400]),
+)
 
 
 class FailingProblem:
@@ -115,3 +128,28 @@ def test_cli_prints_the_error_and_its_notes(
     assert capsys.readouterr().err == (
         "OBJECTIVE_ERROR: objective failed\nfailed.json was not written\n"
     )
+
+
+@given(invalid=INVALID_NUMBERS, position=st.integers(0, 2), in_candidate=st.booleans())
+def test_archive_stores_nothing_of_an_invalid_batch(
+    invalid: Any, position: int, in_candidate: bool
+) -> None:
+    archive = MeasuredArchive()
+    stored = archive.append_batch(1, [(0.0, 1.0)], [1.0])
+    candidates: list[Any] = [(0.0, 1.0), (2.0, 3.0), (4.0, 5.0)]
+    values: list[Any] = [1.0, 13.0, 41.0]
+    if in_candidate:
+        candidates[position] = (0.0, invalid)
+    else:
+        values[position] = invalid
+    with pytest.raises(ContractError) as caught:
+        archive.append_batch(2, candidates, values)
+    assert caught.value.code is IssueCode.INTERNAL_CONTRACT_ERROR
+    assert archive.records == stored
+
+
+def test_archive_refuses_a_batch_with_a_missing_value() -> None:
+    archive = MeasuredArchive()
+    with pytest.raises(ContractError):
+        archive.append_batch(1, [(0.0,), (1.0,)], [0.0])
+    assert archive.count == 0

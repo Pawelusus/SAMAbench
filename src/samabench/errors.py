@@ -41,6 +41,10 @@ class ComponentError(SAMAbenchError):
     """A component is unknown or cannot be built."""
 
 
+class ContractError(SAMAbenchError):
+    """A component returned something its contract forbids."""
+
+
 class ObjectiveError(SAMAbenchError):
     """An objective evaluation failed or broke its contract."""
 
