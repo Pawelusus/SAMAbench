@@ -33,6 +33,15 @@ def test_schedule_paths_and_contents(tmp_path: Path) -> None:
     )
 
 
+def test_provenance_describes_the_run(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    config(tmp_path / "c.json", out)
+    run_from_config(tmp_path / "c.json")
+    experiment = json.loads((out / "provenance.json").read_text())["experiment"]
+    assert experiment["seed"] == 7
+    assert experiment["started_utc"] < experiment["ended_utc"]
+
+
 def test_final_boundary_coexists(tmp_path: Path) -> None:
     p = tmp_path / "c.json"
     out = tmp_path / "out"
