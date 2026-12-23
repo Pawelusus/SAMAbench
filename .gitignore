@@ -36,12 +36,16 @@ docs/build/
 docs/source/api/generated/
 
 # Benchmark and experiment output
-results/
-outputs/
-artifacts/
-out/
+/result*
+/output*
+/artifact*
+/out*
+
 
 # Temporary files
 *.tmp
 *.temp
 *.log
+
+# Creator directories and files
+/plan*

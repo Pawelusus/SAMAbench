@@ -1,1 +1,0 @@
-"""Startegy base class"""

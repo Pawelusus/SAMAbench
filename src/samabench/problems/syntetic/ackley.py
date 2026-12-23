@@ -1,1 +1,0 @@
-"""Ackely function"""

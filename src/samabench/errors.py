@@ -1,0 +1,49 @@
+"""Issue codes and the errors that carry them."""
+
+from __future__ import annotations
+
+from enum import StrEnum
+
+
+class IssueCode(StrEnum):
+    """Stable codes that name the kind of a failure."""
+
+    INVALID_CONFIGURATION = "INVALID_CONFIGURATION"
+    INVALID_ITERATION_COUNT = "INVALID_ITERATION_COUNT"
+    INVALID_SEED = "INVALID_SEED"
+    INVALID_SNAPSHOT_INTERVAL = "INVALID_SNAPSHOT_INTERVAL"
+    INVALID_OUTPUT_CONFIGURATION = "INVALID_OUTPUT_CONFIGURATION"
+    INVALID_SEARCH_SPACE = "INVALID_SEARCH_SPACE"
+    UNKNOWN_SPACE = "UNKNOWN_SPACE"
+    UNKNOWN_PROBLEM = "UNKNOWN_PROBLEM"
+    UNKNOWN_OPTIMIZER = "UNKNOWN_OPTIMIZER"
+    INVALID_COMPONENT_PARAMETERS = "INVALID_COMPONENT_PARAMETERS"
+    INCOMPATIBLE_COMPONENTS = "INCOMPATIBLE_COMPONENTS"
+    MISSING_OPTIONAL_DEPENDENCY = "MISSING_OPTIONAL_DEPENDENCY"
+    OBJECTIVE_ERROR = "OBJECTIVE_ERROR"
+    OUTPUT_ERROR = "OUTPUT_ERROR"
+    INTERNAL_CONTRACT_ERROR = "INTERNAL_CONTRACT_ERROR"
+
+
+class SAMAbenchError(Exception):
+    """Base class of every error SAMAbench raises on purpose."""
+
+    def __init__(self, code: IssueCode, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+class ConfigurationError(SAMAbenchError):
+    """The config file is invalid."""
+
+
+class ComponentError(SAMAbenchError):
+    """A component is unknown or cannot be built."""
+
+
+class ObjectiveError(SAMAbenchError):
+    """An objective evaluation failed or broke its contract."""
+
+
+class OutputError(SAMAbenchError):
+    """An output file could not be written."""
