@@ -8,6 +8,8 @@ from samabench.app import run_from_config
 from samabench.core.enums import ObjectiveDirection
 from tests.helpers import config, make_runner
 
+EXAMPLE = Path(__file__).parents[2] / "examples" / "sphere_random_search.json"
+
 
 def test_schedule_paths_and_contents(tmp_path: Path) -> None:
     p = tmp_path / "c.json"
@@ -49,12 +51,14 @@ def test_disabled_periodic(tmp_path: Path) -> None:
     assert not (out / "snapshots").exists() and (out / "final.json").exists()
 
 
-def test_deterministic_sequences(tmp_path: Path) -> None:
+def test_reruns_write_identical_evaluations(tmp_path: Path) -> None:
     ps = []
     for name in ("a", "b"):
         p = tmp_path / f"{name}.json"
         out = tmp_path / name
-        config(p, out, 6, None)
+        data = json.loads(EXAMPLE.read_text())
+        data["experiment"]["output_dir"] = str(out)
+        p.write_text(json.dumps(data))
         run_from_config(p)
         ps.append((out / "evaluations.jsonl").read_text())
     assert ps[0] == ps[1]

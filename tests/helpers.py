@@ -7,6 +7,7 @@ from samabench.output.evaluations import EvaluationWriter
 from samabench.output.writers import RunWriters
 from samabench.registry.builtins import optimizers, spaces
 from samabench.runner.experiment import Runner
+from samabench.runner.seeding import role_streams
 
 
 def config(
@@ -50,7 +51,7 @@ def make_runner(
         cfg.optimizer.name,
         cfg.optimizer.parameters,
         space=space,
-        seed=cfg.experiment.seed,
+        rng=role_streams(cfg.experiment.seed)["optimizer"].rng,
     )
     return Runner(
         cfg,
