@@ -68,7 +68,7 @@ class Runner:
         self.optimizer = optimizer
         self.evaluation_writer = evaluation_writer
         self.writers = writers
-        self.archive = MeasuredArchive()
+        self.archive = MeasuredArchive(problem.objective_direction)
         self.completed_iterations = 0
         self.last_snapshot: Path | None = None
 
@@ -83,6 +83,7 @@ class Runner:
             "experiment": {
                 "name": self.config.experiment.name,
                 "seed": self.config.experiment.seed,
+                "objective_direction": self.problem.objective_direction,
                 "problem": self.problem.identity,
                 "optimizer": self.optimizer.identity,
             },
@@ -118,7 +119,7 @@ class Runner:
             records = self.archive.append_batch(iteration, candidates, values)
             self.evaluation_writer.append(records)
             with _component_errors("the optimizer's tell"):
-                self.optimizer.tell(candidates, values)
+                self.optimizer.tell(candidates, tuple(r.fitness for r in records))
             self.completed_iterations = iteration
             interval = self.config.experiment.snapshot_interval
             if interval is not None and iteration % interval == 0:

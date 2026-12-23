@@ -1,8 +1,12 @@
 import json
+from collections.abc import Sequence
 from pathlib import Path
 
+import pytest
+
 from samabench.app import run_from_config
-from tests.helpers import config
+from samabench.core.enums import ObjectiveDirection
+from tests.helpers import config, make_runner
 
 
 def test_schedule_paths_and_contents(tmp_path: Path) -> None:
@@ -54,3 +58,34 @@ def test_deterministic_sequences(tmp_path: Path) -> None:
         run_from_config(p)
         ps.append((out / "evaluations.jsonl").read_text())
     assert ps[0] == ps[1]
+
+
+class FirstCoordinate:
+    identity = "first_coordinate"
+    objective_direction = ObjectiveDirection.MAXIMIZE
+
+    def evaluate_batch(
+        self, candidates: Sequence[Sequence[float]]
+    ) -> tuple[float, ...]:
+        return tuple(candidate[0] for candidate in candidates)
+
+
+def test_maximizing_problem_reports_its_largest_objective(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runner, out = make_runner(tmp_path / "c.json", FirstCoordinate(), batch_size=5)
+    told: list[float] = []
+    monkeypatch.setattr(
+        runner.optimizer, "tell", lambda candidates, fitness: told.extend(fitness)
+    )
+    summary = runner.run()
+    lines = (out / "evaluations.jsonl").read_text().splitlines()
+    records = [json.loads(line) for line in lines]
+    objectives = [record["objective"] for record in records]
+    assert objectives == [record["candidate"][0] for record in records]
+    assert told == [record["fitness"] for record in records]
+    assert told == [-objective for objective in objectives]
+    assert summary.best_objective == max(objectives)
+    final = json.loads((out / "final.json").read_text())
+    assert final["progress"]["best_measured"]["objective"] == max(objectives)
+    assert final["experiment"]["objective_direction"] == "maximize"
