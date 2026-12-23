@@ -43,12 +43,12 @@ def make_runner(
     data["optimizer"]["parameters"]["batch_size"] = batch_size
     path.write_text(json.dumps(data))
     cfg = load_config(path)
-    space = spaces.create(cfg.space.name, **cfg.space.parameters)
+    space = spaces.create(cfg.space.name, cfg.space.parameters)
     optimizer = optimizers.create(
         cfg.optimizer.name,
+        cfg.optimizer.parameters,
         space=space,
         seed=cfg.experiment.seed,
-        **cfg.optimizer.parameters,
     )
     return Runner(
         cfg,
