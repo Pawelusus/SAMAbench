@@ -1,10 +1,7 @@
 """Builds the components a config names, prepares the output folder and runs."""
 
-import platform
-import sys
 from pathlib import Path
 
-from samabench import __version__
 from samabench.config.loader import load_config
 from samabench.errors import ConfigurationError, IssueCode, OutputError
 from samabench.output.atomic import atomic_json
@@ -12,6 +9,7 @@ from samabench.output.evaluations import EvaluationWriter
 from samabench.output.writers import RunWriters
 from samabench.registry.builtins import optimizers, problems, spaces
 from samabench.runner.experiment import Runner, Summary
+from samabench.runner.provenance import collect_provenance
 from samabench.runner.seeding import role_streams
 
 RUN_FILES = (
@@ -55,26 +53,19 @@ def run_from_config(path: Path) -> Summary:
     conf = load_config(path)
     space = spaces.create(conf.space.name, conf.space.parameters)
     problem = problems.create(conf.problem.name, conf.problem.parameters)
-    stream = role_streams(conf.experiment.seed)["optimizer"]
+    streams = role_streams(conf.experiment.seed)
     optimizer = optimizers.create(
         conf.optimizer.name,
         conf.optimizer.parameters,
         space=space,
-        rng=stream.rng,
-        seed=stream.seed,
+        rng=streams["optimizer"].rng,
+        seed=streams["optimizer"].seed,
     )
     out = conf.experiment.output_dir
     _claim_output_folder(out)
-    atomic_json(out / "resolved-config.json", conf.model_dump(mode="json"))
-    atomic_json(
-        out / "provenance.json",
-        {
-            "samabench_version": __version__,
-            "python_version": sys.version.split()[0],
-            "platform": platform.platform(),
-            "seed": conf.experiment.seed,
-        },
-    )
+    resolved = conf.model_dump(mode="json")
+    atomic_json(out / "resolved-config.json", resolved)
+    atomic_json(out / "provenance.json", collect_provenance(resolved, streams))
     return Runner(
         conf,
         space,

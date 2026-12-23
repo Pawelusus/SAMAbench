@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Any
 
 from samabench.config.loader import load_config
+from samabench.output.atomic import atomic_json
 from samabench.output.evaluations import EvaluationWriter
 from samabench.output.writers import RunWriters
 from samabench.registry.builtins import optimizers, spaces
@@ -53,6 +54,8 @@ def make_runner(
         space=space,
         rng=role_streams(cfg.experiment.seed)["optimizer"].rng,
     )
+    # The runner only fills in the end time; collecting the rest here would be slow.
+    atomic_json(out / "provenance.json", {"experiment": {"ended_utc": None}})
     return Runner(
         cfg,
         space,

@@ -20,6 +20,7 @@ from samabench.optimizers.random_search import RandomSearch
 from samabench.output.evaluations import EvaluationWriter
 from samabench.output.writers import RunWriters
 from samabench.problems.sphere import Sphere
+from samabench.runner.provenance import complete_provenance
 from samabench.spaces.continuous import ContinuousBox
 
 
@@ -126,7 +127,9 @@ class Runner:
                 self.last_snapshot = self.writers.snapshot(
                     iteration, self.view(iteration)
                 )
-        final = self.writers.final(self.view(self.completed_iterations))
+        report = self.view(self.completed_iterations)
+        complete_provenance(self.writers.output_dir)
+        final = self.writers.final(report)
         best = self.archive.best
         assert best is not None  # a run has at least one iteration
         return Summary(
@@ -186,6 +189,10 @@ class Runner:
             "results_file": "evaluations.jsonl",
             "failed_at_utc": now(),
         }
+        try:
+            complete_provenance(self.writers.output_dir)
+        except OutputError as secondary:
+            primary.add_note(f"provenance.json has no end time: {secondary}")
         try:
             self.writers.failed(report)
         except OutputError as secondary:

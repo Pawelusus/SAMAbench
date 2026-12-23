@@ -74,6 +74,8 @@ def test_objective_failure_writes_failed_and_preserves_snapshots(
     assert failed["kind"] == "failed"
     assert failed["issue_code"] == "OBJECTIVE_ERROR"
     assert not (out / "final.json").exists()
+    provenance = json.loads((out / "provenance.json").read_text())
+    assert provenance["experiment"]["ended_utc"] is not None
 
 
 def test_batch_size_separates_iterations_and_evaluations(tmp_path: Path) -> None:
