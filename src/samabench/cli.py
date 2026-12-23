@@ -18,7 +18,8 @@ def main() -> int:
         print(json.dumps(asdict(run_from_config(args.config)), indent=2))
         return 0
     except SAMAbenchError as exc:
-        parser.exit(2, f"{exc.code.value}: {exc}\n")
+        lines = [f"{exc.code.value}: {exc}", *getattr(exc, "__notes__", [])]
+        parser.exit(2, "\n".join(lines) + "\n")
 
 
 if __name__ == "__main__":
