@@ -9,11 +9,12 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from samabench import cli
-from samabench.app import run_from_config
+from samabench.app import RUN_FILES, run_from_config
 from samabench.archive.measured import MeasuredArchive
 from samabench.core.enums import ObjectiveDirection
 from samabench.errors import (
     ComponentError,
+    ConfigurationError,
     ContractError,
     IssueCode,
     ObjectiveError,
@@ -93,6 +94,57 @@ def test_output_folder_that_cannot_be_created_is_an_output_error(
     with pytest.raises(OutputError) as caught:
         run_from_config(tmp_path / "c.json")
     assert caught.value.code is IssueCode.OUTPUT_ERROR
+
+
+def test_used_output_folder_is_refused_and_left_unchanged(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    config(tmp_path / "c.json", out)
+    run_from_config(tmp_path / "c.json")
+    before = {path: path.read_bytes() for path in out.rglob("*") if path.is_file()}
+    with pytest.raises(ConfigurationError) as caught:
+        run_from_config(tmp_path / "c.json")
+    assert caught.value.code is IssueCode.INVALID_OUTPUT_CONFIGURATION
+    after = {path: path.read_bytes() for path in out.rglob("*") if path.is_file()}
+    assert after == before
+
+
+@pytest.mark.parametrize("name", RUN_FILES)
+def test_any_run_file_makes_a_folder_used(tmp_path: Path, name: str) -> None:
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / name).write_text("")
+    config(tmp_path / "c.json", out)
+    with pytest.raises(ConfigurationError):
+        run_from_config(tmp_path / "c.json")
+    assert [path.name for path in out.iterdir()] == [name]
+
+
+def test_folder_with_other_files_can_be_used(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "notes.txt").write_text("mine")
+    config(tmp_path / "c.json", out)
+    run_from_config(tmp_path / "c.json")
+    assert (out / "final.json").exists()
+
+
+def test_folder_claimed_by_another_run_at_the_same_moment_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out = tmp_path / "out"
+    config(tmp_path / "c.json", out)
+    mkdir = Path.mkdir
+
+    def other_run_claims_first(self: Path, *args: Any, **kwargs: Any) -> None:
+        mkdir(self, *args, **kwargs)
+        (self / "evaluations.jsonl").write_text("the other run")
+
+    monkeypatch.setattr(Path, "mkdir", other_run_claims_first)
+    with pytest.raises(ConfigurationError) as caught:
+        run_from_config(tmp_path / "c.json")
+    assert caught.value.code is IssueCode.INVALID_OUTPUT_CONFIGURATION
+    assert [path.name for path in out.iterdir()] == ["evaluations.jsonl"]
+    assert (out / "evaluations.jsonl").read_text() == "the other run"
 
 
 def test_cli_prints_the_error_and_its_notes(
