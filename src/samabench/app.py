@@ -2,7 +2,6 @@
 
 import platform
 import sys
-from dataclasses import asdict
 from pathlib import Path
 
 from samabench import __version__
@@ -27,9 +26,7 @@ def run_from_config(path: Path) -> Summary:
     )
     out = conf.experiment.output_dir
     out.mkdir(parents=True, exist_ok=True)
-    resolved = asdict(conf)
-    resolved["experiment"]["output_dir"] = str(conf.experiment.output_dir)
-    atomic_json(out / "resolved-config.json", resolved)
+    atomic_json(out / "resolved-config.json", conf.model_dump(mode="json"))
     atomic_json(
         out / "provenance.json",
         {

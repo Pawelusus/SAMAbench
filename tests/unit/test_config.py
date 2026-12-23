@@ -3,35 +3,99 @@ from pathlib import Path
 
 import pytest
 
+from samabench.app import run_from_config
 from samabench.config.loader import load_config
-from samabench.errors import ConfigurationError
+from samabench.errors import ComponentError, ConfigurationError, IssueCode
 from tests.helpers import config
 
-
-@pytest.mark.parametrize("value", [-1, 1.5, True, "2"])
-def test_bad_interval(tmp_path: Path, value: object) -> None:
-    p = tmp_path / "c.json"
-    d = config(p, tmp_path / "o")
-    d["experiment"]["snapshot_interval"] = value
-    p.write_text(json.dumps(d))
-    with pytest.raises(ConfigurationError):
-        load_config(p)
+DELETED = object()
 
 
-@pytest.mark.parametrize("value", [0, None])
-def test_disable_interval(tmp_path: Path, value: int | None) -> None:
-    p = tmp_path / "c.json"
-    config(p, tmp_path / "o", interval=value)
-    assert load_config(p).experiment.snapshot_interval is None
+def write_config(tmp_path: Path, place: str, value: object) -> Path:
+    """Write a valid config with the value at ``place`` replaced or deleted."""
+    path = tmp_path / "config.json"
+    data = config(path, tmp_path / "out")
+    *parents, key = place.split(".")
+    section = data
+    for parent in parents:
+        section = section[parent]
+    if value is DELETED:
+        del section[key]
+    else:
+        section[key] = value
+    path.write_text(json.dumps(data))
+    return path
 
 
-def test_bool_iterations_rejected(tmp_path: Path) -> None:
-    p = tmp_path / "c.json"
-    d = config(p, tmp_path / "o")
-    d["experiment"]["iterations"] = True
-    p.write_text(json.dumps(d))
-    with pytest.raises(ConfigurationError):
-        load_config(p)
+@pytest.mark.parametrize(
+    "place,value,code",
+    [
+        ("experiment.seed", True, IssueCode.INVALID_SEED),
+        ("experiment.seed", 1.0, IssueCode.INVALID_SEED),
+        ("experiment.seed", -1, IssueCode.INVALID_SEED),
+        ("experiment.iterations", True, IssueCode.INVALID_ITERATION_COUNT),
+        ("experiment.iterations", 0, IssueCode.INVALID_ITERATION_COUNT),
+        ("experiment.snapshot_interval", True, IssueCode.INVALID_SNAPSHOT_INTERVAL),
+        ("experiment.snapshot_interval", 1.5, IssueCode.INVALID_SNAPSHOT_INTERVAL),
+        ("experiment.snapshot_interval", "2", IssueCode.INVALID_SNAPSHOT_INTERVAL),
+        ("experiment.snapshot_interval", 0, IssueCode.INVALID_SNAPSHOT_INTERVAL),
+        ("experiment.snapshot_interval", -1, IssueCode.INVALID_SNAPSHOT_INTERVAL),
+        ("experiment.output_dir", " ", IssueCode.INVALID_OUTPUT_CONFIGURATION),
+        ("experiment.output_dir", 3, IssueCode.INVALID_OUTPUT_CONFIGURATION),
+        ("space.parameters", [], IssueCode.INVALID_COMPONENT_PARAMETERS),
+        ("problem.parameters", None, IssueCode.INVALID_COMPONENT_PARAMETERS),
+        (
+            "optimizer.parameters",
+            {"batch_size": float("nan")},
+            IssueCode.INVALID_COMPONENT_PARAMETERS,
+        ),
+        ("schema_version", True, IssueCode.INVALID_CONFIGURATION),
+        ("schema_version", 1.0, IssueCode.INVALID_CONFIGURATION),
+        ("schema_version", 2, IssueCode.INVALID_CONFIGURATION),
+        ("experiment.name", " ", IssueCode.INVALID_CONFIGURATION),
+        ("optimizer.name", "", IssueCode.INVALID_CONFIGURATION),
+        # A missing or unknown key is never blamed on the value beside it.
+        ("experiment.seed", DELETED, IssueCode.INVALID_CONFIGURATION),
+        ("experiment.sed", 1, IssueCode.INVALID_CONFIGURATION),
+        ("optimizer.parameters", DELETED, IssueCode.INVALID_CONFIGURATION),
+        ("optimizer.paramters", {}, IssueCode.INVALID_CONFIGURATION),
+        ("archive_managment", {}, IssueCode.INVALID_CONFIGURATION),
+    ],
+)
+def test_invalid_config_is_refused(
+    tmp_path: Path, place: str, value: object, code: IssueCode
+) -> None:
+    with pytest.raises(ConfigurationError) as caught:
+        load_config(write_config(tmp_path, place, value))
+    assert caught.value.code is code
+    assert place in str(caught.value)
+
+
+def test_message_names_every_error(tmp_path: Path) -> None:
+    path = write_config(tmp_path, "experiment.seed", -1)
+    data = json.loads(path.read_text())
+    data["experiment"]["iterations"] = 0
+    path.write_text(json.dumps(data))
+    with pytest.raises(ConfigurationError) as caught:
+        load_config(path)
+    assert "experiment.seed" in str(caught.value)
+    assert "experiment.iterations" in str(caught.value)
+
+
+@pytest.mark.parametrize("content", [b'{"name": "\xff"}', b"{", b""])
+def test_unreadable_file_is_a_configuration_error(
+    tmp_path: Path, content: bytes
+) -> None:
+    path = tmp_path / "config.json"
+    path.write_bytes(content)
+    with pytest.raises(ConfigurationError) as caught:
+        load_config(path)
+    assert caught.value.code is IssueCode.INVALID_CONFIGURATION
+
+
+def test_null_interval_disables_snapshots(tmp_path: Path) -> None:
+    path = write_config(tmp_path, "experiment.snapshot_interval", None)
+    assert load_config(path).experiment.snapshot_interval is None
 
 
 @pytest.mark.parametrize(
@@ -46,25 +110,7 @@ def test_bool_iterations_rejected(tmp_path: Path) -> None:
 def test_invalid_bound_types_rejected(
     tmp_path: Path, lower: list[object], upper: list[object]
 ) -> None:
-    from samabench.app import run_from_config
-    from samabench.errors import ComponentError, IssueCode
-
-    path = tmp_path / "config.json"
-    data = config(path, tmp_path / "out")
-    data["space"]["parameters"] = {"lower": lower, "upper": upper}
-    path.write_text(json.dumps(data))
+    path = write_config(tmp_path, "space.parameters", {"lower": lower, "upper": upper})
     with pytest.raises(ComponentError) as caught:
         run_from_config(path)
     assert caught.value.code is IssueCode.INVALID_SEARCH_SPACE
-
-
-def test_boolean_seed_has_seed_specific_code(tmp_path: Path) -> None:
-    from samabench.errors import IssueCode
-
-    path = tmp_path / "config.json"
-    data = config(path, tmp_path / "out")
-    data["experiment"]["seed"] = True
-    path.write_text(json.dumps(data))
-    with pytest.raises(ConfigurationError) as caught:
-        load_config(path)
-    assert caught.value.code is IssueCode.INVALID_SEED
