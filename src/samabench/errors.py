@@ -21,6 +21,7 @@ class IssueCode(StrEnum):
     INCOMPATIBLE_COMPONENTS = "INCOMPATIBLE_COMPONENTS"
     MISSING_OPTIONAL_DEPENDENCY = "MISSING_OPTIONAL_DEPENDENCY"
     OBJECTIVE_ERROR = "OBJECTIVE_ERROR"
+    COMPONENT_ERROR = "COMPONENT_ERROR"
     OUTPUT_ERROR = "OUTPUT_ERROR"
     INTERNAL_CONTRACT_ERROR = "INTERNAL_CONTRACT_ERROR"
 
@@ -38,7 +39,7 @@ class ConfigurationError(SAMAbenchError):
 
 
 class ComponentError(SAMAbenchError):
-    """A component is unknown or cannot be built."""
+    """A component is unknown, cannot be built, or raised during a run."""
 
 
 class ContractError(SAMAbenchError):

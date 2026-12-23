@@ -1,13 +1,21 @@
 """Runs one experiment and writes its output files."""
 
-import math
+from collections.abc import Generator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from samabench.archive.measured import MeasuredArchive
+from samabench.archive.measured import MeasuredArchive, is_finite_number
 from samabench.config.model import AppConfig
-from samabench.errors import IssueCode, ObjectiveError, OutputError
+from samabench.errors import (
+    ComponentError,
+    ContractError,
+    IssueCode,
+    ObjectiveError,
+    OutputError,
+    SAMAbenchError,
+)
 from samabench.optimizers.random_search import RandomSearch
 from samabench.output.evaluations import EvaluationWriter
 from samabench.output.writers import RunWriters
@@ -18,6 +26,17 @@ from samabench.spaces.continuous import ContinuousBox
 def now() -> str:
     """The current UTC time in ISO 8601 form."""
     return datetime.now(UTC).isoformat()
+
+
+@contextmanager
+def _component_errors(source: str) -> Generator[None]:
+    """Report any exception from a component as a ``ComponentError``."""
+    try:
+        yield
+    except Exception as exc:
+        raise ComponentError(
+            IssueCode.COMPONENT_ERROR, f"{source} raised {type(exc).__name__}: {exc}"
+        ) from exc
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,11 +69,14 @@ class Runner:
         self.evaluation_writer = evaluation_writer
         self.writers = writers
         self.archive = MeasuredArchive()
+        self.completed_iterations = 0
         self.last_snapshot: Path | None = None
 
     def view(self, iteration: int) -> dict[str, object]:
         """The content that a snapshot and ``final.json`` share."""
         b = self.archive.best
+        with _component_errors("the optimizer's diagnostics"):
+            diagnostics = self.optimizer.diagnostics()
         return {
             "schema": "samabench.observational-output.v1",
             "timestamp_utc": now(),
@@ -77,74 +99,93 @@ class Runner:
                 },
             },
             "results_file": "evaluations.jsonl",
-            "optimizer_diagnostics": self.optimizer.diagnostics(),
+            "optimizer_diagnostics": diagnostics,
         }
 
     def run(self) -> Summary:
         """Run every iteration; on a failure, write ``failed.json`` and re-raise."""
-        completed = 0
         try:
-            for iteration in range(1, self.config.experiment.iterations + 1):
-                candidates = self.optimizer.ask()
-                if not candidates or any(
-                    not self.space.contains(c) for c in candidates
-                ):
-                    raise ObjectiveError(
-                        IssueCode.INTERNAL_CONTRACT_ERROR,
-                        "optimizer proposed invalid candidates",
-                    )
-                try:
-                    values = tuple(self.problem.evaluate_batch(candidates))
-                except Exception as exc:
-                    raise ObjectiveError(
-                        IssueCode.OBJECTIVE_ERROR, f"objective failed: {exc}"
-                    ) from exc
-                if len(values) != len(candidates) or any(
-                    not math.isfinite(v) for v in values
-                ):
-                    raise ObjectiveError(
-                        IssueCode.OBJECTIVE_ERROR, "objective returned invalid values"
-                    )
-                self.optimizer.tell(candidates, values)
-                records = self.archive.append_batch(iteration, candidates, values)
-                self.evaluation_writer.append(records)
-                completed = iteration
-                interval = self.config.experiment.snapshot_interval
-                if interval is not None and iteration % interval == 0:
-                    self.last_snapshot = self.writers.snapshot(
-                        iteration, self.view(iteration)
-                    )
-            final = self.writers.final(self.view(completed))
-            best = self.archive.best
-            assert best is not None  # a run has at least one iteration
-            return Summary(
-                completed,
-                self.archive.count,
-                best.objective,
-                best.candidate,
-                str(final),
-            )
-        except (ObjectiveError, OutputError) as primary:
-            try:
-                self.writers.failed(
-                    {
-                        "schema": "samabench.failed-run.v1",
-                        "issue_code": primary.code.value,
-                        "message": str(primary),
-                        "experiment_name": self.config.experiment.name,
-                        "completed_iterations": completed,
-                        "objective_evaluations": self.archive.count,
-                        "last_completed_snapshot": None
-                        if self.last_snapshot is None
-                        else str(
-                            self.last_snapshot.relative_to(self.writers.output_dir)
-                        ),
-                        "results_file": "evaluations.jsonl",
-                        "failed_at_utc": now(),
-                    }
-                )
-            except OutputError as secondary:
-                primary.add_note(
-                    f"secondary failure while writing failed.json: {secondary}"
-                )
+            return self._run()
+        except SAMAbenchError as primary:
+            self._report_failure(primary)
             raise
+
+    def _run(self) -> Summary:
+        for iteration in range(1, self.config.experiment.iterations + 1):
+            candidates = self._ask()
+            values = self._evaluate(candidates)
+            # Saved before the optimizer is told, so its failure loses no measurement.
+            records = self.archive.append_batch(iteration, candidates, values)
+            self.evaluation_writer.append(records)
+            with _component_errors("the optimizer's tell"):
+                self.optimizer.tell(candidates, values)
+            self.completed_iterations = iteration
+            interval = self.config.experiment.snapshot_interval
+            if interval is not None and iteration % interval == 0:
+                self.last_snapshot = self.writers.snapshot(
+                    iteration, self.view(iteration)
+                )
+        final = self.writers.final(self.view(self.completed_iterations))
+        best = self.archive.best
+        assert best is not None  # a run has at least one iteration
+        return Summary(
+            self.completed_iterations,
+            self.archive.count,
+            best.objective,
+            best.candidate,
+            str(final),
+        )
+
+    def _ask(self) -> tuple[tuple[float, ...], ...]:
+        with _component_errors("the optimizer's ask"):
+            candidates = self.optimizer.ask()
+        with _component_errors("the search space"):
+            valid = bool(candidates) and all(map(self.space.contains, candidates))
+        if not valid:
+            raise ContractError(
+                IssueCode.INTERNAL_CONTRACT_ERROR,
+                "the optimizer proposed no candidates or one outside the search space",
+            )
+        return candidates
+
+    def _evaluate(self, candidates: tuple[tuple[float, ...], ...]) -> tuple[float, ...]:
+        try:
+            values = tuple(self.problem.evaluate_batch(candidates))
+        except Exception as exc:
+            raise ObjectiveError(
+                IssueCode.OBJECTIVE_ERROR, f"objective failed: {exc}"
+            ) from exc
+        if len(values) != len(candidates):
+            raise ObjectiveError(
+                IssueCode.OBJECTIVE_ERROR,
+                f"objective returned {len(values)} values "
+                f"for {len(candidates)} candidates",
+            )
+        for position, value in enumerate(values):
+            if not is_finite_number(value):
+                raise ObjectiveError(
+                    IssueCode.OBJECTIVE_ERROR,
+                    f"objective returned {value!r} for batch position {position}, "
+                    "not a finite number",
+                )
+        return values
+
+    def _report_failure(self, primary: SAMAbenchError) -> None:
+        snapshot = self.last_snapshot
+        report = {
+            "schema": "samabench.failed-run.v1",
+            "issue_code": primary.code.value,
+            "message": str(primary),
+            "experiment_name": self.config.experiment.name,
+            "completed_iterations": self.completed_iterations,
+            "objective_evaluations": self.archive.count,
+            "last_completed_snapshot": None
+            if snapshot is None
+            else str(snapshot.relative_to(self.writers.output_dir)),
+            "results_file": "evaluations.jsonl",
+            "failed_at_utc": now(),
+        }
+        try:
+            self.writers.failed(report)
+        except OutputError as secondary:
+            primary.add_note(f"failed.json was not written: {secondary}")
