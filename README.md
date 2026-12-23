@@ -1,22 +1,48 @@
 # SAMAbench
 
-A benchmark library for metaheuristic optimizers assisted by surrogate models. It currently runs one kind of experiment, without a surrogate:
+A benchmark library for metaheuristic optimizers assisted by surrogate models. It currently runs one kind of experiment, without a surrogate: random search on the Sphere problem.
 
-```text
-strict JSON configuration -> ContinuousBox -> Sphere -> seeded RandomSearch
--> measured archive -> evaluations.jsonl -> periodic snapshots -> final.json
-```
+## Install
 
-Snapshots are observational and always contain `"resumable": false`. There is no snapshot reader, resume command, checkpoint loader, or recovery protocol.
-
-## Run
+SAMAbench supports Python 3.11 and newer. With [uv](https://docs.astral.sh/uv/):
 
 ```bash
-python -m samabench.cli examples/sphere_random_search.json
+git clone https://github.com/Pawelusus/SAMAbench.git
+cd SAMAbench
+uv sync
 ```
+
+## Run an experiment
+
+One JSON file describes one experiment:
+
+```bash
+uv run samabench examples/sphere_random_search.json
+```
+
+The command prints a summary. If the run fails, it prints an issue code and a message instead, and exits with code 2.
+
+Two runs of the same config write identical `evaluations.jsonl` files on the same machine with the same software.
+
+## Output folder
+
+The run writes these files to the config's `output_dir`:
+
+| File | Content |
+|---|---|
+| `resolved-config.json` | The config the run used |
+| `provenance.json` | Random seeds, software versions, hardware and thread settings, start and end time |
+| `evaluations.jsonl` | One line per objective evaluation |
+| `snapshots/` | Progress after every `snapshot_interval` iterations; `null` switches snapshots off |
+| `final.json` | The result of a completed run |
+| `failed.json` | The reason a run failed |
+
+**Every run needs a folder of its own.** A run refuses to start when `output_dir` already holds any of these files, so results of different runs never mix. Choose a new folder, or delete the old one first. Other files in the folder do not matter.
+
+A folder with neither `final.json` nor `failed.json` belongs to a run that is still going or was killed. A run cannot be resumed.
 
 ## Test
 
 ```bash
-python -m pytest
+uv run pytest
 ```
