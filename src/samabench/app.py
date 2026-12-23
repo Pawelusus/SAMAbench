@@ -12,6 +12,7 @@ from samabench.output.evaluations import EvaluationWriter
 from samabench.output.writers import RunWriters
 from samabench.registry.builtins import optimizers, problems, spaces
 from samabench.runner.experiment import Runner, Summary
+from samabench.runner.seeding import role_streams
 
 
 def run_from_config(path: Path) -> Summary:
@@ -19,11 +20,13 @@ def run_from_config(path: Path) -> Summary:
     conf = load_config(path)
     space = spaces.create(conf.space.name, conf.space.parameters)
     problem = problems.create(conf.problem.name, conf.problem.parameters)
+    stream = role_streams(conf.experiment.seed)["optimizer"]
     optimizer = optimizers.create(
         conf.optimizer.name,
         conf.optimizer.parameters,
         space=space,
-        seed=conf.experiment.seed,
+        rng=stream.rng,
+        seed=stream.seed,
     )
     out = conf.experiment.output_dir
     try:

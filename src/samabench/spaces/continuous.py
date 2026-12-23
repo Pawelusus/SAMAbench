@@ -1,9 +1,10 @@
 """The continuous search space."""
 
 import math
-import random
 from collections.abc import Sequence
 from dataclasses import dataclass
+
+import numpy as np
 
 from samabench.errors import ComponentError, IssueCode
 
@@ -74,7 +75,7 @@ class ContinuousBox:
             for x, lo, hi in zip(candidate, self.lower, self.upper, strict=True)
         )
 
-    def sample(self, rng: random.Random) -> tuple[float, ...]:
+    def sample(self, rng: np.random.Generator) -> tuple[float, ...]:
         """Draw one candidate uniformly."""
         return tuple(
             rng.uniform(lo, hi) for lo, hi in zip(self.lower, self.upper, strict=True)
