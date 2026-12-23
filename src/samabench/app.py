@@ -6,6 +6,7 @@ from pathlib import Path
 
 from samabench import __version__
 from samabench.config.loader import load_config
+from samabench.errors import IssueCode, OutputError
 from samabench.output.atomic import atomic_json
 from samabench.output.evaluations import EvaluationWriter
 from samabench.output.writers import RunWriters
@@ -25,7 +26,12 @@ def run_from_config(path: Path) -> Summary:
         seed=conf.experiment.seed,
     )
     out = conf.experiment.output_dir
-    out.mkdir(parents=True, exist_ok=True)
+    try:
+        out.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise OutputError(
+            IssueCode.OUTPUT_ERROR, f"cannot create output folder {out}: {exc}"
+        ) from exc
     atomic_json(out / "resolved-config.json", conf.model_dump(mode="json"))
     atomic_json(
         out / "provenance.json",

@@ -17,8 +17,8 @@ class EvaluationWriter:
 
     def append(self, records: Iterable[Measurement]) -> None:
         """Append ``records`` in order and flush them."""
-        self.path.parent.mkdir(parents=True, exist_ok=True)
         try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
             with self.path.open("a", encoding="utf-8") as handle:
                 for record in records:
                     payload = asdict(record)

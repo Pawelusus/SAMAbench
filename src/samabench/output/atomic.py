@@ -11,10 +11,10 @@ from samabench.errors import IssueCode, OutputError
 
 def atomic_json(path: Path, payload: object) -> None:
     """Write ``payload`` to a temporary file, then move it to ``path`` in one step."""
-    path.parent.mkdir(parents=True, exist_ok=True)
     fd: int | None = None
     tmp: str | None = None
     try:
+        path.parent.mkdir(parents=True, exist_ok=True)
         fd, tmp = tempfile.mkstemp(
             prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
         )
