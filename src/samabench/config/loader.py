@@ -7,7 +7,14 @@ from samabench.errors import ConfigurationError, IssueCode
 
 
 def load_config(path: Path) -> AppConfig:
-    """Read and validate the JSON config file at ``path``."""
+    """Read and validate a config file.
+
+    Args:
+        path: The JSON file.
+
+    Raises:
+        ConfigurationError: If the file cannot be read or is not a valid config.
+    """
     try:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as exc:
