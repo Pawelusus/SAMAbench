@@ -1,12 +1,20 @@
 import os
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
-from samabench.core.records import MeasurementRecord
+from samabench.core.enums import SurrogateUpdateMode, SurrogateUpdateReason
+from samabench.core.records import (
+    MeasurementRecord,
+    PredictionRecord,
+    SurrogateUpdateRecord,
+)
 from samabench.errors import IssueCode, OutputError
 from samabench.output.evaluations import EvaluationWriter
 from samabench.output.jsonl import JsonlWriter
+from samabench.output.predictions import PredictionWriter
+from samabench.output.surrogate_updates import SurrogateUpdateWriter
 
 MEASUREMENT = MeasurementRecord(
     evaluation_id=21,
@@ -28,6 +36,77 @@ def test_measurement_line(tmp_path: Path) -> None:
     writer.append([MEASUREMENT, MEASUREMENT])
     writer.append([MEASUREMENT])
     assert path.read_text(encoding="utf-8") == MEASUREMENT_LINE * 3
+
+
+def test_prediction_lines(tmp_path: Path) -> None:
+    measured = PredictionRecord(
+        prediction_id=1,
+        iteration=2,
+        generation=1,
+        position=0,
+        candidate=(0.5, 1.25),
+        predicted_fitness=1.5,
+        surrogate_update_index=0,
+        evaluation_id=21,
+    )
+    path = tmp_path / "predictions.jsonl"
+    PredictionWriter(path).append(
+        [measured, replace(measured, prediction_id=2, position=1, evaluation_id=None)]
+    )
+    assert path.read_text(encoding="utf-8") == (
+        '{"candidate":[0.5,1.25],"evaluation_id":21,"generation":1,"iteration":2,'
+        '"position":0,"predicted_fitness":1.5,"prediction_id":1,'
+        '"surrogate_update_index":0}\n'
+        '{"candidate":[0.5,1.25],"evaluation_id":null,"generation":1,"iteration":2,'
+        '"position":1,"predicted_fitness":1.5,"prediction_id":2,'
+        '"surrogate_update_index":0}\n'
+    )
+
+
+def test_surrogate_update_lines(tmp_path: Path) -> None:
+    fitted = SurrogateUpdateRecord(
+        update_index=0,
+        iteration=2,
+        completed_iterations=1,
+        objective_evaluations=20,
+        mode=SurrogateUpdateMode.INITIAL_FIT,
+        reason=SurrogateUpdateReason.INITIALIZATION,
+        skip_cause=None,
+        selected_rows=2,
+        evaluation_ids=(19, 20),
+        data_hash="sha256:9f2c",
+        features="unit_cube",
+        targets={"kind": "standard", "mean": 12.5, "std": 4.0},
+        fit_seconds=0.25,
+    )
+    skipped = SurrogateUpdateRecord(
+        update_index=None,
+        iteration=14,
+        completed_iterations=13,
+        objective_evaluations=80,
+        mode=SurrogateUpdateMode.SKIPPED,
+        reason=SurrogateUpdateReason.EVERY_ITERATION,
+        skip_cause="too few distinct rows",
+        selected_rows=2,
+        evaluation_ids=(79, 80),
+        data_hash="sha256:41d0",
+        features="unit_cube",
+        targets=None,
+        fit_seconds=None,
+    )
+    path = tmp_path / "surrogate-updates.jsonl"
+    SurrogateUpdateWriter(path).append([fitted, skipped])
+    assert path.read_text(encoding="utf-8") == (
+        '{"completed_iterations":1,"data_hash":"sha256:9f2c","evaluation_ids":[19,20],'
+        '"features":"unit_cube","fit_seconds":0.25,"iteration":2,"mode":"initial_fit",'
+        '"objective_evaluations":20,"reason":"initialization","selected_rows":2,'
+        '"skip_cause":null,"targets":{"kind":"standard","mean":12.5,"std":4.0},'
+        '"update_index":0}\n'
+        '{"completed_iterations":13,"data_hash":"sha256:41d0","evaluation_ids":[79,80],'
+        '"features":"unit_cube","fit_seconds":null,"iteration":14,"mode":"skipped",'
+        '"objective_evaluations":80,"reason":"every_iteration","selected_rows":2,'
+        '"skip_cause":"too few distinct rows","targets":null,"update_index":null}\n'
+    )
 
 
 def test_row_that_cannot_be_converted_writes_nothing(tmp_path: Path) -> None:
