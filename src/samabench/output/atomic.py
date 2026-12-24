@@ -10,7 +10,17 @@ from samabench.errors import IssueCode, OutputError
 
 
 def atomic_json(path: Path, payload: object) -> None:
-    """Write ``payload`` to a temporary file, then move it to ``path`` in one step."""
+    """Write a JSON file in one step, through a temporary file beside it.
+
+    Args:
+        path: The file to write. An existing one is replaced, and a missing folder is
+            created.
+        payload: The content, which JSON can hold.
+
+    Raises:
+        OutputError: If the content cannot be converted or the file cannot be written.
+            An existing file is then unchanged.
+    """
     fd: int | None = None
     tmp: str | None = None
     try:
