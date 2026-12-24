@@ -15,7 +15,14 @@ class Sphere:
     def evaluate_batch(
         self, candidates: Sequence[Sequence[float]]
     ) -> tuple[float, ...]:
-        """Return one objective value per candidate."""
+        """Calculate the sum of squares of candidates.
+
+        Args:
+            candidates: The candidates to evaluate.
+
+        Returns:
+            One objective value per candidate, in the same order.
+        """
         return tuple(fsum(x * x for x in candidate) for candidate in candidates)
 
 
