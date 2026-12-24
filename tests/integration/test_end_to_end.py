@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from samabench.app import run_from_config
-from samabench.core.enums import ObjectiveDirection
+from samabench.core.constants import ObjectiveDirection
 from tests.helpers import config, make_runner
 
 EXAMPLE = Path(__file__).parents[2] / "examples" / "sphere_random_search.json"

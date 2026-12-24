@@ -11,7 +11,7 @@ from hypothesis import strategies as st
 from samabench import cli
 from samabench.app import RUN_FILES, run_from_config
 from samabench.archive.measured import MeasuredArchive
-from samabench.core.enums import ObjectiveDirection
+from samabench.core.constants import ObjectiveDirection
 from samabench.errors import (
     ComponentError,
     ConfigurationError,

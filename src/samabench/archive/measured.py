@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from samabench.core.enums import ObjectiveDirection
+from samabench.core.constants import ObjectiveDirection
 from samabench.core.records import MeasurementRecord
 from samabench.errors import ContractError, IssueCode
 
