@@ -18,6 +18,7 @@ from pydantic import (
 )
 from pydantic_core import ErrorDetails
 
+from samabench.core.component_config import ComponentConfig
 from samabench.errors import ConfigurationError, IssueCode
 
 
@@ -72,8 +73,11 @@ class _StrictModel(BaseModel):
 
 
 @dataclass(frozen=True, slots=True)
-class ComponentConfig:
-    """The registered name of one component and its parameters.
+class _CheckedComponentConfig(ComponentConfig):
+    """A ``ComponentConfig`` whose values pydantic also checks.
+
+    The checks are here and not in ``ComponentConfig`` because ``core`` does not use
+    pydantic.
 
     Args:
         name: The name the component is registered under, not blank.
@@ -116,9 +120,9 @@ class AppConfig(_StrictModel):
     # Not ``Literal[1]``: that accepts ``true`` and ``1.0`` even in strict mode.
     schema_version: Annotated[int, Field(ge=1, le=1)]
     experiment: ExperimentConfig
-    space: ComponentConfig
-    problem: ComponentConfig
-    optimizer: ComponentConfig
+    space: _CheckedComponentConfig
+    problem: _CheckedComponentConfig
+    optimizer: _CheckedComponentConfig
 
 
 # A wrong value at one of these places has a code of its own.
