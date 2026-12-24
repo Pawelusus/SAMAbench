@@ -27,7 +27,12 @@ class IssueCode(StrEnum):
 
 
 class SAMAbenchError(Exception):
-    """Base class of every error SAMAbench raises on purpose."""
+    """Base class of every error SAMAbench raises on purpose.
+
+    Args:
+        code: The kind of the failure.
+        message: What went wrong, for the user.
+    """
 
     def __init__(self, code: IssueCode, message: str) -> None:
         super().__init__(message)

@@ -13,6 +13,9 @@ class ObjectiveDirection(StrEnum):
 class SurrogateUpdateMode(StrEnum):
     """What an update did to the surrogate.
 
+    ``INITIAL_FIT`` and ``REFIT`` train a model. ``CONTEXT_INSTALL`` and
+    ``CONTEXT_REPLACE`` are the same for a surrogate that learns in context, which
+    stores the measurements instead of training on them.
     ``SKIPPED`` means that the surrogate could not use the selected rows, so the
     previous model stayed in use.
     """
@@ -25,7 +28,11 @@ class SurrogateUpdateMode(StrEnum):
 
 
 class SurrogateUpdateReason(StrEnum):
-    """Why an update of the surrogate was due."""
+    """Why an update of the surrogate was due.
+
+    ``INITIALIZATION`` is the first fit. ``EVERY_ITERATION`` and ``PERIODIC`` name the
+    rule that asked for a later one.
+    """
 
     INITIALIZATION = "initialization"
     EVERY_ITERATION = "every_iteration"

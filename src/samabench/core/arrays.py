@@ -93,4 +93,9 @@ def _float_array(
 
 
 def _contract_error(message: str) -> ContractError:
+    """Build the error for a value that is not a valid array.
+
+    Args:
+        message: What is wrong with the value.
+    """
     return ContractError(IssueCode.INTERNAL_CONTRACT_ERROR, message)
