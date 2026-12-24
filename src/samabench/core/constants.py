@@ -10,6 +10,17 @@ class ObjectiveDirection(StrEnum):
     MAXIMIZE = "maximize"
 
 
+class TellRule(StrEnum):
+    """Which candidates of a generation the optimizer is told about.
+
+    ``ALL_ROWS`` tells every candidate, with predicted fitness where it was not
+    measured. ``EVALUATED_ONLY`` tells only the measured ones.
+    """
+
+    ALL_ROWS = "all_rows"
+    EVALUATED_ONLY = "evaluated_only"
+
+
 class StopReason(StrEnum):
     """Why a run ended normally.
 
