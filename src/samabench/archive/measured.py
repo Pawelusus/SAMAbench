@@ -14,9 +14,12 @@ _FITNESS_SIGNS = {ObjectiveDirection.MINIMIZE: 1.0, ObjectiveDirection.MAXIMIZE:
 
 
 def is_finite_number(value: object) -> bool:
-    """Whether ``value`` is a finite Python or NumPy integer or float.
+    """Tell whether a value is a finite Python or NumPy integer or float.
 
     A Boolean is not a number here.
+
+    Args:
+        value: The value to check, of any type.
     """
     if isinstance(value, bool) or not isinstance(
         value, (int, float, np.integer, np.floating)
@@ -29,6 +32,11 @@ def is_finite_number(value: object) -> bool:
 
 
 def _is_candidate(row: object) -> bool:
+    """Tell whether a value is a non-empty sequence of finite numbers.
+
+    Args:
+        row: The value to check, of any type.
+    """
     return (
         isinstance(row, Sequence) and len(row) > 0 and all(map(is_finite_number, row))
     )
@@ -36,7 +44,12 @@ def _is_candidate(row: object) -> bool:
 
 @dataclass
 class MeasuredArchive:
-    """The append-only store of all measurements of one run."""
+    """The append-only store of all measurements of one run.
+
+    Args:
+        direction: Whether low or high objective values are better.
+        _records: The measurements stored so far. The archive fills this list itself.
+    """
 
     direction: ObjectiveDirection
     _records: list[MeasurementRecord] = field(default_factory=list)
@@ -50,6 +63,18 @@ class MeasuredArchive:
         """Store one batch of objective values and return its new measurements.
 
         The whole batch is checked first, so an invalid one stores nothing.
+
+        Args:
+            iteration: The iteration that made the measurements, from 1.
+            candidates: The evaluated candidates.
+            values: The objective value of each candidate, in the same order.
+
+        Returns:
+            One record per candidate, in the same order.
+
+        Raises:
+            ContractError: If the two differ in length, a candidate is empty, or a value is
+                not a finite number.
         """
         if len(candidates) != len(values):
             raise ContractError(
