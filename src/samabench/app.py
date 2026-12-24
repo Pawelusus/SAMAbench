@@ -25,7 +25,15 @@ RUN_FILES = (
 
 
 def _claim_output_folder(out: Path) -> None:
-    """Reserve ``out`` for this run, or refuse it when it holds files of another run."""
+    """Reserve the output folder for this run.
+
+    Args:
+        out: The folder. It is created if it is missing.
+
+    Raises:
+        ConfigurationError: If it already holds the files of a run.
+        OutputError: If it cannot be created.
+    """
     try:
         used = [name for name in RUN_FILES if (out / name).exists()]
         if not used:
@@ -49,7 +57,14 @@ def _claim_output_folder(out: Path) -> None:
 
 
 def run_from_config(path: Path) -> Summary:
-    """Run the experiment that the config file at ``path`` describes."""
+    """Run the experiment that a config file describes.
+
+    Args:
+        path: The JSON config file.
+
+    Raises:
+        SAMAbenchError: If the config is invalid or the run fails.
+    """
     conf = load_config(path)
     space = spaces.create(conf.space.name, conf.space.parameters)
     problem = problems.create(conf.problem.name, conf.problem.parameters)
