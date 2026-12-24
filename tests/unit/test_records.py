@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from samabench.core.enums import SurrogateUpdateMode, SurrogateUpdateReason
+from samabench.core.constants import SurrogateUpdateMode, SurrogateUpdateReason
 from samabench.core.records import (
     MeasurementRecord,
     PredictionRecord,

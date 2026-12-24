@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from samabench.core.enums import SurrogateUpdateMode, SurrogateUpdateReason
+from samabench.core.constants import SurrogateUpdateMode, SurrogateUpdateReason
 
 
 @dataclass(frozen=True, slots=True)

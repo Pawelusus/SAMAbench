@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from math import fsum
 
-from samabench.core.enums import ObjectiveDirection
+from samabench.core.constants import ObjectiveDirection
 
 
 class Sphere:
