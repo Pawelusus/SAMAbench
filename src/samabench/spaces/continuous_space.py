@@ -140,6 +140,14 @@ class ContinuousSpace:
         return read_only(np.sqrt((differences**2).sum(axis=2)))
 
     def _rows(self, X: FloatMatrix) -> FloatMatrix:
+        """Copy candidates into a matrix with one column per variable.
+
+        Args:
+            X: One candidate per row.
+
+        Raises:
+            ContractError: If a value is not a number, or the width is wrong.
+        """
         return float_matrix(X, "the candidates", columns=self.dimension)
 
 
@@ -178,8 +186,18 @@ def _bounds(values: Sequence[float], name: str) -> FloatVector:
 
 
 def _invalid_space(message: str) -> ComponentError:
+    """Build the error for bounds that do not describe a space.
+
+    Args:
+        message: What is wrong with the bounds.
+    """
     return ComponentError(IssueCode.INVALID_SEARCH_SPACE, message)
 
 
 def _contract_error(message: str) -> ContractError:
+    """Build the error for candidates the space cannot work with.
+
+    Args:
+        message: What is wrong with the candidates.
+    """
     return ContractError(IssueCode.INTERNAL_CONTRACT_ERROR, message)
