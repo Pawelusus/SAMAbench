@@ -15,13 +15,26 @@ RESERVED_NAMES = frozenset({"space", "rng", "seed"})
 
 @dataclass
 class Registry(Generic[T]):
-    """Holds the factories of one role and builds components from them."""
+    """Holds the factories of one role and builds components from them.
+
+    Args:
+        unknown_code: The issue code for a name that is not registered.
+        _factories: The factories by name. ``register`` fills this dictionary.
+    """
 
     unknown_code: IssueCode
     _factories: dict[str, Callable[..., T]] = field(default_factory=dict)
 
     def register(self, name: str, factory: Callable[..., T]) -> None:
-        """Add ``factory`` under ``name``, which must be new."""
+        """Add a component.
+
+        Args:
+            name: The name a config uses for it, without spaces around it.
+            factory: The function or class that builds it from its parameters.
+
+        Raises:
+            ValueError: If the name is empty, has spaces around it or is already taken.
+        """
         if not name or name.strip() != name:
             raise ValueError("component name must be canonical")
         if name in self._factories:
@@ -29,10 +42,17 @@ class Registry(Generic[T]):
         self._factories[name] = factory
 
     def create(self, name: str, parameters: Mapping[str, Any], **reserved: Any) -> T:
-        """Build the component registered as ``name`` from its config parameters.
+        """Build a registered component.
 
-        ``reserved`` holds the keywords the library supplies; the factory receives
-        only those it declares.
+        Args:
+            name: The name it is registered under.
+            parameters: Its parameters from the config, by name.
+            **reserved: What the library supplies itself, for example ``rng``. The
+                factory receives only those it declares.
+
+        Raises:
+            ComponentError: If the name is unknown, or the factory refuses the
+                parameters.
         """
         if name not in self._factories:
             raise ComponentError(
