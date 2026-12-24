@@ -5,7 +5,7 @@ from collections.abc import Iterable
 from dataclasses import asdict
 from pathlib import Path
 
-from samabench.archive.measured import Measurement
+from samabench.core.records import MeasurementRecord
 from samabench.errors import IssueCode, OutputError
 
 
@@ -15,7 +15,7 @@ class EvaluationWriter:
     def __init__(self, path: Path) -> None:
         self.path = path
 
-    def append(self, records: Iterable[Measurement]) -> None:
+    def append(self, records: Iterable[MeasurementRecord]) -> None:
         """Append ``records`` in order and flush them."""
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)

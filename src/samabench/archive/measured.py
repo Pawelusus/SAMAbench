@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from samabench.core.enums import ObjectiveDirection
+from samabench.core.records import MeasurementRecord
 from samabench.errors import ContractError, IssueCode
 
 _FITNESS_SIGNS = {ObjectiveDirection.MINIMIZE: 1.0, ObjectiveDirection.MAXIMIZE: -1.0}
@@ -33,35 +34,19 @@ def _is_candidate(row: object) -> bool:
     )
 
 
-@dataclass(frozen=True, slots=True)
-class Measurement:
-    """The stored record of one objective evaluation.
-
-    ``objective`` is the raw value the problem returned. ``fitness`` is the same value
-    oriented so that lower is always better.
-    """
-
-    evaluation_id: int
-    iteration: int
-    batch_position: int
-    candidate: tuple[float, ...]
-    objective: float
-    fitness: float
-
-
 @dataclass
 class MeasuredArchive:
     """The append-only store of all measurements of one run."""
 
     direction: ObjectiveDirection
-    _records: list[Measurement] = field(default_factory=list)
+    _records: list[MeasurementRecord] = field(default_factory=list)
 
     def append_batch(
         self,
         iteration: int,
         candidates: Sequence[Sequence[float]],
         values: Sequence[float],
-    ) -> tuple[Measurement, ...]:
+    ) -> tuple[MeasurementRecord, ...]:
         """Store one batch of objective values and return its new measurements.
 
         The whole batch is checked first, so an invalid one stores nothing.
@@ -84,7 +69,7 @@ class MeasuredArchive:
         sign = _FITNESS_SIGNS[self.direction]
         first_id = len(self._records) + 1
         records = tuple(
-            Measurement(
+            MeasurementRecord(
                 first_id + position,
                 iteration,
                 position,
@@ -100,7 +85,7 @@ class MeasuredArchive:
         return records
 
     @property
-    def records(self) -> tuple[Measurement, ...]:
+    def records(self) -> tuple[MeasurementRecord, ...]:
         """All measurements, in the order they were made."""
         return tuple(self._records)
 
@@ -110,7 +95,7 @@ class MeasuredArchive:
         return len(self._records)
 
     @property
-    def best(self) -> Measurement | None:
+    def best(self) -> MeasurementRecord | None:
         """The measurement with the lowest fitness; ties go to the earlier one."""
         return min(
             self._records, key=lambda r: (r.fitness, r.evaluation_id), default=None
