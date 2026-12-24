@@ -23,7 +23,15 @@ THREAD_SETTINGS = ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS")
 def collect_provenance(
     resolved_config: Mapping[str, object], streams: Mapping[str, RoleStream]
 ) -> dict[str, object]:
-    """Describe a run that is about to start; its end time is still ``None``."""
+    """Describe a run that is about to start.
+
+    Args:
+        resolved_config: The validated config, as ``resolved-config.json`` holds it.
+        streams: The random streams of the run, by role.
+
+    Returns:
+        The content of ``provenance.json``. The end time is still ``None``.
+    """
     experiment = resolved_config["experiment"]
     assert isinstance(experiment, dict)
     return {
@@ -63,7 +71,14 @@ def collect_provenance(
 
 
 def complete_provenance(output_dir: Path) -> None:
-    """Add the end time to the ``provenance.json`` of a run that has ended."""
+    """Add the end time to the ``provenance.json`` of a run that has ended.
+
+    Args:
+        output_dir: The output folder of the run.
+
+    Raises:
+        OutputError: If the file is missing, is damaged or cannot be written.
+    """
     path = output_dir / "provenance.json"
     try:
         content = json.loads(path.read_text(encoding="utf-8"))
@@ -76,10 +91,21 @@ def complete_provenance(output_dir: Path) -> None:
 
 
 def _now() -> str:
+    """The current UTC time in ISO 8601 form."""
     return datetime.now(UTC).isoformat()
 
 
 def _config_hash(resolved_config: Mapping[str, object]) -> str:
+    """Calculate a hash that is the same for configs with the same content.
+
+    The order of the keys does not matter.
+
+    Args:
+        resolved_config: The validated config, as JSON holds it.
+
+    Returns:
+        The SHA-256 as hexadecimal text.
+    """
     canonical = json.dumps(
         resolved_config, sort_keys=True, separators=(",", ":"), ensure_ascii=False
     )
@@ -87,6 +113,11 @@ def _config_hash(resolved_config: Mapping[str, object]) -> str:
 
 
 def _installed_packages() -> dict[str, str]:
+    """List the installed Python packages.
+
+    Returns:
+        The version of each package by its name, sorted by name.
+    """
     packages: dict[str, str] = {}
     for distribution in metadata.distributions():
         # The first one found is the one Python imports.
@@ -95,9 +126,23 @@ def _installed_packages() -> dict[str, str]:
 
 
 def _source_state() -> dict[str, object]:
+    """Describe which version of SAMAbench's own source code is running.
+
+    Returns:
+        The Git commit, and whether the package's folder has uncommitted changes. Both
+        are ``None`` if the package is not part of a Git repository.
+    """
     package = Path(__file__).parents[1]
 
     def git(*arguments: str) -> str:
+        """Run a Git command in the package's folder.
+
+        Args:
+            *arguments: The command and its options, without the word ``git``.
+
+        Returns:
+            What the command printed, without the spaces and line breaks around it.
+        """
         command = ["git", "--no-optional-locks", "-C", str(package), *arguments]
         result = subprocess.run(command, check=True, capture_output=True, text=True)
         return result.stdout.strip()
@@ -114,6 +159,11 @@ def _source_state() -> dict[str, object]:
 
 
 def _cpu_model() -> str | None:
+    """Find the name of the processor.
+
+    Returns:
+        The name, or ``None`` if the system does not tell it.
+    """
     try:
         lines = Path("/proc/cpuinfo").read_text(encoding="utf-8").splitlines()
     except OSError:

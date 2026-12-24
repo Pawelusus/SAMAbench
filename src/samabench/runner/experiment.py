@@ -31,7 +31,11 @@ def now() -> str:
 
 @contextmanager
 def _component_errors(source: str) -> Generator[None]:
-    """Report any exception from a component as a ``ComponentError``."""
+    """Report any exception in the ``with`` block as a ``ComponentError``.
+
+    Args:
+        source: Which component the block calls, for the error message.
+    """
     try:
         yield
     except Exception as exc:
@@ -42,7 +46,15 @@ def _component_errors(source: str) -> Generator[None]:
 
 @dataclass(frozen=True, slots=True)
 class Summary:
-    """What a completed run reports to its caller."""
+    """What a completed run reports to its caller.
+
+    Args:
+        iterations_completed: Iterations the run completed.
+        objective_evaluations: Objective evaluations it made.
+        best_objective: The objective value of the best measurement.
+        best_candidate: The candidate of the best measurement.
+        final_result: The path of ``final.json``.
+    """
 
     iterations_completed: int
     objective_evaluations: int
@@ -52,7 +64,16 @@ class Summary:
 
 
 class Runner:
-    """Runs the ask, evaluate, tell loop for the configured iterations."""
+    """Runs the ask, evaluate, tell loop for the configured iterations.
+
+    Args:
+        config: The validated config.
+        space: The search space every candidate has to lie in.
+        problem: The problem to optimize.
+        optimizer: The optimizer that proposes the candidates.
+        evaluation_writer: Saves the measurements of each iteration.
+        writers: Writes the snapshots and the last file of the run.
+    """
 
     def __init__(
         self,
@@ -74,7 +95,17 @@ class Runner:
         self.last_snapshot: Path | None = None
 
     def view(self, iteration: int) -> dict[str, object]:
-        """The content that a snapshot and ``final.json`` share."""
+        """Describe the progress of the run.
+
+        Args:
+            iteration: The last completed iteration.
+
+        Returns:
+            The content that a snapshot and ``final.json`` share.
+
+        Raises:
+            ComponentError: If the optimizer cannot describe its state.
+        """
         b = self.archive.best
         with _component_errors("the optimizer's diagnostics"):
             diagnostics = self.optimizer.diagnostics()
@@ -105,7 +136,11 @@ class Runner:
         }
 
     def run(self) -> Summary:
-        """Run every iteration; on a failure, write ``failed.json`` and re-raise."""
+        """Run every iteration and write the output files.
+
+        Raises:
+            SAMAbenchError: What made the run fail, after ``failed.json`` is written.
+        """
         try:
             return self._run()
         except SAMAbenchError as primary:
@@ -113,6 +148,7 @@ class Runner:
             raise
 
     def _run(self) -> Summary:
+        """Do the work of ``run``, without handling a failure."""
         for iteration in range(1, self.config.experiment.iterations + 1):
             candidates = self._ask()
             values = self._evaluate(candidates)
@@ -141,6 +177,15 @@ class Runner:
         )
 
     def _ask(self) -> tuple[tuple[float, ...], ...]:
+        """Ask the optimizer for candidates and check them.
+
+        Returns:
+            At least one candidate, all inside the search space.
+
+        Raises:
+            ComponentError: If the optimizer or the search space raises.
+            ContractError: If there is no candidate, or one lies outside the space.
+        """
         with _component_errors("the optimizer's ask"):
             candidates = self.optimizer.ask()
         with _component_errors("the search space"):
@@ -153,6 +198,17 @@ class Runner:
         return candidates
 
     def _evaluate(self, candidates: tuple[tuple[float, ...], ...]) -> tuple[float, ...]:
+        """Calculate the objective value of candidates and check the values.
+
+        Args:
+            candidates: The candidates to evaluate.
+
+        Returns:
+            One finite number per candidate, in the same order.
+
+        Raises:
+            ObjectiveError: If the problem raises, or returns anything else.
+        """
         try:
             values = tuple(self.problem.evaluate_batch(candidates))
         except Exception as exc:
@@ -175,6 +231,13 @@ class Runner:
         return values
 
     def _report_failure(self, primary: SAMAbenchError) -> None:
+        """Write ``failed.json`` and the end time of a failed run.
+
+        If that fails too, a note on the first error says so.
+
+        Args:
+            primary: What made the run fail.
+        """
         snapshot = self.last_snapshot
         report = {
             "schema": "samabench.failed-run.v1",
