@@ -10,6 +10,15 @@ class ObjectiveDirection(StrEnum):
     MAXIMIZE = "maximize"
 
 
+class StopReason(StrEnum):
+    """Why a run ended normally.
+
+    ``BUDGET`` means that the next iteration would not fit into the budget.
+    """
+
+    BUDGET = "budget"
+
+
 class SurrogateUpdateMode(StrEnum):
     """What an update did to the surrogate.
 
