@@ -10,7 +10,11 @@ from samabench.errors import SAMAbenchError
 
 
 def main() -> int:
-    """Run one experiment from a config file and print its summary as JSON."""
+    """Run one experiment from a config file and print its summary as JSON.
+
+    Returns:
+        The exit code 0. A failure ends the program with exit code 2 instead.
+    """
     parser = argparse.ArgumentParser(description="Run a SAMAbench experiment")
     parser.add_argument("config", type=Path)
     args = parser.parse_args()
