@@ -46,3 +46,20 @@ A folder with neither `final.json` nor `failed.json` belongs to a run that is st
 ```bash
 uv run pytest
 ```
+
+## Documentation
+
+The documentation is built with [Sphinx](https://www.sphinx-doc.org/) from the files in `docs/source/`:
+
+```bash
+uv run sphinx-build docs/source docs/build/html
+```
+
+Open the result in a browser:
+
+| System | Command |
+|---|---|
+| Linux | `xdg-open docs/build/html/index.html` |
+| Windows | `start docs\build\html\index.html` |
+
+Build again after a change. If the menu is out of date, add `-E` to the build command, which makes Sphinx read every page again.
