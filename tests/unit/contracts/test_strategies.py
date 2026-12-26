@@ -1,0 +1,48 @@
+import numpy as np
+import pytest
+
+from samabench.core.archive_view import ArchiveView
+from samabench.core.constants import TellRule
+from samabench.core.strategy import (
+    GenerationView,
+    ModelManagementStrategy,
+    OptimizerDeclarations,
+    RunState,
+)
+from samabench.registry.builtins import strategies
+from tests.unit.contracts.checks import check_file_names, every_component
+
+EVERY_STRATEGY = pytest.mark.parametrize("name", every_component(strategies))
+ARCHIVE = ArchiveView(np.zeros((2, 2)), np.zeros(2), np.array([1, 2]))
+
+
+def build(name: str) -> tuple[ModelManagementStrategy, OptimizerDeclarations]:
+    """Build a strategy from its example, and an optimizer's declarations for it."""
+    strategy = strategies.create(name, strategies.registration(name).example)
+    count, _ = strategy.ask_count(4)
+    return strategy, OptimizerDeclarations(4, count or 4, None)
+
+
+def test_every_file_registers_one_strategy_under_its_own_name() -> None:
+    check_file_names(strategies)
+
+
+@EVERY_STRATEGY
+def test_strategy_accepts_an_optimizer_that_can_do_what_it_asks(name: str) -> None:
+    strategy, declarations = build(name)
+    assert strategy.identity == name
+    strategy.check(declarations)
+
+
+@EVERY_STRATEGY
+def test_strategy_selects_as_many_different_rows_as_it_requires(name: str) -> None:
+    strategy, declarations = build(name)
+    count = declarations.rows_per_ask
+    required = strategy.required_evaluations(RunState(2, 50, declarations, ARCHIVE))
+    selection = strategy.select(
+        GenerationView(2, 1, np.zeros((count, 2)), None, None, 50, ARCHIVE)
+    )
+    assert required >= 1
+    assert len(set(selection.evaluate.tolist())) == len(selection.evaluate) == required
+    assert set(selection.evaluate.tolist()) <= set(range(count))
+    assert selection.tell is not TellRule.ALL_ROWS or required == count
