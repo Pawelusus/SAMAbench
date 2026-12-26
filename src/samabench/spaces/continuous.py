@@ -7,6 +7,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from samabench.errors import ComponentError, IssueCode
+from samabench.registry.builtins import spaces
 
 
 def _strict_bound_vector(value: object, label: str) -> tuple[float, ...]:
@@ -110,6 +111,7 @@ class ContinuousBox:
         )
 
 
+@spaces.register("continuous_box", example={"lower": [-1.0], "upper": [1.0]})
 def create_continuous_box(*, lower: list[float], upper: list[float]) -> ContinuousBox:
     """Build ``continuous_box`` from the bounds in a config.
 

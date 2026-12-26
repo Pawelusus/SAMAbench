@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from samabench.registry.builtins import optimizers
 from samabench.spaces.continuous import ContinuousBox
 
 
@@ -69,6 +70,7 @@ class RandomSearch:
         }
 
 
+@optimizers.register("random_search", example={"batch_size": 2})
 def create_random_search(
     *, space: ContinuousBox, rng: np.random.Generator, batch_size: int = 1
 ) -> RandomSearch:

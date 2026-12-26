@@ -1,7 +1,9 @@
-"""A registry: component factories by name."""
+"""A registry: the components of one role, found in the package of that role."""
 
+import importlib
 import inspect
 import json
+import pkgutil
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Generic, ParamSpec, TypeVar
@@ -36,14 +38,21 @@ class Registration(Generic[T]):
 
 @dataclass
 class Registry(Generic[T]):
-    """Holds the factories of one role and builds components from them.
+    """Finds the components of one role and builds them.
+
+    Every module of the role's package registers its own component with ``register``.
+    The registry imports these modules when it is first asked for a component, and not
+    before, so that importing SAMAbench stays fast.
 
     Args:
+        package: The full name of the package that holds the components.
         unknown_code: The issue code for a name that is not registered.
     """
 
+    package: str
     unknown_code: IssueCode
     _registrations: dict[str, Registration[T]] = field(default_factory=dict, init=False)
+    _discovered: bool = field(default=False, init=False)
 
     def register(
         self, name: str, *, example: Mapping[str, Any], extra: str | None = None
@@ -59,9 +68,9 @@ class Registry(Generic[T]):
             extra: The optional extra of SAMAbench it needs, or ``None``.
 
         Returns:
-            A decorator that leaves the function unchanged. It raises a ``ValueError``
-            if the name is already taken, and a ``TypeError`` if a parameter has no type
-            annotation.
+            A decorator that leaves the function unchanged. It raises a
+            ``ComponentError`` if the name is already taken, and a ``TypeError`` if a
+            parameter has no type annotation.
 
         Raises:
             ValueError: If the name is empty or has spaces around it.
@@ -79,7 +88,12 @@ class Registry(Generic[T]):
                 The same function.
             """
             if name in self._registrations:
-                raise ValueError(f"duplicate component name: {name}")
+                other = self._registrations[name].factory.__module__
+                raise ComponentError(
+                    IssueCode.COMPONENT_ERROR,
+                    f"two components are named {name!r}, in {other} and in "
+                    f"{factory.__module__}",
+                )
             model = _parameter_model(factory)
             self._registrations[name] = Registration(factory, model, example, extra)
             return factory
@@ -93,8 +107,9 @@ class Registry(Generic[T]):
             name: The name it is registered under.
 
         Raises:
-            ComponentError: If the name is unknown.
+            ComponentError: If the name is unknown, or the components cannot be found.
         """
+        self._discover()
         if name not in self._registrations:
             raise ComponentError(
                 self.unknown_code,
@@ -162,8 +177,34 @@ class Registry(Generic[T]):
             raise _invalid_parameters(name, exc) from exc
 
     def names(self) -> tuple[str, ...]:
-        """The registered names, sorted."""
+        """List the registered names, sorted.
+
+        Raises:
+            ComponentError: If the components cannot be found.
+        """
+        self._discover()
         return tuple(sorted(self._registrations))
+
+    def _discover(self) -> None:
+        """Import every module of the package, unless that is already done.
+
+        Raises:
+            ComponentError: If a module cannot be imported, or two components have the
+                same name.
+        """
+        if self._discovered:
+            return
+        path = importlib.import_module(self.package).__path__
+        for module in sorted(info.name for info in pkgutil.iter_modules(path)):
+            full_name = f"{self.package}.{module}"
+            try:
+                importlib.import_module(full_name)
+            except Exception as exc:
+                raise ComponentError(
+                    IssueCode.COMPONENT_ERROR,
+                    f"cannot import {full_name}: {type(exc).__name__}: {exc}",
+                ) from exc
+        self._discovered = True
 
 
 def _parameter_model(factory: Callable[..., object]) -> type[BaseModel]:

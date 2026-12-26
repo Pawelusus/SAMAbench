@@ -1,16 +1,19 @@
-"""The registries, filled with the components SAMAbench ships."""
+"""One registry per role, for the components in SAMAbench's own packages."""
+
+from typing import TYPE_CHECKING
 
 from samabench.errors import IssueCode
-from samabench.optimizers.random_search import RandomSearch, create_random_search
-from samabench.problems.sphere import Sphere, create_sphere
 from samabench.registry.core import Registry
-from samabench.spaces.continuous import ContinuousBox, create_continuous_box
 
-spaces: Registry[ContinuousBox] = Registry(IssueCode.UNKNOWN_SPACE)
-spaces.register("continuous_box", example={"lower": [-1.0], "upper": [1.0]})(
-    create_continuous_box
+if TYPE_CHECKING:  # these modules import this one to register themselves
+    from samabench.optimizers.random_search import RandomSearch
+    from samabench.problems.sphere import Sphere
+    from samabench.spaces.continuous import ContinuousBox
+
+spaces: Registry["ContinuousBox"] = Registry(
+    "samabench.spaces", IssueCode.UNKNOWN_SPACE
 )
-problems: Registry[Sphere] = Registry(IssueCode.UNKNOWN_PROBLEM)
-problems.register("sphere", example={})(create_sphere)
-optimizers: Registry[RandomSearch] = Registry(IssueCode.UNKNOWN_OPTIMIZER)
-optimizers.register("random_search", example={"batch_size": 2})(create_random_search)
+problems: Registry["Sphere"] = Registry("samabench.problems", IssueCode.UNKNOWN_PROBLEM)
+optimizers: Registry["RandomSearch"] = Registry(
+    "samabench.optimizers", IssueCode.UNKNOWN_OPTIMIZER
+)
