@@ -1,0 +1,111 @@
+"""Checks that the components of a run fit together, before anything is evaluated."""
+
+from samabench.config.model import AppConfig
+from samabench.core.strategy import OptimizerDeclarations
+from samabench.errors import ConfigurationError, IssueCode
+from samabench.runner.build import RunComponents
+
+
+def check_components(config: AppConfig, parts: RunComponents) -> OptimizerDeclarations:
+    """Refuse components that cannot work together.
+
+    Args:
+        config: The validated config.
+        parts: The components built from it.
+
+    Returns:
+        What the strategy and the run have to know about the optimizer.
+
+    Raises:
+        ConfigurationError: With the code ``INCOMPATIBLE_COMPONENTS``. The message names
+            the components and the reason.
+    """
+    _check_space(config, parts)
+    _check_initial_design(config, parts)
+    optimizer = parts.optimizer
+    declarations = OptimizerDeclarations(
+        batch_size=optimizer.batch_size,
+        rows_per_ask=_rows_per_ask(parts),
+        group_quota_total=optimizer.group_quota_total,
+    )
+    parts.strategy.check(declarations)
+    return declarations
+
+
+def _check_space(config: AppConfig, parts: RunComponents) -> None:
+    """Check that the search space suits the problem and the optimizer.
+
+    Args:
+        config: The validated config.
+        parts: The components built from it.
+    """
+    problem, space, optimizer = parts.problem, parts.space, parts.optimizer
+    if config.space is not None and not problem.space_replaceable:
+        raise _incompatible(
+            f"the problem {problem.identity!r} has a fixed search space; remove the "
+            "space section from the config"
+        )
+    if space.dimension != problem.dimension:
+        raise _incompatible(
+            f"the search space has {space.dimension} variables, but the problem "
+            f"{problem.identity!r} has {problem.dimension}"
+        )
+    if optimizer.space is not space:
+        raise _incompatible(
+            f"the optimizer {optimizer.identity!r} does not use the search space of "
+            "the run"
+        )
+
+
+def _check_initial_design(config: AppConfig, parts: RunComponents) -> None:
+    """Check that the initial design is large enough and fits into the budget.
+
+    Args:
+        config: The validated config.
+        parts: The components built from it.
+    """
+    size, optimizer = parts.initial_design.size, parts.optimizer
+    if size < optimizer.minimum_initial_points:
+        raise _incompatible(
+            f"the initial design has {size} candidates, but the optimizer "
+            f"{optimizer.identity!r} needs at least {optimizer.minimum_initial_points}"
+        )
+    budget = config.experiment.evaluation_budget
+    if size > budget:
+        raise _incompatible(
+            f"the initial design has {size} candidates, but the evaluation budget is "
+            f"only {budget}"
+        )
+
+
+def _rows_per_ask(parts: RunComponents) -> int:
+    """Decide how many candidates the optimizer proposes in each generation.
+
+    Args:
+        parts: The components of the run.
+
+    Returns:
+        The number the strategy wants, or the optimizer's own if the strategy wants
+        none or can do without it.
+    """
+    strategy, optimizer = parts.strategy, parts.optimizer
+    count, required = strategy.ask_count(optimizer.batch_size)
+    if count is None:
+        return optimizer.batch_size
+    if optimizer.accepts_ask_count(count):
+        return count
+    if required:
+        raise _incompatible(
+            f"the strategy {strategy.identity!r} needs {count} candidates per "
+            f"generation, which the optimizer {optimizer.identity!r} cannot propose"
+        )
+    return optimizer.batch_size
+
+
+def _incompatible(message: str) -> ConfigurationError:
+    """Build the error for components that do not fit together.
+
+    Args:
+        message: Which components, and why.
+    """
+    return ConfigurationError(IssueCode.INCOMPATIBLE_COMPONENTS, message)
