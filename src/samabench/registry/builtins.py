@@ -1,5 +1,6 @@
 """One registry per role, for the components in SAMAbench's own packages."""
 
+from samabench.core.archive_management import ArchiveManagement
 from samabench.core.initial_design import InitialDesign
 from samabench.core.optimizer import Optimizer
 from samabench.core.problem import Problem
@@ -23,10 +24,10 @@ strategies: Registry[ModelManagementStrategy] = Registry(
 training_strategies: Registry[TrainingStrategy] = Registry(
     "samabench.training_strategies", IssueCode.UNKNOWN_TRAINING_STRATEGY
 )
-# The interfaces of these two roles do not exist yet.
+archive_managements: Registry[ArchiveManagement] = Registry(
+    "samabench.archive_management", IssueCode.UNKNOWN_ARCHIVE_MANAGEMENT
+)
+# The interface of this role does not exist yet.
 surrogates: Registry[object] = Registry(
     "samabench.surrogates", IssueCode.UNKNOWN_SURROGATE
-)
-archive_managements: Registry[object] = Registry(
-    "samabench.archive_management", IssueCode.UNKNOWN_ARCHIVE_MANAGEMENT
 )
