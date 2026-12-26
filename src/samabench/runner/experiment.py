@@ -1,258 +1,211 @@
 """Runs one experiment and writes its output files."""
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from pathlib import Path
 
-import numpy as np
-
-from samabench.archive.measured import MeasuredArchive, is_finite_number
 from samabench.config.model import AppConfig
-from samabench.core.arrays import FloatMatrix, float_matrix, read_only
-from samabench.core.optimizer import Optimizer
-from samabench.core.problem import Problem
-from samabench.core.search_space import SearchSpace
+from samabench.core.run_writer import RunStatus, SurrogateFits
 from samabench.errors import (
-    ContractError,
+    ConfigurationError,
     IssueCode,
-    ObjectiveError,
     OutputError,
     SAMAbenchError,
-    component_errors,
 )
-from samabench.output.evaluations import EvaluationWriter
-from samabench.output.writers import RunWriters
-from samabench.runner.provenance import complete_provenance
+from samabench.managed.managed_algorithm import ManagedAlgorithm
+from samabench.output.atomic import atomic_json
+from samabench.output.writers import FileRunWriter
+from samabench.runner.build import RunComponents
+from samabench.runner.preflight import check_components
+from samabench.runner.provenance import collect_provenance, complete_provenance
 
-
-def now() -> str:
-    """The current UTC time in ISO 8601 form."""
-    return datetime.now(UTC).isoformat()
+RUN_FILES = (
+    "resolved-config.json",
+    "provenance.json",
+    "evaluations.jsonl",
+    "predictions.jsonl",
+    "surrogate-updates.jsonl",
+    "final.json",
+    "failed.json",
+    "snapshots",
+)
+_ROLES = (
+    "problem",
+    "space",
+    "initial_design",
+    "optimizer",
+    "strategy",
+    "surrogate",
+    "training_strategy",
+    "archive_management",
+)
 
 
 @dataclass(frozen=True, slots=True)
-class Summary:
+class RunSummary:
     """What a completed run reports to its caller.
 
     Args:
-        iterations_completed: Iterations the run completed.
+        output_dir: The folder that holds the output files.
+        seed: The seed of the experiment.
+        completed_iterations: Iterations the run completed.
         objective_evaluations: Objective evaluations it made.
+        evaluation_budget: The most objective evaluations it was allowed to make.
+        best_evaluation_id: The number of the best measurement.
         best_objective: The objective value of the best measurement.
         best_candidate: The candidate of the best measurement.
-        final_result: The path of ``final.json``.
+        surrogate_fits: The number of surrogate fits, or ``None`` without a surrogate.
     """
 
-    iterations_completed: int
+    output_dir: str
+    seed: int
+    completed_iterations: int
     objective_evaluations: int
+    evaluation_budget: int
+    best_evaluation_id: int
     best_objective: float
     best_candidate: tuple[float, ...]
-    final_result: str
+    surrogate_fits: SurrogateFits | None
 
 
 class Runner:
-    """Runs the ask, evaluate, tell loop until the evaluation budget is used.
+    """Runs the managed algorithm and looks after the files of the run.
 
     Args:
         config: The validated config.
-        space: The search space every candidate has to lie in.
-        problem: The problem to optimize.
-        optimizer: The optimizer that proposes the candidates.
-        evaluation_writer: Saves the measurements of each iteration.
-        writers: Writes the snapshots and the last file of the run.
+        parts: The components built from it.
     """
 
-    def __init__(
-        self,
-        config: AppConfig,
-        space: SearchSpace,
-        problem: Problem,
-        optimizer: Optimizer,
-        evaluation_writer: EvaluationWriter,
-        writers: RunWriters,
-    ) -> None:
-        self.config = config
-        self.space = space
-        self.problem = problem
-        self.optimizer = optimizer
-        self.evaluation_writer = evaluation_writer
-        self.writers = writers
-        self.archive = MeasuredArchive(problem.objective_direction)
-        self.completed_iterations = 0
-        self.last_snapshot: Path | None = None
+    def __init__(self, config: AppConfig, parts: RunComponents) -> None:
+        self._config = config
+        self._parts = parts
 
-    def view(self, iteration: int) -> dict[str, object]:
-        """Describe the progress of the run.
+    def run(self) -> RunSummary:
+        """Check the components, claim the output folder and run the experiment.
 
-        Args:
-            iteration: The last completed iteration.
+        Raises:
+            ConfigurationError: If the components do not fit together or the folder is
+                in use. No file is written then.
+            SAMAbenchError: If the run fails, after ``failed.json`` is written.
+        """
+        experiment, parts = self._config.experiment, self._parts
+        declarations = check_components(self._config, parts)
+        algorithm = ManagedAlgorithm(
+            problem=parts.problem,
+            space=parts.space,
+            initial_design=parts.initial_design,
+            optimizer=parts.optimizer,
+            strategy=parts.strategy,
+            declarations=declarations,
+            evaluation_budget=experiment.evaluation_budget,
+        )
+        out = experiment.output_dir
+        writer = FileRunWriter(
+            out,
+            experiment=self._description(),
+            snapshot_interval=experiment.snapshot_interval,
+        )
+        _claim_output_folder(out)
+        atomic_json(out / "resolved-config.json", parts.resolved_config)
+        provenance = collect_provenance(parts.resolved_config, parts.streams)
+        atomic_json(out / "provenance.json", provenance)
+        try:
+            stop_reason = algorithm.run(writer)
+            complete_provenance(out)
+            writer.final(algorithm.status, stop_reason)
+        except SAMAbenchError as error:
+            _report_failure(error, out, writer, algorithm.status)
+            raise
+        return self._summary(algorithm.status)
+
+    def _description(self) -> dict[str, object]:
+        """Say what the run is about, for its reports.
 
         Returns:
-            The content that a snapshot and ``final.json`` share.
-
-        Raises:
-            ComponentError: If the optimizer cannot describe its state.
+            Its name and seed, the objective direction, and the name of the component of
+            each role, ``None`` for a role that is not used.
         """
-        b = self.archive.best
-        with component_errors("the optimizer's diagnostics"):
-            diagnostics = self.optimizer.diagnostics()
+        resolved = self._parts.resolved_config
         return {
-            "schema": "samabench.observational-output.v1",
-            "timestamp_utc": now(),
-            "experiment": {
-                "name": self.config.experiment.name,
-                "seed": self.config.experiment.seed,
-                "objective_direction": self.problem.objective_direction,
-                "problem": self.problem.identity,
-                "optimizer": self.optimizer.identity,
+            "name": self._config.experiment.name,
+            "seed": self._config.experiment.seed,
+            "objective_direction": self._parts.problem.objective_direction,
+            **{
+                role: resolved[role]["name"] if role in resolved else None
+                for role in _ROLES
             },
-            "progress": {
-                "iteration": iteration,
-                "objective_evaluations": self.archive.count,
-                "evaluation_budget": self.config.experiment.evaluation_budget,
-                "best_measured": None
-                if b is None
-                else {
-                    "evaluation_id": b.evaluation_id,
-                    "candidate": b.candidate.tolist(),
-                    "objective": b.objective,
-                },
-            },
-            "results_file": "evaluations.jsonl",
-            "optimizer_diagnostics": diagnostics,
         }
 
-    def run(self) -> Summary:
-        """Run every iteration and write the output files.
+    def _summary(self, status: RunStatus) -> RunSummary:
+        """Sum up a completed run.
 
-        Raises:
-            SAMAbenchError: What made the run fail, after ``failed.json`` is written.
+        Args:
+            status: The progress at the end of the run.
         """
-        try:
-            return self._run()
-        except SAMAbenchError as primary:
-            self._report_failure(primary)
-            raise
-
-    def _run(self) -> Summary:
-        """Do the work of ``run``, without handling a failure."""
-        budget = self.config.experiment.evaluation_budget
-        while self.archive.count + self.optimizer.batch_size <= budget:
-            iteration = self.completed_iterations + 1
-            candidates = self._ask()
-            values = self._evaluate(candidates)
-            # Saved before the optimizer is told, so its failure loses no measurement.
-            records = [
-                self.archive.append(iteration, position, candidate, value)
-                for position, (candidate, value) in enumerate(
-                    zip(candidates, values, strict=True)
-                )
-            ]
-            self.evaluation_writer.append(records)
-            fitness = read_only(np.array([record.fitness for record in records]))
-            with component_errors("the optimizer's tell"):
-                self.optimizer.tell(candidates, fitness)
-            self.completed_iterations = iteration
-            interval = self.config.experiment.snapshot_interval
-            if interval is not None and iteration % interval == 0:
-                self.last_snapshot = self.writers.snapshot(
-                    iteration, self.view(iteration)
-                )
-        report = self.view(self.completed_iterations)
-        complete_provenance(self.writers.output_dir)
-        final = self.writers.final(report)
-        best = self.archive.best
-        assert best is not None  # the budget has room for an iteration
-        return Summary(
-            self.completed_iterations,
-            self.archive.count,
-            best.objective,
-            tuple(best.candidate.tolist()),
-            str(final),
+        best = status.best
+        assert best is not None  # the initial design has at least one candidate
+        return RunSummary(
+            output_dir=str(self._config.experiment.output_dir),
+            seed=self._config.experiment.seed,
+            completed_iterations=status.completed_iterations,
+            objective_evaluations=status.objective_evaluations,
+            evaluation_budget=status.evaluation_budget,
+            best_evaluation_id=best.evaluation_id,
+            best_objective=best.objective,
+            best_candidate=tuple(best.candidate.tolist()),
+            surrogate_fits=status.surrogate_fits,
         )
 
-    def _ask(self) -> FloatMatrix:
-        """Ask the optimizer for candidates and check them.
 
-        Returns:
-            One candidate per row, at least one, all inside the search space.
+def _claim_output_folder(out: Path) -> None:
+    """Reserve the output folder for this run.
 
-        Raises:
-            ComponentError: If the optimizer or the search space raises.
-            ContractError: If the proposal is not a matrix with at least one row, or a
-                candidate lies outside the space.
-        """
-        with component_errors("the optimizer's ask"):
-            proposed = self.optimizer.ask()
-        candidates = float_matrix(proposed, "the optimizer's proposal")
-        with component_errors("the search space"):
-            valid = len(candidates) > 0 and self.space.contains(candidates).all()
-        if not valid:
-            raise ContractError(
-                IssueCode.INTERNAL_CONTRACT_ERROR,
-                "the optimizer proposed no candidates or one outside the search space",
-            )
-        return candidates
+    Args:
+        out: The folder. It is created if it is missing.
 
-    def _evaluate(self, candidates: FloatMatrix) -> tuple[float, ...]:
-        """Calculate the objective value of candidates and check the values.
+    Raises:
+        ConfigurationError: If it already holds the files of a run.
+        OutputError: If it cannot be created.
+    """
+    try:
+        used = [name for name in RUN_FILES if (out / name).exists()]
+        if not used:
+            out.mkdir(parents=True, exist_ok=True)
+            try:
+                # Of two runs that start together, only one can create this file.
+                with (out / "evaluations.jsonl").open("x"):
+                    pass
+            except FileExistsError:
+                used = ["evaluations.jsonl"]
+    except OSError as exc:
+        raise OutputError(
+            IssueCode.OUTPUT_ERROR, f"cannot create output folder {out}: {exc}"
+        ) from exc
+    if used:
+        raise ConfigurationError(
+            IssueCode.INVALID_OUTPUT_CONFIGURATION,
+            f"output folder {out} already holds the files of a run "
+            f"({', '.join(used)}); choose another folder",
+        )
 
-        Args:
-            candidates: One candidate per row.
 
-        Returns:
-            One finite number per candidate, in the same order.
+def _report_failure(
+    error: SAMAbenchError, out: Path, writer: FileRunWriter, status: RunStatus
+) -> None:
+    """Write the end time and ``failed.json`` of a failed run.
 
-        Raises:
-            ObjectiveError: If the problem raises, or returns anything else.
-        """
-        try:
-            values = tuple(self.problem.evaluate_batch(candidates))
-        except Exception as exc:
-            raise ObjectiveError(
-                IssueCode.OBJECTIVE_ERROR, f"objective failed: {exc}"
-            ) from exc
-        if len(values) != len(candidates):
-            raise ObjectiveError(
-                IssueCode.OBJECTIVE_ERROR,
-                f"objective returned {len(values)} values "
-                f"for {len(candidates)} candidates",
-            )
-        for position, value in enumerate(values):
-            if not is_finite_number(value):
-                raise ObjectiveError(
-                    IssueCode.OBJECTIVE_ERROR,
-                    f"objective returned {value!r} for batch position {position}, "
-                    "not a finite number",
-                )
-        return values
+    If that fails too, a note on the error says so.
 
-    def _report_failure(self, primary: SAMAbenchError) -> None:
-        """Write ``failed.json`` and the end time of a failed run.
-
-        If that fails too, a note on the first error says so.
-
-        Args:
-            primary: What made the run fail.
-        """
-        snapshot = self.last_snapshot
-        report = {
-            "schema": "samabench.failed-run.v1",
-            "issue_code": primary.code.value,
-            "message": str(primary),
-            "experiment_name": self.config.experiment.name,
-            "completed_iterations": self.completed_iterations,
-            "objective_evaluations": self.archive.count,
-            "last_completed_snapshot": None
-            if snapshot is None
-            else str(snapshot.relative_to(self.writers.output_dir)),
-            "results_file": "evaluations.jsonl",
-            "failed_at_utc": now(),
-        }
-        try:
-            complete_provenance(self.writers.output_dir)
-        except OutputError as secondary:
-            primary.add_note(f"provenance.json has no end time: {secondary}")
-        try:
-            self.writers.failed(report)
-        except OutputError as secondary:
-            primary.add_note(f"failed.json was not written: {secondary}")
+    Args:
+        error: What made the run fail.
+        out: The output folder.
+        writer: Writes ``failed.json``.
+        status: The progress up to the failure.
+    """
+    try:
+        complete_provenance(out)
+    except OutputError as secondary:
+        error.add_note(f"provenance.json has no end time: {secondary}")
+    try:
+        writer.failed(error, status)
+    except OutputError as secondary:
+        error.add_note(f"failed.json was not written: {secondary}")

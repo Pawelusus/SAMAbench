@@ -1,62 +1,13 @@
-"""Builds the components a config names, prepares the output folder and runs."""
+"""Runs the experiment that a config file describes."""
 
 from pathlib import Path
 
 from samabench.config.loader import load_config
-from samabench.errors import ConfigurationError, IssueCode, OutputError
-from samabench.output.atomic import atomic_json
-from samabench.output.evaluations import EvaluationWriter
-from samabench.output.writers import RunWriters
 from samabench.runner.build import build_components
-from samabench.runner.experiment import Runner, Summary
-from samabench.runner.preflight import check_components
-from samabench.runner.provenance import collect_provenance
-
-RUN_FILES = (
-    "resolved-config.json",
-    "provenance.json",
-    "evaluations.jsonl",
-    "predictions.jsonl",
-    "surrogate-updates.jsonl",
-    "final.json",
-    "failed.json",
-    "snapshots",
-)
+from samabench.runner.experiment import Runner, RunSummary
 
 
-def _claim_output_folder(out: Path) -> None:
-    """Reserve the output folder for this run.
-
-    Args:
-        out: The folder. It is created if it is missing.
-
-    Raises:
-        ConfigurationError: If it already holds the files of a run.
-        OutputError: If it cannot be created.
-    """
-    try:
-        used = [name for name in RUN_FILES if (out / name).exists()]
-        if not used:
-            out.mkdir(parents=True, exist_ok=True)
-            try:
-                # Of two runs that start together, only one can create this file.
-                with (out / "evaluations.jsonl").open("x"):
-                    pass
-            except FileExistsError:
-                used = ["evaluations.jsonl"]
-    except OSError as exc:
-        raise OutputError(
-            IssueCode.OUTPUT_ERROR, f"cannot create output folder {out}: {exc}"
-        ) from exc
-    if used:
-        raise ConfigurationError(
-            IssueCode.INVALID_OUTPUT_CONFIGURATION,
-            f"output folder {out} already holds the files of a run "
-            f"({', '.join(used)}); choose another folder",
-        )
-
-
-def run_from_config(path: Path) -> Summary:
+def run_from_config(path: Path) -> RunSummary:
     """Run the experiment that a config file describes.
 
     Args:
@@ -65,19 +16,5 @@ def run_from_config(path: Path) -> Summary:
     Raises:
         SAMAbenchError: If the config is invalid or the run fails.
     """
-    conf = load_config(path)
-    parts = build_components(conf)
-    check_components(conf, parts)
-    out = conf.experiment.output_dir
-    _claim_output_folder(out)
-    atomic_json(out / "resolved-config.json", parts.resolved_config)
-    provenance = collect_provenance(parts.resolved_config, parts.streams)
-    atomic_json(out / "provenance.json", provenance)
-    return Runner(
-        conf,
-        parts.space,
-        parts.problem,
-        parts.optimizer,
-        EvaluationWriter(out / "evaluations.jsonl"),
-        RunWriters(out),
-    ).run()
+    config = load_config(path)
+    return Runner(config, build_components(config)).run()
