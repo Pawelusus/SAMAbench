@@ -7,10 +7,9 @@ from samabench.errors import ConfigurationError, IssueCode, OutputError
 from samabench.output.atomic import atomic_json
 from samabench.output.evaluations import EvaluationWriter
 from samabench.output.writers import RunWriters
-from samabench.registry.builtins import optimizers, problems, spaces
+from samabench.runner.build import build_components
 from samabench.runner.experiment import Runner, Summary
 from samabench.runner.provenance import collect_provenance
-from samabench.runner.seeding import role_streams
 
 RUN_FILES = (
     "resolved-config.json",
@@ -66,26 +65,17 @@ def run_from_config(path: Path) -> Summary:
         SAMAbenchError: If the config is invalid or the run fails.
     """
     conf = load_config(path)
-    space = spaces.create(conf.space.name, conf.space.parameters)
-    problem = problems.create(conf.problem.name, conf.problem.parameters)
-    streams = role_streams(conf.experiment.seed)
-    optimizer = optimizers.create(
-        conf.optimizer.name,
-        conf.optimizer.parameters,
-        space=space,
-        rng=streams["optimizer"].rng,
-        seed=streams["optimizer"].seed,
-    )
+    parts = build_components(conf)
     out = conf.experiment.output_dir
     _claim_output_folder(out)
-    resolved = conf.model_dump(mode="json")
-    atomic_json(out / "resolved-config.json", resolved)
-    atomic_json(out / "provenance.json", collect_provenance(resolved, streams))
+    atomic_json(out / "resolved-config.json", parts.resolved_config)
+    provenance = collect_provenance(parts.resolved_config, parts.streams)
+    atomic_json(out / "provenance.json", provenance)
     return Runner(
         conf,
-        space,
-        problem,
-        optimizer,
+        parts.space,
+        parts.problem,
+        parts.optimizer,
         EvaluationWriter(out / "evaluations.jsonl"),
         RunWriters(out),
     ).run()

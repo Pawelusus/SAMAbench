@@ -112,17 +112,21 @@ class AppConfig(_StrictModel):
     Args:
         schema_version: The version of the file format.
         experiment: The settings of the run itself.
-        space: The search space to use.
         problem: The problem to optimize.
-        optimizer: The optimizer to run.
+        space: The search space to use, or ``None`` for the one the problem supplies.
+        initial_design: Chooses the candidates of the first iteration.
+        optimizer: Proposes the candidates of all later iterations.
+        strategy: Decides which of these candidates are evaluated.
     """
 
     # Not ``Literal[2]``: that accepts ``2.0`` even in strict mode.
     schema_version: Annotated[int, Field(ge=2, le=2)]
     experiment: ExperimentConfig
-    space: _CheckedComponentConfig
     problem: _CheckedComponentConfig
+    space: _CheckedComponentConfig | None = None
+    initial_design: _CheckedComponentConfig
     optimizer: _CheckedComponentConfig
+    strategy: _CheckedComponentConfig
 
 
 # A wrong value at one of these places has a code of its own.
@@ -131,9 +135,11 @@ _ISSUE_CODES: dict[tuple[int | str, ...], IssueCode] = {
     ("experiment", "evaluation_budget"): IssueCode.INVALID_EVALUATION_BUDGET,
     ("experiment", "snapshot_interval"): IssueCode.INVALID_SNAPSHOT_INTERVAL,
     ("experiment", "output_dir"): IssueCode.INVALID_OUTPUT_CONFIGURATION,
-    ("space", "parameters"): IssueCode.INVALID_COMPONENT_PARAMETERS,
     ("problem", "parameters"): IssueCode.INVALID_COMPONENT_PARAMETERS,
+    ("space", "parameters"): IssueCode.INVALID_COMPONENT_PARAMETERS,
+    ("initial_design", "parameters"): IssueCode.INVALID_COMPONENT_PARAMETERS,
     ("optimizer", "parameters"): IssueCode.INVALID_COMPONENT_PARAMETERS,
+    ("strategy", "parameters"): IssueCode.INVALID_COMPONENT_PARAMETERS,
 }
 _KEY_ERRORS = {"missing", "extra_forbidden", "unexpected_keyword_argument"}
 
