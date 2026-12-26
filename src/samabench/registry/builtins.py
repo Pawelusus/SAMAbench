@@ -7,8 +7,10 @@ from samabench.registry.core import Registry
 from samabench.spaces.continuous import ContinuousBox, create_continuous_box
 
 spaces: Registry[ContinuousBox] = Registry(IssueCode.UNKNOWN_SPACE)
-spaces.register("continuous_box", create_continuous_box)
+spaces.register("continuous_box", example={"lower": [-1.0], "upper": [1.0]})(
+    create_continuous_box
+)
 problems: Registry[Sphere] = Registry(IssueCode.UNKNOWN_PROBLEM)
-problems.register("sphere", create_sphere)
+problems.register("sphere", example={})(create_sphere)
 optimizers: Registry[RandomSearch] = Registry(IssueCode.UNKNOWN_OPTIMIZER)
-optimizers.register("random_search", create_random_search)
+optimizers.register("random_search", example={"batch_size": 2})(create_random_search)

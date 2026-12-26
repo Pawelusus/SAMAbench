@@ -4,13 +4,14 @@ import inspect
 import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from typing import Any, Generic, TypeVar
+from typing import Any, Generic, ParamSpec, TypeVar
 
 from pydantic import BaseModel, ConfigDict, ValidationError, create_model
 
 from samabench.errors import ComponentError, IssueCode
 
 T = TypeVar("T")
+P = ParamSpec("P")
 
 # Factory keywords that the library supplies itself, so no config may set them.
 RESERVED_NAMES = frozenset({"space", "rng", "seed"})
@@ -23,10 +24,14 @@ class Registration(Generic[T]):
     Args:
         factory: The function that builds it.
         parameter_model: Checks its parameters from a config and adds the defaults.
+        example: Parameters that a test can build it with.
+        extra: The optional extra of SAMAbench it needs, or ``None``.
     """
 
     factory: Callable[..., T]
     parameter_model: type[BaseModel]
+    example: Mapping[str, Any]
+    extra: str | None
 
 
 @dataclass
@@ -40,24 +45,46 @@ class Registry(Generic[T]):
     unknown_code: IssueCode
     _registrations: dict[str, Registration[T]] = field(default_factory=dict, init=False)
 
-    def register(self, name: str, factory: Callable[..., T]) -> None:
-        """Add a component.
+    def register(
+        self, name: str, *, example: Mapping[str, Any], extra: str | None = None
+    ) -> Callable[[Callable[P, T]], Callable[P, T]]:
+        """Register the function below as the factory of a component.
+
+        The keywords of that function are the component's parameters, and their type
+        annotations decide which values a config may give them.
 
         Args:
-            name: The name a config uses for it, without spaces around it.
-            factory: The function that builds it. Its keywords are the component's
-                parameters, and their type annotations decide which values a config may
-                give them.
+            name: The name a config uses for the component, without spaces around it.
+            example: Parameters that a test can build it with.
+            extra: The optional extra of SAMAbench it needs, or ``None``.
+
+        Returns:
+            A decorator that leaves the function unchanged. It raises a ``ValueError``
+            if the name is already taken, and a ``TypeError`` if a parameter has no type
+            annotation.
 
         Raises:
-            ValueError: If the name is empty, has spaces around it or is already taken.
-            TypeError: If a parameter of the factory has no type annotation.
+            ValueError: If the name is empty or has spaces around it.
         """
         if not name or name.strip() != name:
             raise ValueError("component name must be canonical")
-        if name in self._registrations:
-            raise ValueError(f"duplicate component name: {name}")
-        self._registrations[name] = Registration(factory, _parameter_model(factory))
+
+        def add(factory: Callable[P, T]) -> Callable[P, T]:
+            """Register a factory under the name given to ``register``.
+
+            Args:
+                factory: The function below the decorator.
+
+            Returns:
+                The same function.
+            """
+            if name in self._registrations:
+                raise ValueError(f"duplicate component name: {name}")
+            model = _parameter_model(factory)
+            self._registrations[name] = Registration(factory, model, example, extra)
+            return factory
+
+        return add
 
     def registration(self, name: str) -> Registration[T]:
         """Look up a registered component without building it.
