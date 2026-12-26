@@ -4,11 +4,6 @@ How a run works
 A run is a loop: propose candidates, evaluate some of them, learn from the results. The
 class ``ManagedAlgorithm`` drives this loop. The other parts only answer its questions.
 
-.. note::
-
-   This page describes the new loop. Experiments started from a config still use the
-   older one, which has no strategy or initial design.
-
 
 The parts
 ---------

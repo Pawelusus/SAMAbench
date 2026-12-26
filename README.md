@@ -16,6 +16,25 @@ uv sync
 
 One JSON file describes one experiment:
 
+```json
+{
+  "schema_version": 2,
+  "experiment": {
+    "name": "sphere_random_search",
+    "seed": 12345,
+    "evaluation_budget": 100,
+    "snapshot_interval": 2,
+    "output_dir": "output"
+  },
+  "problem": {"name": "sphere", "parameters": {"dimension": 2}},
+  "initial_design": {"name": "latin_hypercube", "parameters": {"size": 20}},
+  "optimizer": {"name": "random_search", "parameters": {"batch_size": 10}},
+  "strategy": {"name": "baseline", "parameters": {}}
+}
+```
+
+It first evaluates the 20 candidates of the initial design. Then the optimizer proposes 10 candidates per iteration, until the budget of 100 evaluations is used. [The config file](docs/source/configuration.rst) explains every setting.
+
 ```bash
 uv run samabench examples/sphere_random_search.json
 ```
@@ -23,6 +42,17 @@ uv run samabench examples/sphere_random_search.json
 The command prints a summary. If the run fails, it prints an issue code and a message instead, and exits with code 2.
 
 Two runs of the same config write identical `evaluations.jsonl` files on the same machine with the same software.
+
+### Several experiments at once
+
+One run evaluates one candidate at a time. To use more cores, start several runs at the same time, for example one per seed, each with an `output_dir` of its own. Limit each run to one thread, or they slow each other down:
+
+```bash
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+uv run samabench seed-1.json &
+uv run samabench seed-2.json &
+wait
+```
 
 ## Output folder
 
