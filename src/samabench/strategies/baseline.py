@@ -9,6 +9,7 @@ from samabench.core.strategy import (
     RunState,
     Selection,
 )
+from samabench.registry.builtins import strategies
 
 
 class Baseline:
@@ -56,6 +57,7 @@ class Baseline:
         return Selection(np.arange(len(view.rows)), TellRule.ALL_ROWS)
 
 
+@strategies.register("baseline", example={})
 def create_baseline() -> Baseline:
     """Build ``baseline``."""
     return Baseline()
