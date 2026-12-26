@@ -105,10 +105,10 @@ class Runner:
             snapshot_interval=experiment.snapshot_interval,
         )
         _claim_output_folder(out)
-        atomic_json(out / "resolved-config.json", parts.resolved_config)
-        provenance = collect_provenance(parts.resolved_config, parts.streams)
-        atomic_json(out / "provenance.json", provenance)
         try:
+            atomic_json(out / "resolved-config.json", parts.resolved_config)
+            provenance = collect_provenance(parts.resolved_config, parts.streams)
+            atomic_json(out / "provenance.json", provenance)
             stop_reason = algorithm.run(writer)
             complete_provenance(out)
             writer.final(algorithm.status, stop_reason)
