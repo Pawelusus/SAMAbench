@@ -50,7 +50,7 @@ class Summary:
 
 
 class Runner:
-    """Runs the ask, evaluate, tell loop for the configured iterations.
+    """Runs the ask, evaluate, tell loop until the evaluation budget is used.
 
     Args:
         config: The validated config.
@@ -107,8 +107,8 @@ class Runner:
             },
             "progress": {
                 "iteration": iteration,
-                "iterations_configured": self.config.experiment.iterations,
                 "objective_evaluations": self.archive.count,
+                "evaluation_budget": self.config.experiment.evaluation_budget,
                 "best_measured": None
                 if b is None
                 else {
@@ -135,7 +135,9 @@ class Runner:
 
     def _run(self) -> Summary:
         """Do the work of ``run``, without handling a failure."""
-        for iteration in range(1, self.config.experiment.iterations + 1):
+        budget = self.config.experiment.evaluation_budget
+        while self.archive.count + self.optimizer.batch_size <= budget:
+            iteration = self.completed_iterations + 1
             candidates = self._ask()
             values = self._evaluate(candidates)
             # Saved before the optimizer is told, so its failure loses no measurement.
@@ -159,7 +161,7 @@ class Runner:
         complete_provenance(self.writers.output_dir)
         final = self.writers.final(report)
         best = self.archive.best
-        assert best is not None  # a run has at least one iteration
+        assert best is not None  # the budget has room for an iteration
         return Summary(
             self.completed_iterations,
             self.archive.count,

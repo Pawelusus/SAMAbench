@@ -12,14 +12,14 @@ from samabench.runner.seeding import role_streams
 
 
 def config(
-    path: Path, out: Path, iterations: int = 5, interval: int | None = 2
+    path: Path, out: Path, budget: int = 5, interval: int | None = 2
 ) -> dict[str, Any]:
     d = {
-        "schema_version": 1,
+        "schema_version": 2,
         "experiment": {
             "name": "test",
             "seed": 7,
-            "iterations": iterations,
+            "evaluation_budget": budget,
             "snapshot_interval": interval,
             "output_dir": str(out),
         },
@@ -38,12 +38,12 @@ def make_runner(
     path: Path,
     problem: Any,
     *,
-    iterations: int = 4,
+    budget: int = 4,
     interval: int | None = 1,
     batch_size: int = 1,
 ) -> tuple[Runner, Path]:
     out = path.parent / "out"
-    data = config(path, out, iterations, interval)
+    data = config(path, out, budget, interval)
     data["optimizer"]["parameters"]["batch_size"] = batch_size
     path.write_text(json.dumps(data))
     cfg = load_config(path)

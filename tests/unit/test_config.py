@@ -33,8 +33,8 @@ def write_config(tmp_path: Path, place: str, value: object) -> Path:
         ("experiment.seed", True, IssueCode.INVALID_SEED),
         ("experiment.seed", 1.0, IssueCode.INVALID_SEED),
         ("experiment.seed", -1, IssueCode.INVALID_SEED),
-        ("experiment.iterations", True, IssueCode.INVALID_ITERATION_COUNT),
-        ("experiment.iterations", 0, IssueCode.INVALID_ITERATION_COUNT),
+        ("experiment.evaluation_budget", True, IssueCode.INVALID_EVALUATION_BUDGET),
+        ("experiment.evaluation_budget", 0, IssueCode.INVALID_EVALUATION_BUDGET),
         ("experiment.snapshot_interval", True, IssueCode.INVALID_SNAPSHOT_INTERVAL),
         ("experiment.snapshot_interval", 1.5, IssueCode.INVALID_SNAPSHOT_INTERVAL),
         ("experiment.snapshot_interval", "2", IssueCode.INVALID_SNAPSHOT_INTERVAL),
@@ -50,8 +50,8 @@ def write_config(tmp_path: Path, place: str, value: object) -> Path:
             IssueCode.INVALID_COMPONENT_PARAMETERS,
         ),
         ("schema_version", True, IssueCode.INVALID_CONFIGURATION),
-        ("schema_version", 1.0, IssueCode.INVALID_CONFIGURATION),
-        ("schema_version", 2, IssueCode.INVALID_CONFIGURATION),
+        ("schema_version", 2.0, IssueCode.INVALID_CONFIGURATION),
+        ("schema_version", 1, IssueCode.INVALID_CONFIGURATION),
         ("experiment.name", " ", IssueCode.INVALID_CONFIGURATION),
         ("optimizer.name", "", IssueCode.INVALID_CONFIGURATION),
         # A missing or unknown key is never blamed on the value beside it.
@@ -74,12 +74,12 @@ def test_invalid_config_is_refused(
 def test_message_names_every_error(tmp_path: Path) -> None:
     path = write_config(tmp_path, "experiment.seed", -1)
     data = json.loads(path.read_text())
-    data["experiment"]["iterations"] = 0
+    data["experiment"]["evaluation_budget"] = 0
     path.write_text(json.dumps(data))
     with pytest.raises(ConfigurationError) as caught:
         load_config(path)
     assert "experiment.seed" in str(caught.value)
-    assert "experiment.iterations" in str(caught.value)
+    assert "experiment.evaluation_budget" in str(caught.value)
 
 
 @pytest.mark.parametrize("content", [b'{"name": "\xff"}', b"{", b""])
