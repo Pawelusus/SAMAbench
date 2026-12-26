@@ -43,6 +43,8 @@ def write_config(tmp_path: Path, place: str, value: object) -> Path:
         ("experiment.output_dir", " ", IssueCode.INVALID_OUTPUT_CONFIGURATION),
         ("experiment.output_dir", 3, IssueCode.INVALID_OUTPUT_CONFIGURATION),
         ("space.parameters", [], IssueCode.INVALID_COMPONENT_PARAMETERS),
+        ("strategy.parameters", [], IssueCode.INVALID_COMPONENT_PARAMETERS),
+        ("initial_design.parameters", 1, IssueCode.INVALID_COMPONENT_PARAMETERS),
         ("problem.parameters", None, IssueCode.INVALID_COMPONENT_PARAMETERS),
         (
             "optimizer.parameters",
@@ -58,6 +60,8 @@ def write_config(tmp_path: Path, place: str, value: object) -> Path:
         ("experiment.seed", DELETED, IssueCode.INVALID_CONFIGURATION),
         ("experiment.sed", 1, IssueCode.INVALID_CONFIGURATION),
         ("optimizer.parameters", DELETED, IssueCode.INVALID_CONFIGURATION),
+        ("initial_design", DELETED, IssueCode.INVALID_CONFIGURATION),
+        ("strategy", DELETED, IssueCode.INVALID_CONFIGURATION),
         ("optimizer.paramters", {}, IssueCode.INVALID_CONFIGURATION),
         ("archive_managment", {}, IssueCode.INVALID_CONFIGURATION),
     ],
@@ -91,6 +95,11 @@ def test_unreadable_file_is_a_configuration_error(
     with pytest.raises(ConfigurationError) as caught:
         load_config(path)
     assert caught.value.code is IssueCode.INVALID_CONFIGURATION
+
+
+@pytest.mark.parametrize("value", [None, DELETED])
+def test_space_can_be_left_out(tmp_path: Path, value: object) -> None:
+    assert load_config(write_config(tmp_path, "space", value)).space is None
 
 
 def test_null_interval_disables_snapshots(tmp_path: Path) -> None:

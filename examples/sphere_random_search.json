@@ -1,7 +1,14 @@
 {
   "schema_version": 2,
-  "experiment": {"name":"sphere_random_search","seed":12345,"evaluation_budget":5,"snapshot_interval":2,"output_dir":"output"},
-  "space": {"name":"continuous_space","parameters":{"lower":[-5.0,-5.0],"upper":[5.0,5.0]}},
-  "problem": {"name":"sphere","parameters":{"dimension":2}},
-  "optimizer": {"name":"random_search","parameters":{"batch_size":1}}
+  "experiment": {
+    "name": "sphere_random_search",
+    "seed": 12345,
+    "evaluation_budget": 100,
+    "snapshot_interval": 2,
+    "output_dir": "output"
+  },
+  "problem": {"name": "sphere", "parameters": {"dimension": 2}},
+  "initial_design": {"name": "latin_hypercube", "parameters": {"size": 20}},
+  "optimizer": {"name": "random_search", "parameters": {"batch_size": 10}},
+  "strategy": {"name": "baseline", "parameters": {}}
 }
