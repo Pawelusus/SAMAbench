@@ -86,7 +86,9 @@ class FirstCoordinate:
 def test_maximizing_problem_reports_its_largest_objective(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    runner, out = make_runner(tmp_path / "c.json", FirstCoordinate(), batch_size=5)
+    runner, out = make_runner(
+        tmp_path / "c.json", FirstCoordinate(), budget=20, batch_size=5
+    )
     told: list[float] = []
     monkeypatch.setattr(
         runner.optimizer, "tell", lambda candidates, fitness: told.extend(fitness)

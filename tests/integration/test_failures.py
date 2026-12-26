@@ -77,9 +77,9 @@ def test_objective_failure_writes_failed_and_preserves_snapshots(
     assert provenance["experiment"]["ended_utc"] is not None
 
 
-def test_batch_size_separates_iterations_and_evaluations(tmp_path: Path) -> None:
+def test_only_whole_iterations_are_run(tmp_path: Path) -> None:
     runner, _ = make_runner(
-        tmp_path / "c.json", Sphere(2), iterations=3, interval=None, batch_size=2
+        tmp_path / "c.json", Sphere(2), budget=7, interval=None, batch_size=2
     )
     summary = runner.run()
     assert summary.iterations_completed == 3

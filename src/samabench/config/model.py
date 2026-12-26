@@ -94,14 +94,14 @@ class ExperimentConfig(_StrictModel):
     Args:
         name: A name for the experiment.
         seed: The number that all random streams of the run are derived from.
-        iterations: The number of iterations to run.
+        evaluation_budget: The most objective evaluations the run may make.
         snapshot_interval: Iterations between two snapshots, or ``None`` for none.
         output_dir: The folder for the output files.
     """
 
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
     seed: Annotated[int, Field(ge=0)]
-    iterations: Annotated[int, Field(gt=0)]
+    evaluation_budget: Annotated[int, Field(gt=0)]
     snapshot_interval: Annotated[int, Field(gt=0)] | None
     output_dir: Annotated[Path, BeforeValidator(_not_blank)]
 
@@ -117,8 +117,8 @@ class AppConfig(_StrictModel):
         optimizer: The optimizer to run.
     """
 
-    # Not ``Literal[1]``: that accepts ``true`` and ``1.0`` even in strict mode.
-    schema_version: Annotated[int, Field(ge=1, le=1)]
+    # Not ``Literal[2]``: that accepts ``2.0`` even in strict mode.
+    schema_version: Annotated[int, Field(ge=2, le=2)]
     experiment: ExperimentConfig
     space: _CheckedComponentConfig
     problem: _CheckedComponentConfig
@@ -128,7 +128,7 @@ class AppConfig(_StrictModel):
 # A wrong value at one of these places has a code of its own.
 _ISSUE_CODES: dict[tuple[int | str, ...], IssueCode] = {
     ("experiment", "seed"): IssueCode.INVALID_SEED,
-    ("experiment", "iterations"): IssueCode.INVALID_ITERATION_COUNT,
+    ("experiment", "evaluation_budget"): IssueCode.INVALID_EVALUATION_BUDGET,
     ("experiment", "snapshot_interval"): IssueCode.INVALID_SNAPSHOT_INTERVAL,
     ("experiment", "output_dir"): IssueCode.INVALID_OUTPUT_CONFIGURATION,
     ("space", "parameters"): IssueCode.INVALID_COMPONENT_PARAMETERS,
