@@ -1,106 +1,141 @@
 import json
-from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from samabench.app import run_from_config
 from samabench.core.constants import ObjectiveDirection
+from samabench.errors import ConfigurationError, IssueCode
+from samabench.runner.experiment import RunSummary
+from tests.doubles import FunctionProblem
 from tests.helpers import config, make_runner
 
 EXAMPLE = Path(__file__).parents[2] / "examples" / "sphere_random_search.json"
 
 
-def test_schedule_paths_and_contents(tmp_path: Path) -> None:
-    p = tmp_path / "c.json"
-    out = tmp_path / "out"
-    config(p, out, 5, 2)
-    s = run_from_config(p)
-    assert sorted(x.name for x in (out / "snapshots").iterdir()) == [
-        "snapshot-000002.json",
-        "snapshot-000004.json",
+def run_example(folder: Path, **sections: Any) -> RunSummary:
+    """Run the example config in a folder, with some sections replaced."""
+    folder.mkdir()
+    data = json.loads(EXAMPLE.read_text()) | sections
+    data["experiment"]["output_dir"] = str(folder / "out")
+    (folder / "config.json").write_text(json.dumps(data))
+    return run_from_config(folder / "config.json")
+
+
+def read(path: Path) -> Any:
+    return json.loads(path.read_text())
+
+
+def measurements(out: Path) -> list[Any]:
+    return [
+        json.loads(line) for line in (out / "evaluations.jsonl").read_text().split()
     ]
-    final = json.loads((out / "final.json").read_text())
-    snap = json.loads((out / "snapshots" / "snapshot-000002.json").read_text())
-    assert (
-        final["kind"] == "final"
-        and snap["kind"] == "periodic"
-        and snap["results_file"] == "evaluations.jsonl"
+
+
+def test_baseline_run_uses_its_budget(tmp_path: Path) -> None:
+    summary = run_example(tmp_path / "run")
+    out = tmp_path / "run" / "out"
+    records = measurements(out)
+    iterations = [record["iteration"] for record in records]
+    assert iterations == [1] * 20 + [i for i in range(2, 10) for _ in range(10)]
+    assert sorted(path.name for path in out.iterdir()) == [
+        "evaluations.jsonl",
+        "final.json",
+        "provenance.json",
+        "resolved-config.json",
+        "snapshots",
+    ]
+    assert sorted(path.name for path in (out / "snapshots").iterdir()) == [
+        f"snapshot-{iteration:06d}.json" for iteration in (2, 4, 6, 8)
+    ]
+    final = read(out / "final.json")
+    assert final["experiment"] == {
+        "name": "sphere_random_search",
+        "seed": 12345,
+        "objective_direction": "minimize",
+        "problem": "sphere",
+        "space": "continuous_space",
+        "initial_design": "latin_hypercube",
+        "optimizer": "random_search",
+        "strategy": "baseline",
+        "surrogate": None,
+        "training_strategy": None,
+        "archive_management": None,
+    }
+    best = min(records, key=lambda record: record["objective"])
+    assert final["progress"]["completed_iterations"] == 9
+    assert final["progress"]["objective_evaluations"] == 100
+    assert final["progress"]["best_measured"]["evaluation_id"] == best["evaluation_id"]
+    assert summary == RunSummary(
+        output_dir=str(out),
+        seed=12345,
+        completed_iterations=9,
+        objective_evaluations=100,
+        evaluation_budget=100,
+        best_evaluation_id=best["evaluation_id"],
+        best_objective=best["objective"],
+        best_candidate=tuple(best["candidate"]),
+        surrogate_fits=None,
     )
-    assert (
-        len((out / "evaluations.jsonl").read_text().splitlines()) == 5
-        and s.objective_evaluations == 5
-    )
+
+
+def test_reruns_write_identical_evaluations(tmp_path: Path) -> None:
+    contents = []
+    for name in ("a", "b"):
+        run_example(tmp_path / name)
+        contents.append((tmp_path / name / "out" / "evaluations.jsonl").read_bytes())
+    assert contents[0] == contents[1]
+
+
+def test_config_can_replace_the_space_of_the_problem(tmp_path: Path) -> None:
+    def space(dimension: int) -> dict[str, Any]:
+        bounds = {"lower": [-100.0] * dimension, "upper": [100.0] * dimension}
+        return {"name": "continuous_space", "parameters": bounds}
+
+    run_example(tmp_path / "default")
+    run_example(tmp_path / "wide", space=space(2))
+    with pytest.raises(ConfigurationError) as caught:
+        run_example(tmp_path / "wrong", space=space(3))
+    assert caught.value.code is IssueCode.INCOMPATIBLE_COMPONENTS
+    assert not (tmp_path / "wrong" / "out").exists()
+    largest = {
+        name: max(
+            abs(value)
+            for record in measurements(tmp_path / name / "out")
+            for value in record["candidate"]
+        )
+        for name in ("default", "wide")
+    }
+    assert largest["default"] <= 5 < largest["wide"] <= 100
+    resolved = read(tmp_path / "default" / "out" / "resolved-config.json")
+    assert resolved["space"]["parameters"] == {"lower": [-5.0] * 2, "upper": [5.0] * 2}
 
 
 def test_provenance_describes_the_run(tmp_path: Path) -> None:
-    out = tmp_path / "out"
-    config(tmp_path / "c.json", out)
-    run_from_config(tmp_path / "c.json")
-    experiment = json.loads((out / "provenance.json").read_text())["experiment"]
+    config(tmp_path / "config.json", tmp_path / "out")
+    run_from_config(tmp_path / "config.json")
+    experiment = read(tmp_path / "out" / "provenance.json")["experiment"]
     assert experiment["seed"] == 7
     assert experiment["started_utc"] < experiment["ended_utc"]
 
 
-def test_final_boundary_coexists(tmp_path: Path) -> None:
-    p = tmp_path / "c.json"
-    out = tmp_path / "out"
-    config(p, out, 4, 2)
-    run_from_config(p)
-    assert (out / "snapshots" / "snapshot-000004.json").exists() and (
-        out / "final.json"
-    ).exists()
+def test_null_interval_switches_snapshots_off(tmp_path: Path) -> None:
+    config(tmp_path / "config.json", tmp_path / "out", interval=None)
+    run_from_config(tmp_path / "config.json")
+    assert not (tmp_path / "out" / "snapshots").exists()
+    assert (tmp_path / "out" / "final.json").exists()
 
 
-def test_disabled_periodic(tmp_path: Path) -> None:
-    p = tmp_path / "c.json"
-    out = tmp_path / "out"
-    config(p, out, 3, None)
-    run_from_config(p)
-    assert not (out / "snapshots").exists() and (out / "final.json").exists()
-
-
-def test_reruns_write_identical_evaluations(tmp_path: Path) -> None:
-    ps = []
-    for name in ("a", "b"):
-        p = tmp_path / f"{name}.json"
-        out = tmp_path / name
-        data = json.loads(EXAMPLE.read_text())
-        data["experiment"]["output_dir"] = str(out)
-        p.write_text(json.dumps(data))
-        run_from_config(p)
-        ps.append((out / "evaluations.jsonl").read_text())
-    assert ps[0] == ps[1]
-
-
-class FirstCoordinate:
-    identity = "first_coordinate"
-    objective_direction = ObjectiveDirection.MAXIMIZE
-
-    def evaluate_batch(
-        self, candidates: Sequence[Sequence[float]]
-    ) -> tuple[float, ...]:
-        return tuple(candidate[0] for candidate in candidates)
-
-
-def test_maximizing_problem_reports_its_largest_objective(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    runner, out = make_runner(
-        tmp_path / "c.json", FirstCoordinate(), budget=20, batch_size=5
-    )
-    told: list[float] = []
-    monkeypatch.setattr(
-        runner.optimizer, "tell", lambda candidates, fitness: told.extend(fitness)
-    )
+def test_maximizing_problem_reports_its_largest_objective(tmp_path: Path) -> None:
+    problem = FunctionProblem(lambda row: float(row[0]), ObjectiveDirection.MAXIMIZE)
+    runner, out = make_runner(tmp_path, problem, budget=20, batch_size=5)
     summary = runner.run()
-    lines = (out / "evaluations.jsonl").read_text().splitlines()
-    records = [json.loads(line) for line in lines]
+    records = measurements(out)
     objectives = [record["objective"] for record in records]
     assert objectives == [record["candidate"][0] for record in records]
-    assert told == [record["fitness"] for record in records]
-    assert told == [-objective for objective in objectives]
+    assert objectives == [-record["fitness"] for record in records]
     assert summary.best_objective == max(objectives)
-    final = json.loads((out / "final.json").read_text())
+    final = read(out / "final.json")
     assert final["progress"]["best_measured"]["objective"] == max(objectives)
     assert final["experiment"]["objective_direction"] == "maximize"

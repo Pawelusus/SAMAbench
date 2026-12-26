@@ -42,6 +42,10 @@ class InMemoryRunWriter:
 class FunctionProblem:
     """Calculates the objective value of each candidate with a function."""
 
+    identity = "function"
+    dimension = 2
+    space_replaceable = True
+
     def __init__(
         self,
         function: Callable[[FloatVector], float],
