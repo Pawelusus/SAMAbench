@@ -1,6 +1,8 @@
 """Writes the output files of a run."""
 
 from collections.abc import Mapping, Sequence
+from dataclasses import asdict
+from datetime import UTC, datetime
 from pathlib import Path
 
 from samabench.core.records import (
@@ -8,6 +10,7 @@ from samabench.core.records import (
     PredictionRecord,
     SurrogateUpdateRecord,
 )
+from samabench.core.run_writer import RunStatus
 from samabench.output.atomic import atomic_json
 from samabench.output.evaluations import EvaluationWriter
 from samabench.output.predictions import PredictionWriter
@@ -25,9 +28,21 @@ class FileRunWriter:
 
     Args:
         output_dir: The output folder of the run.
+        experiment: What the run is about, for the snapshots and the final result: its
+            name and seed, the objective direction and the component of each role.
+        snapshot_interval: Iterations between two snapshots, or ``None`` for none.
     """
 
-    def __init__(self, output_dir: Path) -> None:
+    def __init__(
+        self,
+        output_dir: Path,
+        *,
+        experiment: Mapping[str, object],
+        snapshot_interval: int | None,
+    ) -> None:
+        self._output_dir = output_dir
+        self._experiment = experiment
+        self._snapshot_interval = snapshot_interval
         self._evaluations = EvaluationWriter(output_dir / EVALUATIONS_FILE)
         self._predictions = PredictionWriter(output_dir / PREDICTIONS_FILE)
         self._surrogate_updates = SurrogateUpdateWriter(
@@ -57,6 +72,78 @@ class FileRunWriter:
             record: What happened in the fit.
         """
         self._surrogate_updates.append([record])
+
+    def iteration_completed(self, status: RunStatus) -> None:
+        """Secure the measurements on the disk, and write a snapshot if one is due.
+
+        Args:
+            status: The progress of the run, this iteration included.
+        """
+        self._evaluations.sync()
+        completed = status.completed_iterations
+        if self._snapshot_interval and completed % self._snapshot_interval == 0:
+            path = self._output_dir / "snapshots" / f"snapshot-{completed:06d}.json"
+            atomic_json(path, self._observation("periodic", status))
+
+    def _observation(self, kind: str, status: RunStatus) -> dict[str, object]:
+        """Describe the run, for a snapshot or the final result.
+
+        Args:
+            kind: Which of the two it is.
+            status: The progress of the run.
+
+        Returns:
+            The content of the file.
+        """
+        best = status.best
+        has_surrogate = status.surrogate_fits is not None
+        return {
+            "schema": "samabench.observational-output.v2",
+            "kind": kind,
+            "resumable": False,
+            "timestamp_utc": _now(),
+            "experiment": self._experiment,
+            "progress": {
+                "completed_iterations": status.completed_iterations,
+                "objective_evaluations": status.objective_evaluations,
+                "evaluation_budget": status.evaluation_budget,
+                "best_measured": None
+                if best is None
+                else {
+                    "evaluation_id": best.evaluation_id,
+                    "iteration": best.iteration,
+                    "candidate": best.candidate.tolist(),
+                    "objective": best.objective,
+                    "fitness": best.fitness,
+                },
+            },
+            "results_file": EVALUATIONS_FILE,
+            "predictions_file": PREDICTIONS_FILE if has_surrogate else None,
+            "surrogate_updates_file": SURROGATE_UPDATES_FILE if has_surrogate else None,
+            "optimizer_diagnostics": status.optimizer_diagnostics,
+            **_surrogate_work(status),
+        }
+
+
+def _surrogate_work(status: RunStatus) -> dict[str, object]:
+    """Describe what the surrogate has done so far.
+
+    Args:
+        status: The progress of the run.
+
+    Returns:
+        Its fits and its working time, each ``None`` without a surrogate.
+    """
+    fits, seconds = status.surrogate_fits, status.surrogate_seconds
+    return {
+        "surrogate_fits": None if fits is None else asdict(fits),
+        "surrogate_seconds": None if seconds is None else asdict(seconds),
+    }
+
+
+def _now() -> str:
+    """The current UTC time in ISO 8601 form."""
+    return datetime.now(UTC).isoformat()
 
 
 class RunWriters:
