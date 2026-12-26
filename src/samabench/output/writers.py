@@ -5,6 +5,7 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 
+from samabench.core.constants import StopReason
 from samabench.core.records import (
     MeasurementRecord,
     PredictionRecord,
@@ -84,6 +85,17 @@ class FileRunWriter:
         if self._snapshot_interval and completed % self._snapshot_interval == 0:
             path = self._output_dir / "snapshots" / f"snapshot-{completed:06d}.json"
             atomic_json(path, self._observation("periodic", status))
+
+    def final(self, status: RunStatus, stop_reason: StopReason) -> None:
+        """Write ``final.json``, the result of a completed run.
+
+        Args:
+            status: The progress at the end of the run.
+            stop_reason: Why the run ended.
+        """
+        self._evaluations.sync()
+        report = {**self._observation("final", status), "stop_reason": stop_reason}
+        atomic_json(self._output_dir / "final.json", report)
 
     def _observation(self, kind: str, status: RunStatus) -> dict[str, object]:
         """Describe the run, for a snapshot or the final result.
