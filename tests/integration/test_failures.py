@@ -1,4 +1,6 @@
 import json
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -96,6 +98,35 @@ def test_failing_evaluation_does_not_stop_the_others_of_its_iteration(
     assert failed["issue_code"] == "OBJECTIVE_ERROR"
     assert failed["completed_iterations"] == 1
     assert failed["objective_evaluations"] == 5
+
+
+KILLED_RUN = """
+import os, sys
+from pathlib import Path
+from tests.doubles import FunctionProblem
+from tests.helpers import make_runner
+
+calls = 0
+
+def value(row):
+    global calls
+    calls += 1
+    if calls == 33:
+        os._exit(1)  # ends the process at once, like a crash
+    return 1.0
+
+make_runner(Path(sys.argv[1]), FunctionProblem(value), budget=100, batch_size=20)[0].run()
+"""
+
+
+def test_killed_run_keeps_every_finished_evaluation(tmp_path: Path) -> None:
+    project = Path(__file__).parents[2]
+    command = [sys.executable, "-c", KILLED_RUN, str(tmp_path)]
+    assert subprocess.run(command, cwd=project, check=False).returncode == 1
+    out = tmp_path / "out"
+    assert positions(out) == [(1, p) for p in range(20)] + [(2, p) for p in range(12)]
+    assert not (out / "final.json").exists()
+    assert not (out / "failed.json").exists()
 
 
 def refuse(path: Path, *args: Any) -> NoReturn:
