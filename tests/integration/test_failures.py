@@ -7,12 +7,16 @@ import pytest
 from samabench import cli
 from samabench.app import run_from_config
 from samabench.errors import (
+    ComponentError,
     ConfigurationError,
     IssueCode,
     ObjectiveError,
     OutputError,
 )
 from samabench.optimizers.random_search import RandomSearch
+from samabench.output import writers
+from samabench.output.atomic import atomic_json
+from samabench.runner import experiment
 from samabench.runner.experiment import RUN_FILES
 from tests.doubles import FunctionProblem
 from tests.helpers import config, make_runner
@@ -92,6 +96,53 @@ def test_failing_evaluation_does_not_stop_the_others_of_its_iteration(
     assert failed["issue_code"] == "OBJECTIVE_ERROR"
     assert failed["completed_iterations"] == 1
     assert failed["objective_evaluations"] == 5
+
+
+def refuse(path: Path, *args: Any) -> NoReturn:
+    raise OutputError(IssueCode.OUTPUT_ERROR, f"cannot write {path.name}")
+
+
+@pytest.mark.parametrize("name", ["resolved-config.json", "final.json"])
+def test_run_that_cannot_write_a_file_has_failed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    def refuse_one(path: Path, payload: object) -> None:
+        refuse(path) if path.name == name else atomic_json(path, payload)
+
+    monkeypatch.setattr(writers, "atomic_json", refuse_one)
+    monkeypatch.setattr(experiment, "atomic_json", refuse_one)
+    out = tmp_path / "out"
+    config(tmp_path / "config.json", out)
+    with pytest.raises(OutputError, match=f"cannot write {name}"):
+        run_from_config(tmp_path / "config.json")
+    assert read(out / "failed.json")["issue_code"] == "OUTPUT_ERROR"
+    assert not (out / "final.json").exists()
+
+
+def test_run_without_an_end_time_has_failed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(experiment, "complete_provenance", refuse)
+    out = tmp_path / "out"
+    config(tmp_path / "config.json", out)
+    with pytest.raises(OutputError):
+        run_from_config(tmp_path / "config.json")
+    failed = read(out / "failed.json")
+    assert failed["notes"] == ["provenance.json has no end time: cannot write out"]
+    assert not (out / "final.json").exists()
+
+
+def test_second_failure_does_not_hide_the_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(RandomSearch, "ask", failing(RandomSearch.ask, 1))
+    monkeypatch.setattr(writers, "atomic_json", refuse)
+    config(tmp_path / "config.json", tmp_path / "out", interval=None)
+    with pytest.raises(ComponentError) as caught:
+        run_from_config(tmp_path / "config.json")
+    assert caught.value.__notes__ == [
+        "failed.json was not written: cannot write failed.json"
+    ]
 
 
 def test_output_folder_that_cannot_be_created_is_an_output_error(
