@@ -5,7 +5,7 @@ import pytest
 
 from samabench.core.archive_management import TrainingData
 from samabench.core.archive_view import ArchiveView
-from samabench.errors import ContractError
+from samabench.errors import ComponentError, ContractError, IssueCode
 from samabench.registry.builtins import archive_managements, spaces
 
 
@@ -54,3 +54,14 @@ def test_training_data_that_does_not_fit_together_is_refused(
 
 def test_all_measurements_selects_everything_in_order() -> None:
     assert selected("all_measurements") == [1, 2, 3, 4, 5]
+
+
+def test_most_recent_selects_the_newest() -> None:
+    assert selected("most_recent", max_size=2) == [4, 5]
+
+
+@pytest.mark.parametrize("name", ["most_recent"])
+def test_size_below_one_is_refused(name: str) -> None:
+    with pytest.raises(ComponentError, match="at least 1") as caught:
+        archive_managements.create(name, {"max_size": 0})
+    assert caught.value.code is IssueCode.INVALID_COMPONENT_PARAMETERS
