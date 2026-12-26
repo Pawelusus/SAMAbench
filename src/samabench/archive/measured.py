@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from samabench.core.arrays import FloatVector
 from samabench.core.constants import ObjectiveDirection
 from samabench.core.records import MeasurementRecord
 from samabench.errors import ContractError, IssueCode
@@ -54,6 +55,40 @@ class MeasuredArchive:
     direction: ObjectiveDirection
     _records: list[MeasurementRecord] = field(default_factory=list)
 
+    def append(
+        self, iteration: int, position: int, candidate: FloatVector, value: float
+    ) -> MeasurementRecord:
+        """Store the objective value of one candidate.
+
+        Args:
+            iteration: The iteration that made the measurement, from 1.
+            position: The candidate's place among those evaluated in that iteration,
+                from 0.
+            candidate: The evaluated candidate. It has to be read-only, because the
+                record keeps it and not a copy.
+            value: The objective value.
+
+        Returns:
+            The new record.
+
+        Raises:
+            ContractError: If the candidate can be changed or is empty, or a number is
+                not finite. Nothing is stored then.
+        """
+        if (
+            candidate.flags.writeable
+            or candidate.ndim != 1
+            or not candidate.size
+            or not np.isfinite(candidate).all()
+            or not is_finite_number(value)
+        ):
+            raise ContractError(
+                IssueCode.INTERNAL_CONTRACT_ERROR,
+                "only a read-only candidate and its finite value can be stored, not "
+                f"{candidate!r} and {value!r}",
+            )
+        return self._store(iteration, position, candidate, value)
+
     def append_batch(
         self,
         iteration: int,
@@ -90,24 +125,42 @@ class MeasuredArchive:
                     f"batch position {position} holds an invalid candidate or value: "
                     f"{candidate!r}, {value!r}",
                 )
-        # The only place where the objective direction is applied.
-        sign = _FITNESS_SIGNS[self.direction]
-        first_id = len(self._records) + 1
-        records = tuple(
-            MeasurementRecord(
-                first_id + position,
-                iteration,
-                position,
-                tuple(map(float, candidate)),
-                float(value),
-                sign * float(value),
-            )
+        return tuple(
+            self._store(iteration, position, tuple(map(float, candidate)), value)
             for position, (candidate, value) in enumerate(
                 zip(candidates, values, strict=True)
             )
         )
-        self._records.extend(records)
-        return records
+
+    def _store(
+        self,
+        iteration: int,
+        position: int,
+        candidate: Sequence[float] | FloatVector,
+        value: float,
+    ) -> MeasurementRecord:
+        """Number a checked measurement, calculate its fitness and store it.
+
+        Args:
+            iteration: The iteration that made the measurement, from 1.
+            position: The candidate's place in that iteration, from 0.
+            candidate: The evaluated candidate.
+            value: The objective value.
+
+        Returns:
+            The new record.
+        """
+        record = MeasurementRecord(
+            evaluation_id=len(self._records) + 1,
+            iteration=iteration,
+            batch_position=position,
+            candidate=candidate,
+            objective=float(value),
+            # The only place where the objective direction is applied.
+            fitness=_FITNESS_SIGNS[self.direction] * float(value),
+        )
+        self._records.append(record)
+        return record
 
     @property
     def records(self) -> tuple[MeasurementRecord, ...]:

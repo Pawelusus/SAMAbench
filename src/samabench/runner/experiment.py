@@ -155,7 +155,7 @@ class Runner:
             self.completed_iterations,
             self.archive.count,
             best.objective,
-            best.candidate,
+            tuple(best.candidate),
             str(final),
         )
 

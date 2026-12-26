@@ -1,11 +1,13 @@
 """The records a run keeps and writes, one JSON line each."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
+from samabench.core.arrays import FloatVector
 from samabench.core.constants import SurrogateUpdateMode, SurrogateUpdateReason
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False)
 class MeasurementRecord:
     """The stored record of one objective evaluation.
 
@@ -22,7 +24,7 @@ class MeasurementRecord:
     evaluation_id: int
     iteration: int
     batch_position: int
-    candidate: tuple[float, ...]
+    candidate: Sequence[float] | FloatVector
     objective: float
     fitness: float
 
