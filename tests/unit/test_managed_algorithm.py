@@ -3,7 +3,7 @@ from typing import Any
 
 import pytest
 
-from samabench.core.constants import ObjectiveDirection
+from samabench.core.constants import ObjectiveDirection, StopReason, TellRule
 from samabench.core.strategy import OptimizerDeclarations
 from samabench.errors import (
     ComponentError,
@@ -14,8 +14,10 @@ from samabench.errors import (
 )
 from samabench.managed.managed_algorithm import ManagedAlgorithm
 from samabench.spaces.continuous_space import ContinuousSpace
+from samabench.strategies.baseline import create_baseline
 from tests.doubles import (
     FixedDesign,
+    FixedStrategy,
     FunctionProblem,
     InMemoryRunWriter,
     RecordingOptimizer,
@@ -35,6 +37,7 @@ def build(**changes: Any) -> ManagedAlgorithm:
         "space": ContinuousSpace([-5.0], [5.0]),
         "initial_design": FixedDesign(DESIGN),
         "optimizer": RecordingOptimizer(batch_size=3),
+        "strategy": create_baseline(),
         "evaluation_budget": 12,
         **changes,
     }
@@ -93,6 +96,91 @@ def test_status_describes_the_progress() -> None:
 
 
 @pytest.mark.parametrize(
+    "budget,iterations,evaluations", [(5, 1, 5), (7, 1, 5), (8, 2, 8), (12, 3, 11)]
+)
+def test_run_stops_when_the_next_iteration_does_not_fit(
+    budget: int, iterations: int, evaluations: int
+) -> None:
+    writer = InMemoryRunWriter()
+    algorithm = build(evaluation_budget=budget)
+    assert algorithm.run(writer) is StopReason.BUDGET
+    assert algorithm.status.completed_iterations == iterations
+    assert [status.completed_iterations for status in writer.statuses] == list(
+        range(1, iterations + 1)
+    )
+    assert [r.evaluation_id for r in writer.measurements] == list(
+        range(1, evaluations + 1)
+    )
+
+
+def test_optimizer_is_told_every_evaluated_candidate() -> None:
+    optimizer = RecordingOptimizer(batch_size=3)
+    writer = InMemoryRunWriter()
+    problem = FunctionProblem(lambda candidate: 10 + candidate[0])
+    build(optimizer=optimizer, problem=problem, evaluation_budget=8).run(writer)
+    candidates, fitness = optimizer.told[1]
+    assert candidates.tolist() == [[0.0], [1.0], [2.0]]
+    assert fitness.tolist() == [10.0, 11.0, 12.0]
+    assert [(r.iteration, r.batch_position) for r in writer.measurements[5:]] == [
+        (2, 0),
+        (2, 1),
+        (2, 2),
+    ]
+
+
+def test_only_selected_rows_are_evaluated_and_told() -> None:
+    optimizer = RecordingOptimizer(batch_size=4)
+    strategy = FixedStrategy([3, 1], 2, TellRule.EVALUATED_ONLY)
+    writer = InMemoryRunWriter()
+    build(optimizer=optimizer, strategy=strategy, evaluation_budget=7).run(writer)
+    assert [list(r.candidate) for r in writer.measurements[5:]] == [[1.0], [3.0]]
+    assert optimizer.told[1][0].tolist() == [[1.0], [3.0]]
+
+
+def test_strategy_sees_the_budget_the_rows_and_the_archive() -> None:
+    strategy = FixedStrategy([0], 1, TellRule.EVALUATED_ONLY)
+    declarations = OptimizerDeclarations(3, 3, None)
+    build(strategy=strategy, declarations=declarations, evaluation_budget=6).run(
+        InMemoryRunWriter()
+    )
+    state, view = strategy.states[0], strategy.views[0]
+    assert (state.iteration, state.remaining_budget) == (2, 1)
+    assert state.declarations is declarations
+    assert state.archive_view.X.tolist() == DESIGN
+    assert (view.iteration, view.generation, view.remaining_budget) == (2, 1, 1)
+    assert view.rows.tolist() == [[0.0], [1.0], [2.0]]
+    assert view.predictions is None
+    assert view.groups is None
+    assert view.archive_view is state.archive_view
+    assert [state.remaining_budget for state in strategy.states] == [1, 0]
+
+
+@pytest.mark.parametrize("rows_per_ask,asked", [(3, None), (4, 4)])
+def test_count_is_passed_only_if_it_differs_from_the_batch_size(
+    rows_per_ask: int, asked: int | None
+) -> None:
+    optimizer = RecordingOptimizer(batch_size=3)
+    declarations = OptimizerDeclarations(3, rows_per_ask, None)
+    build(optimizer=optimizer, declarations=declarations, evaluation_budget=9).run(
+        InMemoryRunWriter()
+    )
+    assert optimizer.asked == [asked]
+
+
+@pytest.mark.parametrize(
+    "proposal",
+    [[[1.0], [2.0]], [[1.0], [2.0], [3.0, 4.0]], [[1.0], [math.nan], [2.0]], "abc"],
+)
+def test_invalid_proposal_is_a_contract_error(proposal: object) -> None:
+    optimizer: Any = RecordingOptimizer(batch_size=3)
+    optimizer.ask = lambda: proposal
+    algorithm = build(optimizer=optimizer)
+    with pytest.raises(ContractError, match="the optimizer's proposal"):
+        algorithm.run(InMemoryRunWriter())
+    assert algorithm.status.objective_evaluations == len(DESIGN)
+
+
+@pytest.mark.parametrize(
     "candidates",
     [[[1.0], [2.0, 3.0]], [[1.0, 2.0]], [["1"]], [[math.nan]], [[1.0], [5.1]]],
 )
@@ -116,6 +204,15 @@ def test_design_must_have_the_size_it_declares() -> None:
         ("space", "contains", "the search space", 0, 0),
         ("optimizer", "tell", "the optimizer's tell", 5, 0),
         ("optimizer", "diagnostics", "the optimizer's diagnostics", 5, 1),
+        (
+            "strategy",
+            "required_evaluations",
+            "the strategy's required_evaluations",
+            5,
+            1,
+        ),
+        ("optimizer", "ask", "the optimizer's ask", 5, 1),
+        ("strategy", "select", "the strategy's select", 5, 1),
     ],
 )
 def test_error_in_a_component_is_a_component_error(
@@ -125,6 +222,7 @@ def test_error_in_a_component_is_a_component_error(
         "initial_design": FixedDesign(DESIGN),
         "space": ContinuousSpace([-5.0], [5.0]),
         "optimizer": RecordingOptimizer(batch_size=3),
+        "strategy": FixedStrategy([0], 1, TellRule.EVALUATED_ONLY),
     }[part]
     setattr(component, method, broken)
     algorithm = build(**{part: component})
