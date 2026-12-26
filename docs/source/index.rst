@@ -16,5 +16,6 @@ documentation for details.
    :caption: Contents:
 
    architecture
+   components
    output
    extending

@@ -27,7 +27,7 @@ Registering it
 --------------
 
 The file holds the component's class and a function that builds it. The decorator above
-that function registers it:
+that function registers it, under the same name as the file:
 
 .. code-block:: python
 
@@ -45,8 +45,31 @@ A config can now choose it:
 
    {"name": "my_optimizer", "parameters": {"batch_size": 20}}
 
-``example`` holds parameters that a test can build the component with. Every name can be
-used only once per role.
+``example`` holds parameters that a test can build the component with.
+
+
+What the class has to offer
+---------------------------
+
+Each role has an interface in ``samabench.core``: a list of the methods and properties that
+a run uses, with a description of each. The class needs all of them, but it does not have to
+inherit from the interface.
+
+===================== =================================================================
+Role                  Interface
+===================== =================================================================
+Search space          ``SearchSpace`` in ``samabench.core.search_space``
+Problem               ``Problem`` in ``samabench.core.problem``
+Initial design        ``InitialDesign`` in ``samabench.core.initial_design``
+Optimizer             ``Optimizer`` in ``samabench.core.optimizer``
+Strategy              ``ModelManagementStrategy`` in ``samabench.core.strategy``
+===================== =================================================================
+
+An optimizer can inherit from ``OptimizerBase``, which already has the parts that most
+optimizers do not need.
+
+Candidates are passed around as a NumPy matrix with one candidate per row. Such a matrix is
+read-only, so copy it before you change it.
 
 
 Parameters
@@ -99,3 +122,22 @@ package inside the function, and name the extra that installs it:
 
 Someone who chooses this component without the package is told to install
 ``samabench[surrogates]``. Everyone else is not affected.
+
+
+Testing it
+----------
+
+Some tests apply to every component of a role. They find a new component by themselves and
+build it from its ``example``:
+
+.. code-block:: bash
+
+   uv run pytest tests/unit/contracts
+
+They check, for example, that an optimizer proposes the right number of candidates inside
+the search space, that the same seed gives the same result, and that the file and the
+component have the same name. A component that needs an optional package is listed as
+skipped.
+
+What is special about the component, such as the values a problem returns, needs a test of
+its own.
