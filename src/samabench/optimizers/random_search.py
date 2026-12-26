@@ -5,18 +5,19 @@ from dataclasses import dataclass
 import numpy as np
 
 from samabench.core.arrays import FloatMatrix, FloatVector
+from samabench.core.optimizer import OptimizerBase
 from samabench.core.search_space import SearchSpace
 from samabench.registry.builtins import optimizers
 
 
 @dataclass
-class RandomSearch:
+class RandomSearch(OptimizerBase):
     """Proposes uniform random candidates and ignores the fitness it is told.
 
     Args:
         space: The search space to draw candidates from.
         rng: The source of random numbers.
-        batch_size: The number of candidates in each proposal, at least 1.
+        batch_size: The number of candidates in a proposal of the usual size, at least 1.
         evaluations_seen: The number of candidates told so far. ``tell`` counts them.
 
     Raises:
@@ -28,6 +29,7 @@ class RandomSearch:
     batch_size: int = 1
     evaluations_seen: int = 0
     identity = "random_search"
+    minimum_initial_points = 1
 
     def __post_init__(self) -> None:
         if (
@@ -37,9 +39,24 @@ class RandomSearch:
         ):
             raise ValueError("batch_size must be a positive integer")
 
-    def ask(self) -> FloatMatrix:
-        """Propose ``batch_size`` candidates, all inside the search space."""
-        return self.space.sample(self.rng, self.batch_size)
+    def accepts_ask_count(self, count: int) -> bool:
+        """Accept any number of candidates.
+
+        Args:
+            count: The number of candidates, at least 1.
+        """
+        return count >= 1
+
+    def ask(self, count: int | None = None) -> FloatMatrix:
+        """Draw new candidates.
+
+        Args:
+            count: The number of candidates, or ``None`` for ``batch_size``.
+
+        Returns:
+            One candidate per row, all inside the search space.
+        """
+        return self.space.sample(self.rng, self.batch_size if count is None else count)
 
     def tell(self, candidates: FloatMatrix, fitness: FloatVector) -> None:
         """Count the told candidates.
