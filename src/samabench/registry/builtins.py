@@ -5,6 +5,7 @@ from samabench.core.optimizer import Optimizer
 from samabench.core.problem import Problem
 from samabench.core.search_space import SearchSpace
 from samabench.core.strategy import ModelManagementStrategy
+from samabench.core.training import TrainingStrategy
 from samabench.errors import IssueCode
 from samabench.registry.core import Registry
 
@@ -19,12 +20,12 @@ optimizers: Registry[Optimizer] = Registry(
 strategies: Registry[ModelManagementStrategy] = Registry(
     "samabench.strategies", IssueCode.UNKNOWN_STRATEGY
 )
-# The interfaces of these three roles do not exist yet.
+training_strategies: Registry[TrainingStrategy] = Registry(
+    "samabench.training_strategies", IssueCode.UNKNOWN_TRAINING_STRATEGY
+)
+# The interfaces of these two roles do not exist yet.
 surrogates: Registry[object] = Registry(
     "samabench.surrogates", IssueCode.UNKNOWN_SURROGATE
-)
-training_strategies: Registry[object] = Registry(
-    "samabench.training_strategies", IssueCode.UNKNOWN_TRAINING_STRATEGY
 )
 archive_managements: Registry[object] = Registry(
     "samabench.archive_management", IssueCode.UNKNOWN_ARCHIVE_MANAGEMENT
