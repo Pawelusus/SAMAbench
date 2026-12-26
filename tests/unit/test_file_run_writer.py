@@ -1,6 +1,9 @@
 import json
+from datetime import datetime
 from pathlib import Path
 from typing import Any
+
+import pytest
 
 from samabench.core.arrays import float_vector
 from samabench.core.constants import SurrogateUpdateMode, SurrogateUpdateReason
@@ -9,8 +12,11 @@ from samabench.core.records import (
     PredictionRecord,
     SurrogateUpdateRecord,
 )
+from samabench.core.run_writer import RunStatus, SurrogateFits, SurrogateSeconds
+from samabench.output.jsonl import JsonlWriter
 from samabench.output.writers import FileRunWriter
 
+EXPERIMENT = {"name": "test", "seed": 7}
 CANDIDATE = float_vector([0.5, -2.0], "the candidate")
 MEASUREMENT = MeasurementRecord(21, 3, 1, CANDIDATE, 4.25, -4.25)
 PREDICTION = PredictionRecord(1, 3, 1, 0, CANDIDATE, 1.5, 0, 21)
@@ -31,13 +37,39 @@ UPDATE = SurrogateUpdateRecord(
 )
 
 
+def status(completed: int, *, surrogate: bool = False) -> RunStatus:
+    return RunStatus(
+        completed_iterations=completed,
+        objective_evaluations=30,
+        evaluation_budget=100,
+        best=MEASUREMENT,
+        optimizer_diagnostics={"step": 0.5},
+        surrogate_fits=SurrogateFits(4, 1, 1) if surrogate else None,
+        surrogate_seconds=SurrogateSeconds(1.5, 0.25) if surrogate else None,
+    )
+
+
+def run_writer(folder: Path, interval: int | None = None) -> FileRunWriter:
+    """Build a writer for a run that already has one measurement."""
+    writer = FileRunWriter(folder, experiment=EXPERIMENT, snapshot_interval=interval)
+    writer.measurement(MEASUREMENT)
+    return writer
+
+
+def read(path: Path) -> Any:
+    """Read a JSON file, and check that its time is one with a time zone."""
+    content = json.loads(path.read_text(encoding="utf-8"))
+    assert datetime.fromisoformat(content.pop("timestamp_utc")).tzinfo is not None
+    return content
+
+
 def lines(path: Path) -> list[Any]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
 
 def test_each_record_is_in_its_file_at_once(tmp_path: Path) -> None:
-    writer = FileRunWriter(tmp_path)
-    for count in (1, 2):
+    writer = run_writer(tmp_path)
+    for count in (2, 3):
         writer.measurement(MEASUREMENT)
         measurements = lines(tmp_path / "evaluations.jsonl")
         assert [line["evaluation_id"] for line in measurements] == [21] * count
@@ -48,5 +80,75 @@ def test_each_record_is_in_its_file_at_once(tmp_path: Path) -> None:
 
 
 def test_run_without_a_surrogate_has_no_files_for_it(tmp_path: Path) -> None:
-    FileRunWriter(tmp_path).measurement(MEASUREMENT)
+    run_writer(tmp_path).iteration_completed(status(1))
     assert [path.name for path in tmp_path.iterdir()] == ["evaluations.jsonl"]
+
+
+@pytest.mark.parametrize(
+    "interval,written", [(None, []), (1, [1, 2, 3, 4, 5]), (2, [2, 4]), (9, [])]
+)
+def test_snapshots_are_written_when_they_are_due(
+    tmp_path: Path, interval: int | None, written: list[int]
+) -> None:
+    writer = run_writer(tmp_path, interval)
+    for completed in range(1, 6):
+        writer.iteration_completed(status(completed))
+    assert sorted(path.name for path in tmp_path.glob("snapshots/*")) == [
+        f"snapshot-{completed:06d}.json" for completed in written
+    ]
+
+
+def test_snapshot_describes_the_progress(tmp_path: Path) -> None:
+    run_writer(tmp_path, 2).iteration_completed(status(2))
+    assert read(tmp_path / "snapshots" / "snapshot-000002.json") == {
+        "schema": "samabench.observational-output.v2",
+        "kind": "periodic",
+        "resumable": False,
+        "experiment": EXPERIMENT,
+        "progress": {
+            "completed_iterations": 2,
+            "objective_evaluations": 30,
+            "evaluation_budget": 100,
+            "best_measured": {
+                "evaluation_id": 21,
+                "iteration": 3,
+                "candidate": [0.5, -2.0],
+                "objective": 4.25,
+                "fitness": -4.25,
+            },
+        },
+        "results_file": "evaluations.jsonl",
+        "predictions_file": None,
+        "surrogate_updates_file": None,
+        "optimizer_diagnostics": {"step": 0.5},
+        "surrogate_fits": None,
+        "surrogate_seconds": None,
+    }
+
+
+def test_snapshot_describes_the_work_of_a_surrogate(tmp_path: Path) -> None:
+    run_writer(tmp_path, 2).iteration_completed(status(2, surrogate=True))
+    snapshot = read(tmp_path / "snapshots" / "snapshot-000002.json")
+    assert snapshot["predictions_file"] == "predictions.jsonl"
+    assert snapshot["surrogate_updates_file"] == "surrogate-updates.jsonl"
+    assert snapshot["surrogate_fits"] == {
+        "done": 4,
+        "skipped": 1,
+        "longest_skip_streak": 1,
+    }
+    assert snapshot["surrogate_seconds"] == {"fit": 1.5, "predict": 0.25}
+
+
+def test_measurements_reach_the_disk_before_any_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reports_at_sync: list[int] = []
+    monkeypatch.setattr(
+        JsonlWriter,
+        "sync",
+        lambda self: reports_at_sync.append(len(list(tmp_path.rglob("*.json")))),
+    )
+    writer = run_writer(tmp_path, 2)
+    for completed in (1, 2, 3):
+        writer.iteration_completed(status(completed))
+    assert reports_at_sync == [0, 0, 1]

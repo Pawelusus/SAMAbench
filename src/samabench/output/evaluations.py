@@ -31,3 +31,11 @@ class EvaluationWriter:
             {**asdict(record), "candidate": record.candidate.tolist()}
             for record in records
         )
+
+    def sync(self) -> None:
+        """Force the lines written so far to the disk, so a power cut keeps them.
+
+        Raises:
+            OutputError: If the file is missing or the disk reports an error.
+        """
+        self._lines.sync()
