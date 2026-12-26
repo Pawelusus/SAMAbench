@@ -1,8 +1,8 @@
 """The Sphere problem: the sum of squared coordinates."""
 
-from collections.abc import Sequence
 from math import fsum
 
+from samabench.core.arrays import FloatMatrix
 from samabench.core.constants import ObjectiveDirection
 from samabench.registry.builtins import problems
 
@@ -13,18 +13,16 @@ class Sphere:
     identity = "sphere"
     objective_direction = ObjectiveDirection.MINIMIZE
 
-    def evaluate_batch(
-        self, candidates: Sequence[Sequence[float]]
-    ) -> tuple[float, ...]:
+    def evaluate_batch(self, X: FloatMatrix) -> tuple[float, ...]:
         """Calculate the sum of squares of candidates.
 
         Args:
-            candidates: The candidates to evaluate.
+            X: One candidate per row.
 
         Returns:
-            One objective value per candidate, in the same order.
+            One objective value per row, in the same order.
         """
-        return tuple(fsum(x * x for x in candidate) for candidate in candidates)
+        return tuple(fsum(x * x for x in row) for row in X)
 
 
 @problems.register("sphere", example={})

@@ -1,7 +1,6 @@
 """The measured archive: every measurement of one run."""
 
 import math
-from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -31,17 +30,6 @@ def is_finite_number(value: object) -> bool:
         return math.isfinite(value)
     except OverflowError:  # an integer too large for a float
         return False
-
-
-def _is_candidate(row: object) -> bool:
-    """Tell whether a value is a non-empty sequence of finite numbers.
-
-    Args:
-        row: The value to check, of any type.
-    """
-    return (
-        isinstance(row, Sequence) and len(row) > 0 and all(map(is_finite_number, row))
-    )
 
 
 @dataclass
@@ -88,69 +76,6 @@ class MeasuredArchive:
                 "only a read-only candidate and its finite value can be stored, not "
                 f"{candidate!r} and {value!r}",
             )
-        return self._store(iteration, position, candidate, value)
-
-    def append_batch(
-        self,
-        iteration: int,
-        candidates: Sequence[Sequence[float]],
-        values: Sequence[float],
-    ) -> tuple[MeasurementRecord, ...]:
-        """Store one batch of objective values and return its new measurements.
-
-        The whole batch is checked first, so an invalid one stores nothing.
-
-        Args:
-            iteration: The iteration that made the measurements, from 1.
-            candidates: The evaluated candidates.
-            values: The objective value of each candidate, in the same order.
-
-        Returns:
-            One record per candidate, in the same order.
-
-        Raises:
-            ContractError: If the two differ in length, a candidate is empty, or a value is
-                not a finite number.
-        """
-        if len(candidates) != len(values):
-            raise ContractError(
-                IssueCode.INTERNAL_CONTRACT_ERROR,
-                f"{len(candidates)} candidates came with {len(values)} values",
-            )
-        for position, (candidate, value) in enumerate(
-            zip(candidates, values, strict=True)
-        ):
-            if not _is_candidate(candidate) or not is_finite_number(value):
-                raise ContractError(
-                    IssueCode.INTERNAL_CONTRACT_ERROR,
-                    f"batch position {position} holds an invalid candidate or value: "
-                    f"{candidate!r}, {value!r}",
-                )
-        return tuple(
-            self._store(iteration, position, tuple(map(float, candidate)), value)
-            for position, (candidate, value) in enumerate(
-                zip(candidates, values, strict=True)
-            )
-        )
-
-    def _store(
-        self,
-        iteration: int,
-        position: int,
-        candidate: Sequence[float] | FloatVector,
-        value: float,
-    ) -> MeasurementRecord:
-        """Number a checked measurement, calculate its fitness and store it.
-
-        Args:
-            iteration: The iteration that made the measurement, from 1.
-            position: The candidate's place in that iteration, from 0.
-            candidate: The evaluated candidate.
-            value: The objective value.
-
-        Returns:
-            The new record.
-        """
         record = MeasurementRecord(
             evaluation_id=len(self._records) + 1,
             iteration=iteration,

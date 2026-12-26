@@ -1,6 +1,5 @@
 """The records a run keeps and writes, one JSON line each."""
 
-from collections.abc import Sequence
 from dataclasses import dataclass
 
 from samabench.core.arrays import FloatVector
@@ -16,7 +15,7 @@ class MeasurementRecord:
         iteration: The iteration that made it, from 1.
         batch_position: The candidate's place among those evaluated in that iteration,
             from 0.
-        candidate: The evaluated candidate.
+        candidate: The evaluated candidate, read-only.
         objective: The raw value the problem returned.
         fitness: The same value, oriented so that lower is always better.
     """
@@ -24,12 +23,12 @@ class MeasurementRecord:
     evaluation_id: int
     iteration: int
     batch_position: int
-    candidate: Sequence[float] | FloatVector
+    candidate: FloatVector
     objective: float
     fitness: float
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False)
 class PredictionRecord:
     """The stored record of one prediction.
 
@@ -41,7 +40,7 @@ class PredictionRecord:
         generation: The optimizer's generation within the iteration, from 1.
         position: The candidate's place among those the optimizer proposed in that
             generation, from 0.
-        candidate: The predicted candidate.
+        candidate: The predicted candidate, read-only.
         predicted_fitness: The surrogate's estimate of the candidate's fitness.
         surrogate_update_index: The ``update_index`` of the fit that produced the model.
         evaluation_id: The number of the candidate's measurement, or ``None`` if it was
@@ -52,7 +51,7 @@ class PredictionRecord:
     iteration: int
     generation: int
     position: int
-    candidate: tuple[float, ...]
+    candidate: FloatVector
     predicted_fitness: float
     surrogate_update_index: int
     evaluation_id: int | None

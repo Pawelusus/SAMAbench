@@ -1,10 +1,10 @@
 """Random search: every candidate is drawn uniformly from the search space."""
 
-from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
 
+from samabench.core.arrays import FloatMatrix, FloatVector
 from samabench.registry.builtins import optimizers
 from samabench.spaces.continuous import ContinuousBox
 
@@ -41,13 +41,11 @@ class RandomSearch:
         """Propose ``batch_size`` candidates, all inside the search space."""
         return tuple(self.space.sample(self.rng) for _ in range(self.batch_size))
 
-    def tell(
-        self, candidates: Sequence[Sequence[float]], fitness: Sequence[float]
-    ) -> None:
+    def tell(self, candidates: FloatMatrix, fitness: FloatVector) -> None:
         """Count the told candidates.
 
         Args:
-            candidates: The candidates that were evaluated.
+            candidates: One candidate per row.
             fitness: The fitness of each candidate; lower is better.
 
         Raises:
