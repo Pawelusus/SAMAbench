@@ -3,18 +3,30 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 
 from samabench.core.arrays import float_vector
-from samabench.core.constants import SurrogateUpdateMode, SurrogateUpdateReason
+from samabench.core.constants import (
+    StopReason,
+    SurrogateUpdateMode,
+    SurrogateUpdateReason,
+)
 from samabench.core.records import (
     MeasurementRecord,
     PredictionRecord,
     SurrogateUpdateRecord,
 )
 from samabench.core.run_writer import RunStatus, SurrogateFits, SurrogateSeconds
+from samabench.core.strategy import OptimizerDeclarations
+from samabench.initial_designs.latin_hypercube import create_latin_hypercube
+from samabench.managed.managed_algorithm import ManagedAlgorithm
+from samabench.optimizers.random_search import RandomSearch
 from samabench.output.jsonl import JsonlWriter
 from samabench.output.writers import FileRunWriter
+from samabench.problems.sphere import Sphere
+from samabench.spaces.continuous_space import ContinuousSpace
+from samabench.strategies.baseline import create_baseline
 
 EXPERIMENT = {"name": "test", "seed": 7}
 CANDIDATE = float_vector([0.5, -2.0], "the candidate")
@@ -151,4 +163,43 @@ def test_measurements_reach_the_disk_before_any_report(
     writer = run_writer(tmp_path, 2)
     for completed in (1, 2, 3):
         writer.iteration_completed(status(completed))
-    assert reports_at_sync == [0, 0, 1]
+    writer.final(status(3), StopReason.BUDGET)
+    assert reports_at_sync == [0, 0, 1, 1]
+
+
+def test_final_result_is_the_last_snapshot_and_the_stop_reason(tmp_path: Path) -> None:
+    writer = run_writer(tmp_path, 2)
+    writer.iteration_completed(status(2))
+    writer.final(status(2), StopReason.BUDGET)
+    snapshot = read(tmp_path / "snapshots" / "snapshot-000002.json")
+    assert read(tmp_path / "final.json") == {
+        **snapshot,
+        "kind": "final",
+        "stop_reason": "budget",
+    }
+
+
+def test_run_of_the_managed_algorithm_is_written_completely(tmp_path: Path) -> None:
+    space = ContinuousSpace([-5.0], [5.0])
+    algorithm = ManagedAlgorithm(
+        problem=Sphere(1),
+        space=space,
+        initial_design=create_latin_hypercube(size=4, seed=1),
+        optimizer=RandomSearch(space, np.random.default_rng(1), batch_size=3),
+        strategy=create_baseline(),
+        declarations=OptimizerDeclarations(3, 3, None),
+        evaluation_budget=12,
+    )
+    writer = FileRunWriter(tmp_path, experiment=EXPERIMENT, snapshot_interval=2)
+    stop_reason = algorithm.run(writer)
+    writer.final(algorithm.status, stop_reason)
+    measurements = lines(tmp_path / "evaluations.jsonl")
+    assert [line["iteration"] for line in measurements] == [1] * 4 + [2] * 3 + [3] * 3
+    assert [path.name for path in tmp_path.glob("snapshots/*")] == [
+        "snapshot-000002.json"
+    ]
+    progress = read(tmp_path / "final.json")["progress"]
+    assert progress["completed_iterations"] == 3
+    assert progress["objective_evaluations"] == 10
+    best = min(measurements, key=lambda line: line["objective"])
+    assert progress["best_measured"].items() <= best.items()
