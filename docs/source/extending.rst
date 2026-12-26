@@ -1,0 +1,101 @@
+Adding a component
+==================
+
+A component is a part of an experiment that a config chooses by name, such as an
+optimizer or a problem. To add one, create one file in the package of its role. No other
+file has to change: SAMAbench finds the new component by itself.
+
+===================== ==================================== =======================
+Role                  Package                              Registry
+===================== ==================================== =======================
+Search space          ``samabench.spaces``                 ``spaces``
+Problem               ``samabench.problems``               ``problems``
+Initial design        ``samabench.initial_designs``        ``initial_designs``
+Optimizer             ``samabench.optimizers``             ``optimizers``
+Strategy              ``samabench.strategies``             ``strategies``
+Surrogate             ``samabench.surrogates``             ``surrogates``
+Training strategy     ``samabench.training_strategies``    ``training_strategies``
+Archive management    ``samabench.archive_management``     ``archive_managements``
+===================== ==================================== =======================
+
+.. note::
+
+   Runs only use spaces, problems and optimizers for now.
+
+
+Registering it
+--------------
+
+The file holds the component's class and a function that builds it. The decorator above
+that function registers it:
+
+.. code-block:: python
+
+   # src/samabench/optimizers/my_optimizer.py
+   from samabench.registry.builtins import optimizers
+
+
+   @optimizers.register("my_optimizer", example={"batch_size": 4})
+   def create_my_optimizer(*, space, rng, batch_size: int, step: float = 0.1):
+       return MyOptimizer(space, rng, batch_size, step)
+
+A config can now choose it:
+
+.. code-block:: json
+
+   {"name": "my_optimizer", "parameters": {"batch_size": 20}}
+
+``example`` holds parameters that a test can build the component with. Every name can be
+used only once per role.
+
+
+Parameters
+----------
+
+The keywords of the function are the component's parameters. Their types decide which
+values a config may contain, and nothing is converted silently:
+
+======================= ==============================================================
+Type in the function    Accepted in a config
+======================= ==============================================================
+``int``                 ``3``, but not ``3.0``, ``"3"`` or ``true``
+``float``               ``0.5`` and ``3``, but not ``"0.5"``, ``true`` or ``NaN``
+``int | None``          ``3`` and ``null``
+``list[float]``         ``[0.5, 3]``
+an enum                 one of its values, as text
+======================= ==============================================================
+
+A parameter without a default must be in the config. A misspelled name is an error. Limits
+such as "at least 1" are not part of the type, so the component checks them itself and
+raises a ``ValueError``.
+
+Three keywords are not parameters. The library supplies them if the function asks for them,
+and a config cannot set them:
+
+``space``
+   The search space of the run.
+``rng``
+   A NumPy generator, for all random numbers the component needs.
+``seed``
+   An integer, for libraries that take a seed instead of a generator.
+
+Spaces and problems do not get them.
+
+
+Optional packages
+-----------------
+
+SAMAbench imports every file of a package to find its components. A file that imports a
+package the user has not installed would therefore break the whole role. Import such a
+package inside the function, and name the extra that installs it:
+
+.. code-block:: python
+
+   @surrogates.register("my_surrogate", example={}, extra="surrogates")
+   def create_my_surrogate(*, seed):
+       import tabpfn
+
+       return MySurrogate(tabpfn, seed)
+
+Someone who chooses this component without the package is told to install
+``samabench[surrogates]``. Everyone else is not affected.
