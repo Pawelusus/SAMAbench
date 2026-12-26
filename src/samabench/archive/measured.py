@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from samabench.core.archive_view import ArchiveView
 from samabench.core.arrays import FloatVector
 from samabench.core.constants import ObjectiveDirection
 from samabench.core.records import MeasurementRecord
@@ -161,6 +162,20 @@ class MeasuredArchive:
         )
         self._records.append(record)
         return record
+
+    def view(self) -> ArchiveView:
+        """Copy all measurements into arrays, for the components that learn from them.
+
+        Returns:
+            A read-only view, which later measurements do not change.
+        """
+        return ArchiveView(
+            X=np.array([r.candidate for r in self._records], dtype=np.float64),
+            fitness=np.array([r.fitness for r in self._records], dtype=np.float64),
+            evaluation_ids=np.array(
+                [r.evaluation_id for r in self._records], dtype=np.int64
+            ),
+        )
 
     @property
     def records(self) -> tuple[MeasurementRecord, ...]:
