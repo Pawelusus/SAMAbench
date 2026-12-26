@@ -43,6 +43,19 @@ The command prints a summary. If the run fails, it prints an issue code and a me
 
 Two runs of the same config write identical `evaluations.jsonl` files on the same machine with the same software.
 
+### From Python
+
+`run_experiment` takes the path of a config file, or its content as a dictionary, and returns the summary:
+
+```python
+from samabench import run_experiment
+
+summary = run_experiment("examples/sphere_random_search.json")
+print(summary.best_objective, summary.best_candidate)
+```
+
+[Running experiments](docs/source/usage.rst) shows how to run one experiment per seed and how to handle a failed run.
+
 ### Several experiments at once
 
 One run evaluates one candidate at a time. To use more cores, start several runs at the same time, for example one per seed, each with an `output_dir` of its own. Limit each run to one thread, or they slow each other down:
