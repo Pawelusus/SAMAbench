@@ -12,6 +12,7 @@ from samabench.core.records import (
     SurrogateUpdateRecord,
 )
 from samabench.core.run_writer import RunStatus
+from samabench.errors import OutputError, SAMAbenchError
 from samabench.output.atomic import atomic_json
 from samabench.output.evaluations import EvaluationWriter
 from samabench.output.predictions import PredictionWriter
@@ -44,6 +45,7 @@ class FileRunWriter:
         self._output_dir = output_dir
         self._experiment = experiment
         self._snapshot_interval = snapshot_interval
+        self._last_snapshot: str | None = None
         self._evaluations = EvaluationWriter(output_dir / EVALUATIONS_FILE)
         self._predictions = PredictionWriter(output_dir / PREDICTIONS_FILE)
         self._surrogate_updates = SurrogateUpdateWriter(
@@ -83,8 +85,9 @@ class FileRunWriter:
         self._evaluations.sync()
         completed = status.completed_iterations
         if self._snapshot_interval and completed % self._snapshot_interval == 0:
-            path = self._output_dir / "snapshots" / f"snapshot-{completed:06d}.json"
-            atomic_json(path, self._observation("periodic", status))
+            name = f"snapshots/snapshot-{completed:06d}.json"
+            atomic_json(self._output_dir / name, self._observation("periodic", status))
+            self._last_snapshot = name
 
     def final(self, status: RunStatus, stop_reason: StopReason) -> None:
         """Write ``final.json``, the result of a completed run.
@@ -96,6 +99,37 @@ class FileRunWriter:
         self._evaluations.sync()
         report = {**self._observation("final", status), "stop_reason": stop_reason}
         atomic_json(self._output_dir / "final.json", report)
+
+    def failed(self, error: SAMAbenchError, status: RunStatus) -> None:
+        """Write ``failed.json``, which says why a run failed.
+
+        If the measurements cannot be forced to the disk, a note on the error says so.
+
+        Args:
+            error: What made the run fail.
+            status: The progress up to the failure.
+        """
+        try:
+            self._evaluations.sync()
+        except OutputError as secondary:
+            error.add_note(f"a power cut could lose measurements: {secondary}")
+        report = {
+            "schema": "samabench.failed-run.v2",
+            "kind": "failed",
+            "resumable": False,
+            "failed_at_utc": _now(),
+            "issue_code": error.code,
+            "message": str(error),
+            "notes": getattr(error, "__notes__", []),
+            "experiment_name": self._experiment["name"],
+            "completed_iterations": status.completed_iterations,
+            "objective_evaluations": status.objective_evaluations,
+            "evaluation_budget": status.evaluation_budget,
+            "last_completed_snapshot": self._last_snapshot,
+            "results_file": EVALUATIONS_FILE,
+            **_surrogate_work(status),
+        }
+        atomic_json(self._output_dir / "failed.json", report)
 
     def _observation(self, kind: str, status: RunStatus) -> dict[str, object]:
         """Describe the run, for a snapshot or the final result.

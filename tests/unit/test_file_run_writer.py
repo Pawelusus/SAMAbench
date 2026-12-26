@@ -19,6 +19,7 @@ from samabench.core.records import (
 )
 from samabench.core.run_writer import RunStatus, SurrogateFits, SurrogateSeconds
 from samabench.core.strategy import OptimizerDeclarations
+from samabench.errors import ComponentError, IssueCode, OutputError
 from samabench.initial_designs.latin_hypercube import create_latin_hypercube
 from samabench.managed.managed_algorithm import ManagedAlgorithm
 from samabench.optimizers.random_search import RandomSearch
@@ -68,10 +69,10 @@ def run_writer(folder: Path, interval: int | None = None) -> FileRunWriter:
     return writer
 
 
-def read(path: Path) -> Any:
+def read(path: Path, time: str = "timestamp_utc") -> Any:
     """Read a JSON file, and check that its time is one with a time zone."""
     content = json.loads(path.read_text(encoding="utf-8"))
-    assert datetime.fromisoformat(content.pop("timestamp_utc")).tzinfo is not None
+    assert datetime.fromisoformat(content.pop(time)).tzinfo is not None
     return content
 
 
@@ -203,3 +204,45 @@ def test_run_of_the_managed_algorithm_is_written_completely(tmp_path: Path) -> N
     assert progress["objective_evaluations"] == 10
     best = min(measurements, key=lambda line: line["objective"])
     assert progress["best_measured"].items() <= best.items()
+
+
+def test_failure_is_described_with_its_notes(tmp_path: Path) -> None:
+    error = ComponentError(IssueCode.COMPONENT_ERROR, "the optimizer's tell raised")
+    error.add_note("provenance.json has no end time")
+    writer = run_writer(tmp_path, 2)
+    for completed in (1, 2, 3):
+        writer.iteration_completed(status(completed))
+    writer.failed(error, status(3))
+    assert read(tmp_path / "failed.json", time="failed_at_utc") == {
+        "schema": "samabench.failed-run.v2",
+        "kind": "failed",
+        "resumable": False,
+        "issue_code": "COMPONENT_ERROR",
+        "message": "the optimizer's tell raised",
+        "notes": ["provenance.json has no end time"],
+        "experiment_name": "test",
+        "completed_iterations": 3,
+        "objective_evaluations": 30,
+        "evaluation_budget": 100,
+        "last_completed_snapshot": "snapshots/snapshot-000002.json",
+        "results_file": "evaluations.jsonl",
+        "surrogate_fits": None,
+        "surrogate_seconds": None,
+    }
+
+
+def test_failure_is_reported_even_if_the_disk_refuses_the_measurements(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(self: JsonlWriter) -> None:
+        raise OutputError(IssueCode.OUTPUT_ERROR, "disk error")
+
+    writer = run_writer(tmp_path)
+    monkeypatch.setattr(JsonlWriter, "sync", refuse)
+    error = ComponentError(IssueCode.COMPONENT_ERROR, "the optimizer's ask raised")
+    writer.failed(error, status(0, surrogate=True))
+    failed = read(tmp_path / "failed.json", time="failed_at_utc")
+    assert failed["issue_code"] == "COMPONENT_ERROR"
+    assert failed["notes"] == ["a power cut could lose measurements: disk error"]
+    assert failed["last_completed_snapshot"] is None
+    assert failed["surrogate_fits"]["done"] == 4
