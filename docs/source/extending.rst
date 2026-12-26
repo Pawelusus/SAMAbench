@@ -59,6 +59,8 @@ Problem               ``Problem`` in ``samabench.core.problem``
 Initial design        ``InitialDesign`` in ``samabench.core.initial_design``
 Optimizer             ``Optimizer`` in ``samabench.core.optimizer``
 Strategy              ``ModelManagementStrategy`` in ``samabench.core.strategy``
+Training strategy     ``TrainingStrategy`` in ``samabench.core.training``
+Archive management    ``ArchiveManagement`` in ``samabench.core.archive_management``
 ===================== =================================================================
 
 An optimizer can inherit from ``OptimizerBase``, which already has the parts that most
