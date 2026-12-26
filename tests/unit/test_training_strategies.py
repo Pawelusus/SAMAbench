@@ -4,6 +4,7 @@ import pytest
 
 from samabench.core.constants import SurrogateUpdateReason
 from samabench.core.training import TrainingState, UpdateDecision
+from samabench.errors import ComponentError, IssueCode
 from samabench.registry.builtins import training_strategies
 
 
@@ -31,3 +32,18 @@ def test_every_iteration_waits_only_for_new_measurements() -> None:
         "every_iteration"
     )
     assert later_fit("every_iteration", measurements=0, iterations=1) is None
+
+
+def test_periodic_evaluations_counts_new_measurements() -> None:
+    reasons = [
+        later_fit("periodic_evaluations", every=10, measurements=count, iterations=9)
+        for count in (9, 10, 11)
+    ]
+    assert reasons == [None, "periodic", "periodic"]
+
+
+@pytest.mark.parametrize("name", ["periodic_evaluations"])
+def test_period_below_one_is_refused(name: str) -> None:
+    with pytest.raises(ComponentError, match="at least 1") as caught:
+        training_strategies.create(name, {"every": 0})
+    assert caught.value.code is IssueCode.INVALID_COMPONENT_PARAMETERS
