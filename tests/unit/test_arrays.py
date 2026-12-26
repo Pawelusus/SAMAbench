@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from samabench.core.arrays import float_matrix, float_vector
+from samabench.core.arrays import float_matrix, float_vector, int_vector
 from samabench.errors import ContractError, IssueCode
 
 
@@ -41,3 +41,18 @@ def test_vector_accepts_integers_and_checks_its_size() -> None:
     assert vector.tolist() == [1.0, 2.0]
     with pytest.raises(ContractError):
         float_vector((1, 2), "the fitness", size=3)
+
+
+def test_whole_numbers_become_an_independent_read_only_vector() -> None:
+    source = np.array([2, 0], dtype=np.int32)
+    vector = int_vector(source, "the positions", size=2)
+    source[0] = 7
+    assert vector.dtype == np.int64
+    assert vector.tolist() == [2, 0]
+    assert not vector.flags.writeable
+
+
+@pytest.mark.parametrize("value", [[1.0, 2.0], [True, False], [[1, 2]], [1, 2, 3]])
+def test_value_that_is_not_the_expected_whole_numbers_is_refused(value: object) -> None:
+    with pytest.raises(ContractError, match="the positions"):
+        int_vector(value, "the positions", size=2)

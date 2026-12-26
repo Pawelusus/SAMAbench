@@ -48,7 +48,7 @@ def float_matrix(
         ContractError: If the rows differ in length, a value is not a number, or the
             shape is wrong.
     """
-    return _float_array(value, name, (rows, columns))
+    return read_only(_numbers(value, name, (rows, columns), "iuf").astype(np.float64))
 
 
 def float_vector(value: object, name: str, *, size: int | None = None) -> FloatVector:
@@ -64,32 +64,53 @@ def float_vector(value: object, name: str, *, size: int | None = None) -> FloatV
     Raises:
         ContractError: If a value is not a number or the shape is wrong.
     """
-    return _float_array(value, name, (size,))
+    return read_only(_numbers(value, name, (size,), "iuf").astype(np.float64))
 
 
-def _float_array(
-    value: object, name: str, shape: tuple[int | None, ...]
-) -> NDArray[np.float64]:
-    """Do the work of ``float_matrix`` and ``float_vector``.
+def int_vector(value: object, name: str, *, size: int | None = None) -> IntVector:
+    """Copy whole numbers into a read-only vector, or refuse them.
+
+    Args:
+        value: What a component returned, for example a list of row numbers.
+        name: What the value is, for the error message.
+        size: The number of values it must have, or ``None`` for any number.
+
+    Raises:
+        ContractError: If a value is not a whole number or the shape is wrong. A float
+            such as 2.0 does not count as a whole number.
+    """
+    return read_only(_numbers(value, name, (size,), "iu").astype(np.int64))
+
+
+def _numbers(
+    value: object, name: str, shape: tuple[int | None, ...], kinds: str
+) -> NDArray[Any]:
+    """Read a value as an array of numbers, or refuse it.
 
     Args:
         value: What a component returned.
         name: What the value is, for the error message.
         shape: The size of each dimension, or ``None`` where any size is allowed.
+        kinds: The kinds of numbers allowed, as NumPy's one-letter codes: ``i`` for
+            signed, ``u`` for unsigned and ``f`` for float.
+
+    Returns:
+        The array. It can share its memory with ``value``.
     """
     try:
         array = np.asarray(value)
     except Exception as exc:
         raise _contract_error(f"{name} cannot be read as an array: {exc}") from exc
-    if array.dtype.kind not in "iuf":  # signed, unsigned, float
-        raise _contract_error(f"{name} must hold numbers only, not {array.dtype}")
+    if array.dtype.kind not in kinds:
+        wanted = "numbers" if "f" in kinds else "whole numbers"
+        raise _contract_error(f"{name} must hold {wanted} only, not {array.dtype}")
     if array.ndim != len(shape) or any(
         expected not in (None, actual)
         for expected, actual in zip(shape, array.shape, strict=True)
     ):
         wanted = ", ".join("any" if size is None else str(size) for size in shape)
         raise _contract_error(f"{name} has shape {array.shape}, expected ({wanted})")
-    return read_only(array.astype(np.float64))
+    return array
 
 
 def _contract_error(message: str) -> ContractError:
