@@ -18,10 +18,6 @@ Training strategy     ``samabench.training_strategies``    ``training_strategies
 Archive management    ``samabench.archive_management``     ``archive_managements``
 ===================== ==================================== =======================
 
-.. note::
-
-   Runs only use spaces, problems and optimizers for now.
-
 
 Registering it
 --------------

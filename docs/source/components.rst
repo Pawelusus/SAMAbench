@@ -1,17 +1,12 @@
 Components
 ==========
 
-These components come with SAMAbench. A config chooses one per role, by name and with its
-parameters:
+These components come with SAMAbench. A :doc:`config <configuration>` chooses one per role,
+by name and with its parameters:
 
 .. code-block:: json
 
    {"name": "latin_hypercube", "parameters": {"size": 20}}
-
-.. note::
-
-   Runs only use a search space, a problem and an optimizer for now. The initial designs
-   and strategies cannot be chosen in a config yet.
 
 To add a component of your own, see :doc:`extending`.
 

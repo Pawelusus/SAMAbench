@@ -58,7 +58,7 @@ maximized.
 ``evaluation_id``
    Number of the measurement within the run, from 1.
 ``iteration``
-   Iteration that made it, from 1.
+   Iteration that made it, from 1. The first iteration is the initial design.
 ``batch_position``
    Position among the candidates evaluated in that iteration, from 0.
 ``candidate``
@@ -153,11 +153,6 @@ Reports
 Snapshots, ``final.json`` and ``failed.json`` sum up the run at one moment. Each is written
 in one step, so it is either complete or missing. ``schema`` names the format of the file.
 
-.. note::
-
-   This describes version 2 of the format. Experiments started from a config still write
-   version 1, whose ``schema`` ends in ``v1``.
-
 
 Snapshots and ``final.json``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -173,7 +168,19 @@ fields, and ``stop_reason`` in addition.
      "kind": "final",
      "resumable": false,
      "timestamp_utc": "2026-12-26T21:14:03.512345+00:00",
-     "experiment": {"name": "sphere", "seed": 7, "objective_direction": "minimize"},
+     "experiment": {
+       "name": "sphere",
+       "seed": 7,
+       "objective_direction": "minimize",
+       "problem": "sphere",
+       "space": "continuous_space",
+       "initial_design": "latin_hypercube",
+       "optimizer": "random_search",
+       "strategy": "baseline",
+       "surrogate": null,
+       "training_strategy": null,
+       "archive_management": null
+     },
      "progress": {
        "completed_iterations": 3,
        "objective_evaluations": 10,
@@ -196,7 +203,7 @@ fields, and ``stop_reason`` in addition.
    Always ``false``: a run cannot be continued from this file.
 ``experiment``
    What the run is about: its name and seed, the objective direction and the component of
-   each role.
+   each role. The last three are ``null`` without a surrogate.
 ``progress``
    The completed iterations, the objective evaluations made and allowed, and the best
    measurement so far. Its ``evaluation_id`` is the one in ``evaluations.jsonl``.
