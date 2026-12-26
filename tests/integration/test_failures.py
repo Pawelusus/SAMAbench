@@ -6,8 +6,7 @@ from typing import Any, NoReturn
 
 import pytest
 
-from samabench import cli
-from samabench.app import run_from_config
+from samabench import cli, run_experiment
 from samabench.errors import (
     ComponentError,
     ConfigurationError,
@@ -145,7 +144,7 @@ def test_run_that_cannot_write_a_file_has_failed(
     out = tmp_path / "out"
     config(tmp_path / "config.json", out)
     with pytest.raises(OutputError, match=f"cannot write {name}"):
-        run_from_config(tmp_path / "config.json")
+        run_experiment(tmp_path / "config.json")
     assert read(out / "failed.json")["issue_code"] == "OUTPUT_ERROR"
     assert not (out / "final.json").exists()
 
@@ -157,7 +156,7 @@ def test_run_without_an_end_time_has_failed(
     out = tmp_path / "out"
     config(tmp_path / "config.json", out)
     with pytest.raises(OutputError):
-        run_from_config(tmp_path / "config.json")
+        run_experiment(tmp_path / "config.json")
     failed = read(out / "failed.json")
     assert failed["notes"] == ["provenance.json has no end time: cannot write out"]
     assert not (out / "final.json").exists()
@@ -170,7 +169,7 @@ def test_second_failure_does_not_hide_the_first(
     monkeypatch.setattr(writers, "atomic_json", refuse)
     config(tmp_path / "config.json", tmp_path / "out", interval=None)
     with pytest.raises(ComponentError) as caught:
-        run_from_config(tmp_path / "config.json")
+        run_experiment(tmp_path / "config.json")
     assert caught.value.__notes__ == [
         "failed.json was not written: cannot write failed.json"
     ]
@@ -182,17 +181,17 @@ def test_output_folder_that_cannot_be_created_is_an_output_error(
     (tmp_path / "file").write_text("")
     config(tmp_path / "config.json", tmp_path / "file" / "out")
     with pytest.raises(OutputError) as caught:
-        run_from_config(tmp_path / "config.json")
+        run_experiment(tmp_path / "config.json")
     assert caught.value.code is IssueCode.OUTPUT_ERROR
 
 
 def test_used_output_folder_is_refused_and_left_unchanged(tmp_path: Path) -> None:
     out = tmp_path / "out"
     config(tmp_path / "config.json", out)
-    run_from_config(tmp_path / "config.json")
+    run_experiment(tmp_path / "config.json")
     before = {path: path.read_bytes() for path in out.rglob("*") if path.is_file()}
     with pytest.raises(ConfigurationError) as caught:
-        run_from_config(tmp_path / "config.json")
+        run_experiment(tmp_path / "config.json")
     assert caught.value.code is IssueCode.INVALID_OUTPUT_CONFIGURATION
     after = {path: path.read_bytes() for path in out.rglob("*") if path.is_file()}
     assert after == before
@@ -205,7 +204,7 @@ def test_any_run_file_makes_a_folder_used(tmp_path: Path, name: str) -> None:
     (out / name).write_text("")
     config(tmp_path / "config.json", out)
     with pytest.raises(ConfigurationError):
-        run_from_config(tmp_path / "config.json")
+        run_experiment(tmp_path / "config.json")
     assert [path.name for path in out.iterdir()] == [name]
 
 
@@ -214,7 +213,7 @@ def test_folder_with_other_files_can_be_used(tmp_path: Path) -> None:
     out.mkdir()
     (out / "notes.txt").write_text("mine")
     config(tmp_path / "config.json", out)
-    run_from_config(tmp_path / "config.json")
+    run_experiment(tmp_path / "config.json")
     assert (out / "final.json").exists()
 
 
@@ -231,7 +230,7 @@ def test_folder_claimed_by_another_run_at_the_same_moment_is_refused(
 
     monkeypatch.setattr(Path, "mkdir", other_run_claims_first)
     with pytest.raises(ConfigurationError) as caught:
-        run_from_config(tmp_path / "config.json")
+        run_experiment(tmp_path / "config.json")
     assert caught.value.code is IssueCode.INVALID_OUTPUT_CONFIGURATION
     assert [path.name for path in out.iterdir()] == ["evaluations.jsonl"]
     assert (out / "evaluations.jsonl").read_text() == "the other run"
@@ -240,12 +239,12 @@ def test_folder_claimed_by_another_run_at_the_same_moment_is_refused(
 def test_cli_prints_the_error_and_its_notes(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    def failing_run(path: Path) -> NoReturn:
+    def failing_run(config: Path) -> NoReturn:
         error = ObjectiveError(IssueCode.OBJECTIVE_ERROR, "objective failed")
         error.add_note("failed.json was not written")
         raise error
 
-    monkeypatch.setattr(cli, "run_from_config", failing_run)
+    monkeypatch.setattr(cli, "run_experiment", failing_run)
     monkeypatch.setattr("sys.argv", ["samabench", "config.json"])
     with pytest.raises(SystemExit) as caught:
         cli.main()

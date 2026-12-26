@@ -5,7 +5,7 @@ import json
 from dataclasses import asdict
 from pathlib import Path
 
-from samabench.app import run_from_config
+from samabench.api import run_experiment
 from samabench.errors import SAMAbenchError
 
 
@@ -19,7 +19,7 @@ def main() -> int:
     parser.add_argument("config", type=Path)
     args = parser.parse_args()
     try:
-        print(json.dumps(asdict(run_from_config(args.config)), indent=2))
+        print(json.dumps(asdict(run_experiment(args.config)), indent=2))
         return 0
     except SAMAbenchError as exc:
         lines = [f"{exc.code.value}: {exc}", *getattr(exc, "__notes__", [])]
