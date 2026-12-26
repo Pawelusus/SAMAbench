@@ -254,3 +254,38 @@ fields, and ``stop_reason`` in addition.
    ``iteration`` belong to the one that failed.
 ``last_completed_snapshot``
    The last snapshot, relative to the output folder, or ``null`` if there is none.
+
+
+Provenance
+----------
+
+``provenance.json`` records what a run depended on, so that it can be repeated and
+explained later. It is written when the run starts, and gets its end time when the run
+ends.
+
+=================================== =====================================================
+Field                               Content
+=================================== =====================================================
+``experiment.config_sha256``        SHA-256 of the content of ``resolved-config.json``.
+                                    The order of the keys does not matter.
+``experiment.seed``                 The seed from the config.
+``experiment.streams``              The random numbers of each role: its own ``seed``,
+                                    and the ``spawn_key`` that sets it apart from the
+                                    other roles.
+``experiment.source``               The Git commit of SAMAbench, and whether its code had
+                                    uncommitted changes. ``null`` outside a repository.
+``experiment.started_utc``,         Start and end. The end is ``null`` for a run that is
+``experiment.ended_utc``            still going or was killed.
+``software.python``                 Version and kind of Python.
+``software.packages``               The version of every installed package, SAMAbench
+                                    included.
+``surrogate``                       ``null`` without a surrogate.
+``hardware``                        Operating system and its kernel, model and number of
+                                    processors. ``gpu`` is always ``null`` for now.
+``threads``                         The variables that limit the threads, ``null`` where
+                                    not set, and in ``blas`` the libraries that calculate
+                                    with matrices, each with its number of threads.
+=================================== =====================================================
+
+Each role has random numbers of its own. If two configs differ only in their optimizer, for
+example, both start with the same initial design.
