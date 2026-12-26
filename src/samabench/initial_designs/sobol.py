@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from samabench.core.arrays import FloatMatrix
 from samabench.core.search_space import SearchSpace
 from samabench.errors import ComponentError, IssueCode
+from samabench.registry.builtins import initial_designs
 
 if TYPE_CHECKING:
     from scipy.stats.qmc import QMCEngine
@@ -38,6 +39,7 @@ class Sobol:
         return space.to_candidates(self.engine(space.dimension).random(self.size))
 
 
+@initial_designs.register("sobol", example={"size": 4})
 def create_sobol(*, size: int, seed: int) -> Sobol:
     """Build ``sobol``.
 

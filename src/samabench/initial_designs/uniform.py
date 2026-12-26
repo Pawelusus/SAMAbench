@@ -7,6 +7,7 @@ import numpy as np
 from samabench.core.arrays import FloatMatrix
 from samabench.core.search_space import SearchSpace
 from samabench.errors import ComponentError, IssueCode
+from samabench.registry.builtins import initial_designs
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,6 +35,7 @@ class Uniform:
         return space.sample(self.rng, self.size)
 
 
+@initial_designs.register("uniform", example={"size": 4})
 def create_uniform(*, size: int, rng: np.random.Generator) -> Uniform:
     """Build ``uniform``.
 
