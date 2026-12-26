@@ -34,9 +34,9 @@ def create_picky(
 @pytest.fixture
 def registry() -> Registry[dict[str, object]]:
     result: Registry[dict[str, object]] = Registry(IssueCode.UNKNOWN_OPTIMIZER)
-    result.register("plain", create_plain)
-    result.register("random", create_random)
-    result.register("picky", create_picky)
+    result.register("plain", example={"size": 2})(create_plain)
+    result.register("random", example={})(create_random)
+    result.register("picky", example={"count": 1}, extra="colors")(create_picky)
     return result
 
 
@@ -49,14 +49,27 @@ def test_factory_gets_its_parameters_and_the_keywords_it_declares(
 
 def test_duplicate_name_is_refused(registry: Registry[dict[str, object]]) -> None:
     with pytest.raises(ValueError):
-        registry.register("plain", create_plain)
+        registry.register("plain", example={})(create_plain)
 
 
 def test_parameter_without_a_type_is_refused(
     registry: Registry[dict[str, object]],
 ) -> None:
     with pytest.raises(TypeError, match="size"):
-        registry.register("untyped", lambda size: {"size": size})
+        registry.register("untyped", example={})(lambda size: {"size": size})
+
+
+def test_registration_tells_the_example_and_the_extra(
+    registry: Registry[dict[str, object]],
+) -> None:
+    assert registry.registration("plain").example == {"size": 2}
+    assert registry.registration("plain").extra is None
+    assert registry.registration("picky").extra == "colors"
+
+
+def test_decorator_leaves_the_factory_unchanged() -> None:
+    registry: Registry[dict[str, object]] = Registry(IssueCode.UNKNOWN_OPTIMIZER)
+    assert registry.register("plain", example={})(create_plain) is create_plain
 
 
 def test_unknown_name_is_refused(registry: Registry[dict[str, object]]) -> None:
@@ -131,11 +144,12 @@ def test_missing_parameter_is_refused(registry: Registry[dict[str, object]]) -> 
 
 @pytest.mark.parametrize("reserved", ["space", "rng", "seed"])
 def test_config_cannot_set_a_keyword_of_the_library(reserved: str) -> None:
+    registry: Registry[object] = Registry(IssueCode.UNKNOWN_OPTIMIZER)
+
+    @registry.register("greedy", example={})
     def create_greedy(space: Any = 0, rng: Any = 0, seed: Any = 0) -> object:
         return space, rng, seed
 
-    registry: Registry[object] = Registry(IssueCode.UNKNOWN_OPTIMIZER)
-    registry.register("greedy", create_greedy)
     with pytest.raises(ComponentError, match=f"cannot set {reserved}") as caught:
         registry.create("greedy", {reserved: 1})
     assert caught.value.code is IssueCode.INVALID_COMPONENT_PARAMETERS
