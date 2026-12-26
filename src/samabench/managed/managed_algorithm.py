@@ -5,20 +5,30 @@ from collections.abc import Sequence
 import numpy as np
 
 from samabench.archive.measured import MeasuredArchive
-from samabench.core.arrays import FloatMatrix, float_matrix, read_only
+from samabench.core.arrays import (
+    FloatMatrix,
+    float_matrix,
+    read_only,
+)
+from samabench.core.constants import StopReason
 from samabench.core.initial_design import InitialDesign
 from samabench.core.optimizer import Optimizer
 from samabench.core.problem import Problem
 from samabench.core.records import MeasurementRecord
 from samabench.core.run_writer import RunStatus, RunWriter
 from samabench.core.search_space import SearchSpace
-from samabench.core.strategy import OptimizerDeclarations
+from samabench.core.strategy import (
+    GenerationView,
+    ModelManagementStrategy,
+    OptimizerDeclarations,
+    RunState,
+)
 from samabench.errors import ContractError, IssueCode, component_errors
 from samabench.managed.evaluation import evaluate_candidates
 
 
 class ManagedAlgorithm:
-    """Runs an optimizer and gives its candidates objective evaluations.
+    """Runs an optimizer and evaluates the candidates that the strategy selects.
 
     It is the only part of a run that calls the problem, so every evaluation is counted
     and stored. What components return is checked before it is used.
@@ -28,6 +38,8 @@ class ManagedAlgorithm:
         space: The search space that all components share.
         initial_design: Chooses the candidates of the first iteration.
         optimizer: Proposes the candidates of all later iterations.
+        strategy: Decides which of these candidates are evaluated. It has to work without
+            a surrogate.
         declarations: What is known about the optimizer.
         evaluation_budget: The most objective evaluations the run may make, at least the
             size of the initial design.
@@ -40,6 +52,7 @@ class ManagedAlgorithm:
         space: SearchSpace,
         initial_design: InitialDesign,
         optimizer: Optimizer,
+        strategy: ModelManagementStrategy,
         declarations: OptimizerDeclarations,
         evaluation_budget: int,
     ) -> None:
@@ -47,6 +60,7 @@ class ManagedAlgorithm:
         self._space = space
         self._initial_design = initial_design
         self._optimizer = optimizer
+        self._strategy = strategy
         self._declarations = declarations
         self._evaluation_budget = evaluation_budget
         self._archive = MeasuredArchive(problem.objective_direction)
@@ -67,12 +81,18 @@ class ManagedAlgorithm:
             surrogate_seconds=None,
         )
 
-    def run(self, writer: RunWriter) -> None:
-        """Evaluate the initial design and tell the optimizer about it.
+    def run(self, writer: RunWriter) -> StopReason:
+        """Evaluate the initial design, then iterate until the budget is used.
+
+        An iteration starts only if all its evaluations still fit into the budget, so a
+        few evaluations can stay unused.
 
         Args:
             writer: Receives each measurement as soon as it is made, and the status
                 after each iteration.
+
+        Returns:
+            Why the run ended.
 
         Raises:
             ComponentError: If a component raises an error.
@@ -85,6 +105,9 @@ class ManagedAlgorithm:
             raise _contract_error("a managed algorithm can run only once")
         self._started = True
         self._run_initial_design(writer)
+        while self._run_iteration(writer):
+            pass
+        return StopReason.BUDGET
 
     def _run_initial_design(self, writer: RunWriter) -> None:
         """Do the first iteration: evaluate the initial design.
@@ -103,6 +126,56 @@ class ManagedAlgorithm:
         )
         records.sort(key=lambda record: (record.fitness, record.evaluation_id))
         self._complete_iteration(records[: self._declarations.batch_size], writer)
+
+    def _run_iteration(self, writer: RunWriter) -> bool:
+        """Do one later iteration, if the budget allows it.
+
+        Args:
+            writer: Receives the measurements and the status.
+
+        Returns:
+            Whether the iteration was done.
+        """
+        iteration = self._completed_iterations + 1
+        remaining = self._evaluation_budget - self._archive.count
+        archive_view = self._archive.view()
+        state = RunState(iteration, remaining, self._declarations, archive_view)
+        with component_errors("the strategy's required_evaluations"):
+            required = self._strategy.required_evaluations(state)
+        if required > remaining:
+            return False
+        rows = self._ask()
+        view = GenerationView(
+            iteration=iteration,
+            generation=1,
+            rows=rows,
+            predictions=None,
+            groups=None,
+            remaining_budget=remaining,
+            archive_view=archive_view,
+        )
+        with component_errors("the strategy's select"):
+            selection = self._strategy.select(view)
+        selected = np.sort(selection.evaluate)
+        records = evaluate_candidates(
+            self._problem, read_only(rows[selected]), iteration, self._archive, writer
+        )
+        self._complete_iteration(records, writer)
+        return True
+
+    def _ask(self) -> FloatMatrix:
+        """Ask the optimizer for the next generation and check it.
+
+        Returns:
+            One candidate per row, all inside the search space.
+        """
+        count = self._declarations.rows_per_ask
+        with component_errors("the optimizer's ask"):
+            if count == self._declarations.batch_size:
+                proposed = self._optimizer.ask()
+            else:
+                proposed = self._optimizer.ask(count)
+        return self._checked(proposed, count, "the optimizer's proposal")
 
     def _checked(self, proposed: object, count: int, source: str) -> FloatMatrix:
         """Copy proposed candidates into a matrix, or refuse them.
