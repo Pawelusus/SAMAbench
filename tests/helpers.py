@@ -24,7 +24,7 @@ def config(
             "output_dir": str(out),
         },
         "space": {
-            "name": "continuous_box",
+            "name": "continuous_space",
             "parameters": {"lower": [-1, -1], "upper": [1, 1]},
         },
         "problem": {"name": "sphere", "parameters": {}},

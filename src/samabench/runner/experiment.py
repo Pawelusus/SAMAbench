@@ -9,6 +9,7 @@ import numpy as np
 from samabench.archive.measured import MeasuredArchive, is_finite_number
 from samabench.config.model import AppConfig
 from samabench.core.arrays import FloatMatrix, float_matrix, read_only
+from samabench.core.search_space import SearchSpace
 from samabench.errors import (
     ContractError,
     IssueCode,
@@ -22,7 +23,6 @@ from samabench.output.evaluations import EvaluationWriter
 from samabench.output.writers import RunWriters
 from samabench.problems.sphere import Sphere
 from samabench.runner.provenance import complete_provenance
-from samabench.spaces.continuous import ContinuousBox
 
 
 def now() -> str:
@@ -64,7 +64,7 @@ class Runner:
     def __init__(
         self,
         config: AppConfig,
-        space: ContinuousBox,
+        space: SearchSpace,
         problem: Sphere,
         optimizer: RandomSearch,
         evaluation_writer: EvaluationWriter,
@@ -183,7 +183,7 @@ class Runner:
             proposed = self.optimizer.ask()
         candidates = float_matrix(proposed, "the optimizer's proposal")
         with component_errors("the search space"):
-            valid = len(candidates) > 0 and all(map(self.space.contains, candidates))
+            valid = len(candidates) > 0 and self.space.contains(candidates).all()
         if not valid:
             raise ContractError(
                 IssueCode.INTERNAL_CONTRACT_ERROR,
