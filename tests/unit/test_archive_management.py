@@ -1,8 +1,31 @@
+from typing import Any
+
 import numpy as np
 import pytest
 
 from samabench.core.archive_management import TrainingData
+from samabench.core.archive_view import ArchiveView
 from samabench.errors import ContractError
+from samabench.registry.builtins import archive_managements, spaces
+
+
+def selected(
+    name: str, reference: list[list[float]] | None = None, **parameters: Any
+) -> list[int]:
+    """Let a rule select from five measurements, and return their numbers.
+
+    The candidates are 0, 1, 2, 3 and 4, with the fitness values 5, 1, 4, 2 and 3.
+    """
+    view = ArchiveView(
+        np.arange(5.0)[:, None], np.array([5.0, 1.0, 4.0, 2.0, 3.0]), np.arange(1, 6)
+    )
+    space = spaces.create("continuous_space", {"lower": [0], "upper": [4]})
+    rule = archive_managements.create(name, parameters)
+    rows = None if reference is None else np.array(reference)
+    ids: list[int] = rule.select(
+        view, space=space, reference=rows
+    ).evaluation_ids.tolist()
+    return ids
 
 
 def test_training_data_is_a_read_only_copy() -> None:
@@ -27,3 +50,7 @@ def test_training_data_that_does_not_fit_together_is_refused(
 ) -> None:
     with pytest.raises(ContractError, match=message):
         TrainingData(np.zeros((2, 1)), np.array(fitness), np.array(ids))
+
+
+def test_all_measurements_selects_everything_in_order() -> None:
+    assert selected("all_measurements") == [1, 2, 3, 4, 5]
