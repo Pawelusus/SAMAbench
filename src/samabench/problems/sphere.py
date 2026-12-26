@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from math import fsum
 
 from samabench.core.constants import ObjectiveDirection
+from samabench.registry.builtins import problems
 
 
 class Sphere:
@@ -26,6 +27,7 @@ class Sphere:
         return tuple(fsum(x * x for x in candidate) for candidate in candidates)
 
 
+@problems.register("sphere", example={})
 def create_sphere() -> Sphere:
     """Build ``sphere``."""
     return Sphere()
