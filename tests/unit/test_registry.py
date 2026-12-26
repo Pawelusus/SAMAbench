@@ -142,6 +142,20 @@ def test_missing_parameter_is_refused(registry: Registry[dict[str, object]]) -> 
     assert caught.value.code is IssueCode.INVALID_COMPONENT_PARAMETERS
 
 
+def test_missing_package_is_reported_with_the_extra_to_install() -> None:
+    registry: Registry[object] = Registry(IssueCode.UNKNOWN_OPTIMIZER)
+
+    @registry.register("heavy", example={}, extra="surrogates")
+    def create_heavy() -> object:
+        raise ModuleNotFoundError("No module named 'heavy_package'")
+
+    with pytest.raises(ComponentError) as caught:
+        registry.create("heavy", {})
+    assert caught.value.code is IssueCode.MISSING_OPTIONAL_DEPENDENCY
+    assert "heavy_package" in str(caught.value)
+    assert "samabench[surrogates]" in str(caught.value)
+
+
 @pytest.mark.parametrize("reserved", ["space", "rng", "seed"])
 def test_config_cannot_set_a_keyword_of_the_library(reserved: str) -> None:
     registry: Registry[object] = Registry(IssueCode.UNKNOWN_OPTIMIZER)

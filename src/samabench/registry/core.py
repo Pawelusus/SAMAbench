@@ -141,14 +141,23 @@ class Registry(Generic[T]):
                 factory receives only those it declares.
 
         Raises:
-            ComponentError: If the name is unknown, or the parameters are invalid.
+            ComponentError: If the name is unknown, the parameters are invalid, or a
+                package the component needs is not installed.
         """
         resolved = self.resolve(name, parameters)
-        factory = self.registration(name).factory
+        registration = self.registration(name)
+        factory = registration.factory
         declared = inspect.signature(factory).parameters
         supplied = {key: reserved[key] for key in reserved if key in declared}
         try:
             return factory(**resolved, **supplied)
+        except ImportError as exc:
+            extra = registration.extra
+            advice = f"; install samabench[{extra}]" if extra else ""
+            raise ComponentError(
+                IssueCode.MISSING_OPTIONAL_DEPENDENCY,
+                f"{name} needs a package that cannot be imported: {exc}{advice}",
+            ) from exc
         except (TypeError, ValueError) as exc:
             raise _invalid_parameters(name, exc) from exc
 
