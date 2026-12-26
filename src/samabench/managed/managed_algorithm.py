@@ -158,7 +158,7 @@ class ManagedAlgorithm:
             generation=1,
             rows=rows,
             predictions=None,
-            groups=None,
+            groups=self._groups(len(rows)),
             remaining_budget=remaining,
             archive_view=archive_view,
         )
@@ -184,6 +184,25 @@ class ManagedAlgorithm:
             else:
                 proposed = self._optimizer.ask(count)
         return self._checked(proposed, count, "the optimizer's proposal")
+
+    def _groups(self, count: int) -> tuple[IntVector, IntVector] | None:
+        """Ask the optimizer which of its last candidates belong together.
+
+        Args:
+            count: The number of these candidates.
+
+        Returns:
+            The group number of each candidate and the quota of each group, or ``None``
+            if the optimizer does not group its candidates.
+        """
+        if self._declarations.group_quota_total is None:
+            return None
+        with component_errors("the optimizer's candidate_groups"):
+            groups, quotas = self._optimizer.candidate_groups()
+        return (
+            int_vector(groups, "the optimizer's group numbers", size=count),
+            int_vector(quotas, "the optimizer's group quotas"),
+        )
 
     def _checked(self, proposed: object, count: int, source: str) -> FloatMatrix:
         """Copy proposed candidates into a matrix, or refuse them.

@@ -167,6 +167,20 @@ def test_count_is_passed_only_if_it_differs_from_the_batch_size(
     assert optimizer.asked == [asked]
 
 
+def test_strategy_sees_the_groups_of_the_optimizer() -> None:
+    optimizer: Any = RecordingOptimizer(batch_size=3)
+    optimizer.candidate_groups = lambda: ([0, 0, 1], [1, 1])
+    strategy = FixedStrategy([0, 2], 2, TellRule.EVALUATED_ONLY)
+    build(
+        optimizer=optimizer,
+        strategy=strategy,
+        declarations=OptimizerDeclarations(3, 3, 2),
+    ).run(InMemoryRunWriter())
+    assert strategy.views[0].groups is not None
+    groups, quotas = strategy.views[0].groups
+    assert (groups.tolist(), quotas.tolist()) == ([0, 0, 1], [1, 1])
+
+
 @pytest.mark.parametrize(
     "proposal",
     [[[1.0], [2.0]], [[1.0], [2.0], [3.0, 4.0]], [[1.0], [math.nan], [2.0]], "abc"],
