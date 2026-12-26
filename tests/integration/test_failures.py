@@ -79,7 +79,7 @@ def test_objective_failure_writes_failed_and_preserves_snapshots(
 
 def test_batch_size_separates_iterations_and_evaluations(tmp_path: Path) -> None:
     runner, _ = make_runner(
-        tmp_path / "c.json", Sphere(), iterations=3, interval=None, batch_size=2
+        tmp_path / "c.json", Sphere(2), iterations=3, interval=None, batch_size=2
     )
     summary = runner.run()
     assert summary.iterations_completed == 3
@@ -213,7 +213,7 @@ def test_optimizer_failure_keeps_every_measurement(
     completed: int,
     evaluated: int,
 ) -> None:
-    runner, out = make_runner(tmp_path / "c.json", Sphere())
+    runner, out = make_runner(tmp_path / "c.json", Sphere(2))
     failing = fail_on_second_call(getattr(runner.optimizer, method))
     monkeypatch.setattr(runner.optimizer, method, failing)
     with pytest.raises(ComponentError):
@@ -231,7 +231,7 @@ def test_optimizer_failure_keeps_every_measurement(
 def test_invalid_proposal_is_a_contract_error(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, proposal: object
 ) -> None:
-    runner, out = make_runner(tmp_path / "c.json", Sphere())
+    runner, out = make_runner(tmp_path / "c.json", Sphere(2))
     monkeypatch.setattr(runner.optimizer, "ask", lambda: proposal)
     with pytest.raises(ContractError):
         runner.run()
