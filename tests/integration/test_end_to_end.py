@@ -1,13 +1,13 @@
 import json
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from samabench.app import run_from_config
+from samabench import RunSummary, cli, run_experiment
 from samabench.core.constants import ObjectiveDirection
 from samabench.errors import ConfigurationError, IssueCode
-from samabench.runner.experiment import RunSummary
 from tests.doubles import FunctionProblem
 from tests.helpers import config, make_runner
 
@@ -16,11 +16,9 @@ EXAMPLE = Path(__file__).parents[2] / "examples" / "sphere_random_search.json"
 
 def run_example(folder: Path, **sections: Any) -> RunSummary:
     """Run the example config in a folder, with some sections replaced."""
-    folder.mkdir()
     data = json.loads(EXAMPLE.read_text()) | sections
     data["experiment"]["output_dir"] = str(folder / "out")
-    (folder / "config.json").write_text(json.dumps(data))
-    return run_from_config(folder / "config.json")
+    return run_experiment(data)
 
 
 def read(path: Path) -> Any:
@@ -80,6 +78,18 @@ def test_baseline_run_uses_its_budget(tmp_path: Path) -> None:
     )
 
 
+def test_cli_prints_the_summary_of_the_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config(tmp_path / "config.json", tmp_path / "command")
+    data = config(tmp_path / "unused.json", tmp_path / "python")
+    monkeypatch.setattr("sys.argv", ["samabench", str(tmp_path / "config.json")])
+    assert cli.main() == 0
+    printed = json.loads(capsys.readouterr().out)
+    summary = json.loads(json.dumps(asdict(run_experiment(data))))
+    assert printed == summary | {"output_dir": str(tmp_path / "command")}
+
+
 def test_reruns_write_identical_evaluations(tmp_path: Path) -> None:
     contents = []
     for name in ("a", "b"):
@@ -114,7 +124,7 @@ def test_config_can_replace_the_space_of_the_problem(tmp_path: Path) -> None:
 
 def test_provenance_describes_the_run(tmp_path: Path) -> None:
     config(tmp_path / "config.json", tmp_path / "out")
-    run_from_config(tmp_path / "config.json")
+    run_experiment(tmp_path / "config.json")
     experiment = read(tmp_path / "out" / "provenance.json")["experiment"]
     assert experiment["seed"] == 7
     assert experiment["started_utc"] < experiment["ended_utc"]
@@ -122,7 +132,7 @@ def test_provenance_describes_the_run(tmp_path: Path) -> None:
 
 def test_null_interval_switches_snapshots_off(tmp_path: Path) -> None:
     config(tmp_path / "config.json", tmp_path / "out", interval=None)
-    run_from_config(tmp_path / "config.json")
+    run_experiment(tmp_path / "config.json")
     assert not (tmp_path / "out" / "snapshots").exists()
     assert (tmp_path / "out" / "final.json").exists()
 

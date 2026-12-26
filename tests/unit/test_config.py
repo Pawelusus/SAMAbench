@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from samabench.app import run_from_config
+from samabench import run_experiment
 from samabench.config.loader import load_config
 from samabench.errors import ComponentError, ConfigurationError, IssueCode
 from tests.helpers import config
@@ -121,5 +121,5 @@ def test_invalid_bound_types_rejected(
 ) -> None:
     path = write_config(tmp_path, "space.parameters", {"lower": lower, "upper": upper})
     with pytest.raises(ComponentError) as caught:
-        run_from_config(path)
+        run_experiment(path)
     assert caught.value.code is IssueCode.INVALID_COMPONENT_PARAMETERS
