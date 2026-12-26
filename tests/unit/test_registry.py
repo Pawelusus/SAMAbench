@@ -114,6 +114,27 @@ def test_module_that_cannot_be_imported_is_named(make_package: MakePackage) -> N
         assert caught.value.code is IssueCode.COMPONENT_ERROR
 
 
+@pytest.mark.parametrize(
+    "registry,code",
+    [
+        (builtins.spaces, IssueCode.UNKNOWN_SPACE),
+        (builtins.problems, IssueCode.UNKNOWN_PROBLEM),
+        (builtins.initial_designs, IssueCode.UNKNOWN_INITIAL_DESIGN),
+        (builtins.optimizers, IssueCode.UNKNOWN_OPTIMIZER),
+        (builtins.strategies, IssueCode.UNKNOWN_STRATEGY),
+        (builtins.surrogates, IssueCode.UNKNOWN_SURROGATE),
+        (builtins.training_strategies, IssueCode.UNKNOWN_TRAINING_STRATEGY),
+        (builtins.archive_managements, IssueCode.UNKNOWN_ARCHIVE_MANAGEMENT),
+    ],
+)
+def test_every_role_has_a_registry_with_its_own_code(
+    registry: Registry[Any], code: IssueCode
+) -> None:
+    with pytest.raises(ComponentError) as caught:
+        registry.create("missing", {})
+    assert caught.value.code is code
+
+
 def test_builtin_components_are_found_and_accept_their_example() -> None:
     assert builtins.spaces.names() == ("continuous_box",)
     assert builtins.problems.names() == ("sphere",)
