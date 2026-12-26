@@ -6,7 +6,7 @@ from samabench.runner.seeding import ROLES, role_streams
 
 
 def draws(seed: int, role: str) -> list[float]:
-    return role_streams(seed)[role].rng.random(5).tolist()
+    return [float(x) for x in role_streams(seed)[role].rng.random(5)]
 
 
 def test_every_role_has_its_own_repeatable_stream() -> None:

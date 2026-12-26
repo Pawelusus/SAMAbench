@@ -57,7 +57,8 @@ def make_package(
         monkeypatch.syspath_prepend(tmp_path)
         import parts  # type: ignore[import-not-found]
 
-        return parts.registry
+        registry: Registry[Any] = parts.registry
+        return registry
 
     yield make
     for name in [name for name in sys.modules if name.split(".")[0] == "parts"]:
