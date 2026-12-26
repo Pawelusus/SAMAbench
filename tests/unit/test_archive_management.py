@@ -64,7 +64,23 @@ def test_best_measured_selects_the_lowest_fitness_values() -> None:
     assert selected("best_measured", max_size=2) == [2, 4]
 
 
-@pytest.mark.parametrize("name", ["most_recent", "best_measured"])
+def test_nearest_to_candidates_selects_the_closest_to_any_candidate() -> None:
+    near = [[0.1], [3.2]]
+    assert selected("nearest_to_candidates", near, max_size=2) == [1, 4]
+    assert selected("nearest_to_candidates", near, max_size=3) == [1, 4, 5]
+
+
+@pytest.mark.parametrize("reference", [None, []])
+def test_nearest_to_candidates_needs_candidates(
+    reference: list[list[float]] | None,
+) -> None:
+    with pytest.raises(ValueError, match="no candidates"):
+        selected("nearest_to_candidates", reference, max_size=2)
+
+
+@pytest.mark.parametrize(
+    "name", ["most_recent", "best_measured", "nearest_to_candidates"]
+)
 def test_size_below_one_is_refused(name: str) -> None:
     with pytest.raises(ComponentError, match="at least 1") as caught:
         archive_managements.create(name, {"max_size": 0})
