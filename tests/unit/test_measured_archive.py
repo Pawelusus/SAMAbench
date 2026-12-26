@@ -59,3 +59,14 @@ def test_invalid_measurement_is_not_stored(row: FloatVector, value: float) -> No
         archive.append(1, 0, row, value)
     assert caught.value.code is IssueCode.INTERNAL_CONTRACT_ERROR
     assert archive.count == 0
+
+
+def test_view_holds_every_measurement_made_so_far() -> None:
+    archive = MeasuredArchive(ObjectiveDirection.MAXIMIZE)
+    archive.append(1, 0, candidate(1.0, 2.0), 5.0)
+    archive.append(1, 1, candidate(3.0, 4.0), 6.0)
+    view = archive.view()
+    archive.append(2, 0, candidate(5.0, 6.0), 7.0)
+    assert view.X.tolist() == [[1.0, 2.0], [3.0, 4.0]]
+    assert view.fitness.tolist() == [-5.0, -6.0]
+    assert view.evaluation_ids.tolist() == [1, 2]
