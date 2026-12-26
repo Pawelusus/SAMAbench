@@ -1,14 +1,42 @@
+import math
+from enum import StrEnum
+from typing import Any
+
 import pytest
 
 from samabench.errors import ComponentError, IssueCode
 from samabench.registry.core import Registry
 
 
+class Color(StrEnum):
+    RED = "red"
+    BLUE = "blue"
+
+
+def create_plain(*, size: int = 1) -> dict[str, object]:
+    return {"size": size}
+
+
+def create_random(*, rng: object, size: int = 1) -> dict[str, object]:
+    return {"rng": rng, "size": size}
+
+
+def create_picky(
+    *,
+    count: int,
+    scale: float = 1.0,
+    limit: int | None = None,
+    color: Color = Color.RED,
+) -> dict[str, object]:
+    return {"count": count, "scale": scale, "limit": limit, "color": color}
+
+
 @pytest.fixture
 def registry() -> Registry[dict[str, object]]:
     result: Registry[dict[str, object]] = Registry(IssueCode.UNKNOWN_OPTIMIZER)
-    result.register("plain", lambda size=1: {"size": size})
-    result.register("random", lambda rng, size=1: {"rng": rng, "size": size})
+    result.register("plain", create_plain)
+    result.register("random", create_random)
+    result.register("picky", create_picky)
     return result
 
 
@@ -21,31 +49,93 @@ def test_factory_gets_its_parameters_and_the_keywords_it_declares(
 
 def test_duplicate_name_is_refused(registry: Registry[dict[str, object]]) -> None:
     with pytest.raises(ValueError):
-        registry.register("plain", dict)
+        registry.register("plain", create_plain)
+
+
+def test_parameter_without_a_type_is_refused(
+    registry: Registry[dict[str, object]],
+) -> None:
+    with pytest.raises(TypeError, match="size"):
+        registry.register("untyped", lambda size: {"size": size})
+
+
+def test_unknown_name_is_refused(registry: Registry[dict[str, object]]) -> None:
+    with pytest.raises(ComponentError) as caught:
+        registry.create("missing", {})
+    assert caught.value.code is IssueCode.UNKNOWN_OPTIMIZER
+
+
+def test_defaults_are_added(registry: Registry[dict[str, object]]) -> None:
+    assert registry.resolve("picky", {"count": 3}) == {
+        "count": 3,
+        "scale": 1.0,
+        "limit": None,
+        "color": Color.RED,
+    }
 
 
 @pytest.mark.parametrize(
-    "name,parameters,code",
+    "name,value,expected",
     [
-        ("missing", {}, IssueCode.UNKNOWN_OPTIMIZER),
-        ("plain", {"sise": 3}, IssueCode.INVALID_COMPONENT_PARAMETERS),
+        ("scale", 2, 2.0),
+        ("limit", None, None),
+        ("limit", 5, 5),
+        ("color", "blue", Color.BLUE),
     ],
 )
-def test_bad_name_or_parameters_are_refused(
+def test_valid_parameter_gets_the_type_its_factory_declares(
+    registry: Registry[dict[str, object]], name: str, value: object, expected: object
+) -> None:
+    result = registry.create("picky", {"count": 3, name: value})[name]
+    assert result == expected
+    assert type(result) is type(expected)
+
+
+@pytest.mark.parametrize(
+    "name,value",
+    [
+        ("count", True),
+        ("count", 2.5),
+        ("count", 2.0),
+        ("count", "3"),
+        ("count", None),
+        ("scale", True),
+        ("scale", math.nan),
+        ("scale", None),
+        ("limit", 1.5),
+        ("color", "green"),
+        ("cuont", 3),
+    ],
+)
+def test_invalid_parameter_is_refused_and_named(
+    registry: Registry[dict[str, object]], name: str, value: object
+) -> None:
+    with pytest.raises(ComponentError, match=name) as caught:
+        registry.resolve("picky", {"count": 3, name: value})
+    assert caught.value.code is IssueCode.INVALID_COMPONENT_PARAMETERS
+
+
+def test_value_that_json_cannot_hold_is_refused(
     registry: Registry[dict[str, object]],
-    name: str,
-    parameters: dict[str, object],
-    code: IssueCode,
 ) -> None:
     with pytest.raises(ComponentError) as caught:
-        registry.create(name, parameters, rng="r")
-    assert caught.value.code is code
+        registry.resolve("picky", {"count": object()})
+    assert caught.value.code is IssueCode.INVALID_COMPONENT_PARAMETERS
+
+
+def test_missing_parameter_is_refused(registry: Registry[dict[str, object]]) -> None:
+    with pytest.raises(ComponentError, match="count") as caught:
+        registry.create("picky", {})
+    assert caught.value.code is IssueCode.INVALID_COMPONENT_PARAMETERS
 
 
 @pytest.mark.parametrize("reserved", ["space", "rng", "seed"])
 def test_config_cannot_set_a_keyword_of_the_library(reserved: str) -> None:
+    def create_greedy(space: Any = 0, rng: Any = 0, seed: Any = 0) -> object:
+        return space, rng, seed
+
     registry: Registry[object] = Registry(IssueCode.UNKNOWN_OPTIMIZER)
-    registry.register("greedy", lambda space=0, rng=0, seed=0: (space, rng, seed))
-    with pytest.raises(ComponentError) as caught:
+    registry.register("greedy", create_greedy)
+    with pytest.raises(ComponentError, match=f"cannot set {reserved}") as caught:
         registry.create("greedy", {reserved: 1})
     assert caught.value.code is IssueCode.INVALID_COMPONENT_PARAMETERS
