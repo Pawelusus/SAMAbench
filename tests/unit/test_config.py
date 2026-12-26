@@ -113,4 +113,4 @@ def test_invalid_bound_types_rejected(
     path = write_config(tmp_path, "space.parameters", {"lower": lower, "upper": upper})
     with pytest.raises(ComponentError) as caught:
         run_from_config(path)
-    assert caught.value.code is IssueCode.INVALID_SEARCH_SPACE
+    assert caught.value.code is IssueCode.INVALID_COMPONENT_PARAMETERS

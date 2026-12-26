@@ -110,7 +110,7 @@ class ContinuousBox:
         )
 
 
-def create_continuous_box(*, lower: object, upper: object) -> ContinuousBox:
+def create_continuous_box(*, lower: list[float], upper: list[float]) -> ContinuousBox:
     """Build ``continuous_box`` from the bounds in a config.
 
     Args:
