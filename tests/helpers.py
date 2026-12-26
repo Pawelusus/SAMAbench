@@ -27,7 +27,7 @@ def config(
             "name": "continuous_space",
             "parameters": {"lower": [-1, -1], "upper": [1, 1]},
         },
-        "problem": {"name": "sphere", "parameters": {}},
+        "problem": {"name": "sphere", "parameters": {"dimension": 2}},
         "optimizer": {"name": "random_search", "parameters": {"batch_size": 1}},
     }
     path.write_text(json.dumps(d))
