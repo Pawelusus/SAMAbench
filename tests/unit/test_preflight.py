@@ -1,0 +1,116 @@
+import json
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from samabench.config.model import parse_config
+from samabench.core.strategy import OptimizerDeclarations
+from samabench.errors import ConfigurationError, IssueCode
+from samabench.problems.sphere import Sphere
+from samabench.runner.build import RunComponents, build_components
+from samabench.runner.preflight import check_components
+from samabench.strategies.baseline import Baseline
+from tests.helpers import config
+
+
+class FixedSpaceSphere(Sphere):
+    space_replaceable = False
+
+
+class Asking(Baseline):
+    """Wants a number of candidates per generation."""
+
+    def __init__(self, count: int | None, *, required: bool) -> None:
+        self.wanted = count, required
+
+    def ask_count(self, batch_size: int) -> tuple[int | None, bool]:
+        return self.wanted
+
+
+class Picky(Baseline):
+    """Refuses every optimizer that does not group its candidates."""
+
+    def check(self, declarations: OptimizerDeclarations) -> None:
+        if declarations.group_quota_total is None:
+            raise ConfigurationError(IssueCode.INCOMPATIBLE_COMPONENTS, "needs groups")
+
+
+def check(
+    folder: Path, sections: dict[str, Any] | None = None, **swapped: Any
+) -> OptimizerDeclarations:
+    """Check a config with a budget of 5, with some sections or components replaced."""
+    data = config(folder / "config.json", folder / "out") | (sections or {})
+    conf = parse_config(json.dumps(data))
+    parts: RunComponents = replace(build_components(conf), **swapped)
+    return check_components(conf, parts)
+
+
+def refusal(folder: Path, *args: Any, **swapped: Any) -> str:
+    with pytest.raises(ConfigurationError) as caught:
+        check(folder, *args, **swapped)
+    assert caught.value.code is IssueCode.INCOMPATIBLE_COMPONENTS
+    return str(caught.value)
+
+
+def test_fitting_components_are_accepted(tmp_path: Path) -> None:
+    assert check(tmp_path) == OptimizerDeclarations(1, 1, None)
+
+
+def test_space_needs_the_dimension_of_the_problem(tmp_path: Path) -> None:
+    message = refusal(tmp_path, problem=Sphere(3))
+    assert "the search space has 2 variables, but the problem 'sphere' has 3" in message
+
+
+def test_fixed_space_cannot_be_replaced(tmp_path: Path) -> None:
+    problem = FixedSpaceSphere(2)
+    assert "'sphere' has a fixed search space" in refusal(tmp_path, problem=problem)
+    check(tmp_path, {"space": None}, problem=problem)
+
+
+def test_optimizer_has_to_use_the_space_of_the_run(tmp_path: Path) -> None:
+    other = build_components(
+        parse_config(json.dumps(config(tmp_path / "other.json", tmp_path / "out")))
+    )
+    message = refusal(tmp_path, optimizer=other.optimizer)
+    assert "'random_search' does not use the search space of the run" in message
+
+
+@pytest.mark.parametrize(
+    "size,accepted", [(2, False), (3, True), (5, True), (6, False)]
+)
+def test_initial_design_suits_the_optimizer_and_the_budget(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, size: int, accepted: bool
+) -> None:
+    monkeypatch.setattr(
+        "samabench.optimizers.random_search.RandomSearch.minimum_initial_points", 3
+    )
+    design = {"initial_design": {"name": "uniform", "parameters": {"size": size}}}
+    if accepted:
+        check(tmp_path, design)
+    else:
+        assert f"the initial design has {size} candidates" in refusal(tmp_path, design)
+
+
+def test_strategy_gets_the_number_of_candidates_it_wants(tmp_path: Path) -> None:
+    declarations = check(tmp_path, strategy=Asking(8, required=True))
+    assert declarations == OptimizerDeclarations(1, 8, None)
+
+
+def test_optimizer_that_cannot_propose_the_wanted_number(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "samabench.optimizers.random_search.RandomSearch.accepts_ask_count",
+        lambda self, count: count == self.batch_size,
+    )
+    declarations = check(tmp_path, strategy=Asking(8, required=False))
+    assert declarations.rows_per_ask == 1
+    message = refusal(tmp_path, strategy=Asking(8, required=True))
+    assert "'baseline' needs 8 candidates per generation" in message
+    assert "'random_search' cannot propose" in message
+
+
+def test_strategy_can_refuse_an_optimizer(tmp_path: Path) -> None:
+    assert refusal(tmp_path, strategy=Picky()) == "needs groups"

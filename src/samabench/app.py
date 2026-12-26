@@ -9,6 +9,7 @@ from samabench.output.evaluations import EvaluationWriter
 from samabench.output.writers import RunWriters
 from samabench.runner.build import build_components
 from samabench.runner.experiment import Runner, Summary
+from samabench.runner.preflight import check_components
 from samabench.runner.provenance import collect_provenance
 
 RUN_FILES = (
@@ -66,6 +67,7 @@ def run_from_config(path: Path) -> Summary:
     """
     conf = load_config(path)
     parts = build_components(conf)
+    check_components(conf, parts)
     out = conf.experiment.output_dir
     _claim_output_folder(out)
     atomic_json(out / "resolved-config.json", parts.resolved_config)
