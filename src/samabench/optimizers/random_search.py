@@ -5,8 +5,8 @@ from dataclasses import dataclass
 import numpy as np
 
 from samabench.core.arrays import FloatMatrix, FloatVector
+from samabench.core.search_space import SearchSpace
 from samabench.registry.builtins import optimizers
-from samabench.spaces.continuous import ContinuousBox
 
 
 @dataclass
@@ -23,7 +23,7 @@ class RandomSearch:
         ValueError: If ``batch_size`` is not a positive integer.
     """
 
-    space: ContinuousBox
+    space: SearchSpace
     rng: np.random.Generator
     batch_size: int = 1
     evaluations_seen: int = 0
@@ -37,9 +37,9 @@ class RandomSearch:
         ):
             raise ValueError("batch_size must be a positive integer")
 
-    def ask(self) -> tuple[tuple[float, ...], ...]:
+    def ask(self) -> FloatMatrix:
         """Propose ``batch_size`` candidates, all inside the search space."""
-        return tuple(self.space.sample(self.rng) for _ in range(self.batch_size))
+        return self.space.sample(self.rng, self.batch_size)
 
     def tell(self, candidates: FloatMatrix, fitness: FloatVector) -> None:
         """Count the told candidates.
@@ -70,7 +70,7 @@ class RandomSearch:
 
 @optimizers.register("random_search", example={"batch_size": 2})
 def create_random_search(
-    *, space: ContinuousBox, rng: np.random.Generator, batch_size: int = 1
+    *, space: SearchSpace, rng: np.random.Generator, batch_size: int = 1
 ) -> RandomSearch:
     """Build ``random_search``.
 

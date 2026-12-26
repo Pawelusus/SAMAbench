@@ -137,7 +137,7 @@ def test_every_role_has_a_registry_with_its_own_code(
 
 
 def test_builtin_components_are_found_and_accept_their_example() -> None:
-    assert builtins.spaces.names() == ("continuous_box",)
+    assert builtins.spaces.names() == ("continuous_space",)
     assert builtins.problems.names() == ("sphere",)
     assert builtins.optimizers.names() == ("random_search",)
     for registry in (builtins.spaces, builtins.problems, builtins.optimizers):

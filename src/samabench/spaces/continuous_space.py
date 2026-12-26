@@ -14,6 +14,7 @@ from samabench.core.arrays import (
     read_only,
 )
 from samabench.errors import ComponentError, ContractError, IssueCode
+from samabench.registry.builtins import spaces
 
 
 class ContinuousSpace:
@@ -151,6 +152,7 @@ class ContinuousSpace:
         return float_matrix(X, "the candidates", columns=self.dimension)
 
 
+@spaces.register("continuous_space", example={"lower": [-1.0], "upper": [1.0]})
 def create_continuous_space(
     *, lower: list[float], upper: list[float]
 ) -> ContinuousSpace:
