@@ -1,7 +1,5 @@
 """Runs one experiment and writes its output files."""
 
-from collections.abc import Generator
-from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -9,12 +7,12 @@ from pathlib import Path
 from samabench.archive.measured import MeasuredArchive, is_finite_number
 from samabench.config.model import AppConfig
 from samabench.errors import (
-    ComponentError,
     ContractError,
     IssueCode,
     ObjectiveError,
     OutputError,
     SAMAbenchError,
+    component_errors,
 )
 from samabench.optimizers.random_search import RandomSearch
 from samabench.output.evaluations import EvaluationWriter
@@ -27,21 +25,6 @@ from samabench.spaces.continuous import ContinuousBox
 def now() -> str:
     """The current UTC time in ISO 8601 form."""
     return datetime.now(UTC).isoformat()
-
-
-@contextmanager
-def _component_errors(source: str) -> Generator[None]:
-    """Report any exception in the ``with`` block as a ``ComponentError``.
-
-    Args:
-        source: Which component the block calls, for the error message.
-    """
-    try:
-        yield
-    except Exception as exc:
-        raise ComponentError(
-            IssueCode.COMPONENT_ERROR, f"{source} raised {type(exc).__name__}: {exc}"
-        ) from exc
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,7 +90,7 @@ class Runner:
             ComponentError: If the optimizer cannot describe its state.
         """
         b = self.archive.best
-        with _component_errors("the optimizer's diagnostics"):
+        with component_errors("the optimizer's diagnostics"):
             diagnostics = self.optimizer.diagnostics()
         return {
             "schema": "samabench.observational-output.v1",
@@ -155,7 +138,7 @@ class Runner:
             # Saved before the optimizer is told, so its failure loses no measurement.
             records = self.archive.append_batch(iteration, candidates, values)
             self.evaluation_writer.append(records)
-            with _component_errors("the optimizer's tell"):
+            with component_errors("the optimizer's tell"):
                 self.optimizer.tell(candidates, tuple(r.fitness for r in records))
             self.completed_iterations = iteration
             interval = self.config.experiment.snapshot_interval
@@ -186,9 +169,9 @@ class Runner:
             ComponentError: If the optimizer or the search space raises.
             ContractError: If there is no candidate, or one lies outside the space.
         """
-        with _component_errors("the optimizer's ask"):
+        with component_errors("the optimizer's ask"):
             candidates = self.optimizer.ask()
-        with _component_errors("the search space"):
+        with component_errors("the search space"):
             valid = bool(candidates) and all(map(self.space.contains, candidates))
         if not valid:
             raise ContractError(

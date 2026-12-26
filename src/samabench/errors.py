@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Generator
+from contextlib import contextmanager
 from enum import StrEnum
 
 
@@ -62,3 +64,18 @@ class ObjectiveError(SAMAbenchError):
 
 class OutputError(SAMAbenchError):
     """An output file could not be written."""
+
+
+@contextmanager
+def component_errors(source: str) -> Generator[None]:
+    """Report any exception in the ``with`` block as a ``ComponentError``.
+
+    Args:
+        source: Which component the block calls, for the error message.
+    """
+    try:
+        yield
+    except Exception as exc:
+        raise ComponentError(
+            IssueCode.COMPONENT_ERROR, f"{source} raised {type(exc).__name__}: {exc}"
+        ) from exc
