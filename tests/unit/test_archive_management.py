@@ -60,7 +60,11 @@ def test_most_recent_selects_the_newest() -> None:
     assert selected("most_recent", max_size=2) == [4, 5]
 
 
-@pytest.mark.parametrize("name", ["most_recent"])
+def test_best_measured_selects_the_lowest_fitness_values() -> None:
+    assert selected("best_measured", max_size=2) == [2, 4]
+
+
+@pytest.mark.parametrize("name", ["most_recent", "best_measured"])
 def test_size_below_one_is_refused(name: str) -> None:
     with pytest.raises(ComponentError, match="at least 1") as caught:
         archive_managements.create(name, {"max_size": 0})
