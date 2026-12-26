@@ -42,7 +42,20 @@ def test_periodic_evaluations_counts_new_measurements() -> None:
     assert reasons == [None, "periodic", "periodic"]
 
 
-@pytest.mark.parametrize("name", ["periodic_evaluations"])
+def test_periodic_iterations_counts_iterations_with_new_measurements() -> None:
+    def reason(iterations: int, measurements: int = 40) -> Any:
+        return later_fit(
+            "periodic_iterations",
+            every=5,
+            measurements=measurements,
+            iterations=iterations,
+        )
+
+    assert [reason(count) for count in (4, 5, 6)] == [None, "periodic", "periodic"]
+    assert reason(5, measurements=0) is None
+
+
+@pytest.mark.parametrize("name", ["periodic_evaluations", "periodic_iterations"])
 def test_period_below_one_is_refused(name: str) -> None:
     with pytest.raises(ComponentError, match="at least 1") as caught:
         training_strategies.create(name, {"every": 0})
