@@ -10,7 +10,6 @@ from hypothesis import strategies as st
 
 from samabench import cli
 from samabench.app import RUN_FILES, run_from_config
-from samabench.archive.measured import MeasuredArchive
 from samabench.core.constants import ObjectiveDirection
 from samabench.errors import (
     ComponentError,
@@ -165,31 +164,6 @@ def test_cli_prints_the_error_and_its_notes(
     assert capsys.readouterr().err == (
         "OBJECTIVE_ERROR: objective failed\nfailed.json was not written\n"
     )
-
-
-@given(invalid=INVALID_NUMBERS, position=st.integers(0, 2), in_candidate=st.booleans())
-def test_archive_stores_nothing_of_an_invalid_batch(
-    invalid: Any, position: int, in_candidate: bool
-) -> None:
-    archive = MeasuredArchive(ObjectiveDirection.MINIMIZE)
-    stored = archive.append_batch(1, [(0.0, 1.0)], [1.0])
-    candidates: list[Any] = [(0.0, 1.0), (2.0, 3.0), (4.0, 5.0)]
-    values: list[Any] = [1.0, 13.0, 41.0]
-    if in_candidate:
-        candidates[position] = (0.0, invalid)
-    else:
-        values[position] = invalid
-    with pytest.raises(ContractError) as caught:
-        archive.append_batch(2, candidates, values)
-    assert caught.value.code is IssueCode.INTERNAL_CONTRACT_ERROR
-    assert archive.records == stored
-
-
-def test_archive_refuses_a_batch_with_a_missing_value() -> None:
-    archive = MeasuredArchive(ObjectiveDirection.MINIMIZE)
-    with pytest.raises(ContractError):
-        archive.append_batch(1, [(0.0,), (1.0,)], [0.0])
-    assert archive.count == 0
 
 
 @given(invalid=INVALID_NUMBERS, position=st.integers(0, 1))

@@ -27,4 +27,7 @@ class PredictionWriter:
         Raises:
             OutputError: If they cannot be written.
         """
-        self._lines.append(map(asdict, records))
+        self._lines.append(
+            {**asdict(record), "candidate": record.candidate.tolist()}
+            for record in records
+        )

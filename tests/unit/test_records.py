@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from samabench.core.arrays import float_vector
 from samabench.core.constants import SurrogateUpdateMode, SurrogateUpdateReason
 from samabench.core.records import (
     MeasurementRecord,
@@ -20,7 +21,7 @@ MEASUREMENT = MeasurementRecord(
     evaluation_id=21,
     iteration=2,
     batch_position=0,
-    candidate=(0.5, -2.0),
+    candidate=float_vector([0.5, -2.0], "the candidate"),
     objective=4.25,
     fitness=-4.25,
 )
@@ -44,7 +45,7 @@ def test_prediction_lines(tmp_path: Path) -> None:
         iteration=2,
         generation=1,
         position=0,
-        candidate=(0.5, 1.25),
+        candidate=float_vector([0.5, 1.25], "the candidate"),
         predicted_fitness=1.5,
         surrogate_update_index=0,
         evaluation_id=21,

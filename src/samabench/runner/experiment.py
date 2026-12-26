@@ -4,8 +4,11 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+import numpy as np
+
 from samabench.archive.measured import MeasuredArchive, is_finite_number
 from samabench.config.model import AppConfig
+from samabench.core.arrays import FloatMatrix, float_matrix, read_only
 from samabench.errors import (
     ContractError,
     IssueCode,
@@ -110,7 +113,7 @@ class Runner:
                 if b is None
                 else {
                     "evaluation_id": b.evaluation_id,
-                    "candidate": list(b.candidate),
+                    "candidate": b.candidate.tolist(),
                     "objective": b.objective,
                 },
             },
@@ -136,10 +139,16 @@ class Runner:
             candidates = self._ask()
             values = self._evaluate(candidates)
             # Saved before the optimizer is told, so its failure loses no measurement.
-            records = self.archive.append_batch(iteration, candidates, values)
+            records = [
+                self.archive.append(iteration, position, candidate, value)
+                for position, (candidate, value) in enumerate(
+                    zip(candidates, values, strict=True)
+                )
+            ]
             self.evaluation_writer.append(records)
+            fitness = read_only(np.array([record.fitness for record in records]))
             with component_errors("the optimizer's tell"):
-                self.optimizer.tell(candidates, tuple(r.fitness for r in records))
+                self.optimizer.tell(candidates, fitness)
             self.completed_iterations = iteration
             interval = self.config.experiment.snapshot_interval
             if interval is not None and iteration % interval == 0:
@@ -155,24 +164,26 @@ class Runner:
             self.completed_iterations,
             self.archive.count,
             best.objective,
-            tuple(best.candidate),
+            tuple(best.candidate.tolist()),
             str(final),
         )
 
-    def _ask(self) -> tuple[tuple[float, ...], ...]:
+    def _ask(self) -> FloatMatrix:
         """Ask the optimizer for candidates and check them.
 
         Returns:
-            At least one candidate, all inside the search space.
+            One candidate per row, at least one, all inside the search space.
 
         Raises:
             ComponentError: If the optimizer or the search space raises.
-            ContractError: If there is no candidate, or one lies outside the space.
+            ContractError: If the proposal is not a matrix with at least one row, or a
+                candidate lies outside the space.
         """
         with component_errors("the optimizer's ask"):
-            candidates = self.optimizer.ask()
+            proposed = self.optimizer.ask()
+        candidates = float_matrix(proposed, "the optimizer's proposal")
         with component_errors("the search space"):
-            valid = bool(candidates) and all(map(self.space.contains, candidates))
+            valid = len(candidates) > 0 and all(map(self.space.contains, candidates))
         if not valid:
             raise ContractError(
                 IssueCode.INTERNAL_CONTRACT_ERROR,
@@ -180,11 +191,11 @@ class Runner:
             )
         return candidates
 
-    def _evaluate(self, candidates: tuple[tuple[float, ...], ...]) -> tuple[float, ...]:
+    def _evaluate(self, candidates: FloatMatrix) -> tuple[float, ...]:
         """Calculate the objective value of candidates and check the values.
 
         Args:
-            candidates: The candidates to evaluate.
+            candidates: One candidate per row.
 
         Returns:
             One finite number per candidate, in the same order.
