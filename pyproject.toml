@@ -96,7 +96,7 @@ python_version = "3.11"
 strict = true
 show_error_codes = true
 pretty = true
-packages = ["samabench"]
+files = ["src", "tests"]
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
