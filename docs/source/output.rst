@@ -1,7 +1,29 @@
 Output files
 ============
 
-A run writes its records to up to three files in its output folder. Each line is one JSON
+A run writes all its files into one folder, the ``output_dir`` of its config:
+
+=========================== =============================================================
+File                        Content
+=========================== =============================================================
+``resolved-config.json``    The config that the run used.
+``provenance.json``         Seeds, software, hardware, start and end time.
+``evaluations.jsonl``       Every objective evaluation.
+``predictions.jsonl``       Every prediction, for a run with a surrogate.
+``surrogate-updates.jsonl`` Every surrogate fit, for a run with a surrogate.
+``snapshots/``              The progress after every few iterations.
+``final.json``              The result of a completed run.
+``failed.json``             Why a run failed.
+=========================== =============================================================
+
+A folder with neither ``final.json`` nor ``failed.json`` belongs to a run that is still
+going or was killed.
+
+
+Record files
+------------
+
+The three files that end in ``.jsonl`` hold the records of a run. Each line is one JSON
 object.
 
 =========================== ==================================== =====================
@@ -26,7 +48,7 @@ maximized.
 
 
 ``evaluations.jsonl``
----------------------
+~~~~~~~~~~~~~~~~~~~~~
 
 .. code-block:: json
 
@@ -48,7 +70,7 @@ maximized.
 
 
 ``predictions.jsonl``
----------------------
+~~~~~~~~~~~~~~~~~~~~~
 
 .. code-block:: json
 
@@ -74,7 +96,7 @@ maximized.
 
 
 ``surrogate-updates.jsonl``
----------------------------
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 A fit:
 
@@ -123,3 +145,105 @@ measurements. The previous model stays in use:
    divides by ``std``. ``null`` for a skipped fit.
 ``fit_seconds``
    Duration of the fit, or ``null`` for a skipped one. It differs between reruns.
+
+
+Reports
+-------
+
+Snapshots, ``final.json`` and ``failed.json`` sum up the run at one moment. Each is written
+in one step, so it is either complete or missing. ``schema`` names the format of the file.
+
+.. note::
+
+   This describes version 2 of the format. Experiments started from a config still write
+   version 1, whose ``schema`` ends in ``v1``.
+
+
+Snapshots and ``final.json``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A snapshot is written after every ``snapshot_interval`` iterations, and is named after the
+last of them, such as ``snapshots/snapshot-000002.json``. ``final.json`` has the same
+fields, and ``stop_reason`` in addition.
+
+.. code-block:: json
+
+   {
+     "schema": "samabench.observational-output.v2",
+     "kind": "final",
+     "resumable": false,
+     "timestamp_utc": "2026-12-26T21:14:03.512345+00:00",
+     "experiment": {"name": "sphere", "seed": 7, "objective_direction": "minimize"},
+     "progress": {
+       "completed_iterations": 3,
+       "objective_evaluations": 10,
+       "evaluation_budget": 12,
+       "best_measured": {"evaluation_id": 6, "iteration": 2, "candidate": [0.4],
+                         "objective": 0.16, "fitness": 0.16}
+     },
+     "results_file": "evaluations.jsonl",
+     "predictions_file": null,
+     "surrogate_updates_file": null,
+     "optimizer_diagnostics": {"batch_size": 3},
+     "surrogate_fits": null,
+     "surrogate_seconds": null,
+     "stop_reason": "budget"
+   }
+
+``kind``
+   ``periodic`` for a snapshot, ``final`` for the final result.
+``resumable``
+   Always ``false``: a run cannot be continued from this file.
+``experiment``
+   What the run is about: its name and seed, the objective direction and the component of
+   each role.
+``progress``
+   The completed iterations, the objective evaluations made and allowed, and the best
+   measurement so far. Its ``evaluation_id`` is the one in ``evaluations.jsonl``.
+``results_file``, ``predictions_file``, ``surrogate_updates_file``
+   The files with the records. The last two are ``null`` without a surrogate.
+``optimizer_diagnostics``
+   What the optimizer says about its own state.
+``surrogate_fits``
+   How many fits were ``done`` and ``skipped``, and the ``longest_skip_streak``, the most
+   fits skipped in a row. ``null`` without a surrogate.
+``surrogate_seconds``
+   How long all fits (``fit``) and all predictions (``predict``) took. ``null`` without a
+   surrogate. It differs between reruns.
+``stop_reason``
+   Why the run ended. ``budget`` means that the next iteration would not fit into the
+   evaluation budget.
+
+
+``failed.json``
+~~~~~~~~~~~~~~~
+
+.. code-block:: json
+
+   {
+     "schema": "samabench.failed-run.v2",
+     "kind": "failed",
+     "resumable": false,
+     "failed_at_utc": "2026-12-26T21:14:03.512345+00:00",
+     "issue_code": "COMPONENT_ERROR",
+     "message": "the optimizer's tell raised RuntimeError: no memory",
+     "notes": [],
+     "experiment_name": "sphere",
+     "completed_iterations": 3,
+     "objective_evaluations": 40,
+     "evaluation_budget": 100,
+     "last_completed_snapshot": "snapshots/snapshot-000002.json",
+     "results_file": "evaluations.jsonl",
+     "surrogate_fits": null,
+     "surrogate_seconds": null
+   }
+
+``issue_code``, ``message``
+   What went wrong. The code is the same for every error of its kind.
+``notes``
+   Problems that came up while the failure was handled.
+``completed_iterations``
+   Iterations that were complete. Lines in ``evaluations.jsonl`` with a higher
+   ``iteration`` belong to the one that failed.
+``last_completed_snapshot``
+   The last snapshot, relative to the output folder, or ``null`` if there is none.
