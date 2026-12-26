@@ -7,10 +7,12 @@ import numpy as np
 from samabench.archive.measured import MeasuredArchive
 from samabench.core.arrays import (
     FloatMatrix,
+    IntVector,
     float_matrix,
+    int_vector,
     read_only,
 )
-from samabench.core.constants import StopReason
+from samabench.core.constants import StopReason, TellRule
 from samabench.core.initial_design import InitialDesign
 from samabench.core.optimizer import Optimizer
 from samabench.core.problem import Problem
@@ -22,6 +24,7 @@ from samabench.core.strategy import (
     ModelManagementStrategy,
     OptimizerDeclarations,
     RunState,
+    Selection,
 )
 from samabench.errors import ContractError, IssueCode, component_errors
 from samabench.managed.evaluation import evaluate_candidates
@@ -142,6 +145,11 @@ class ManagedAlgorithm:
         state = RunState(iteration, remaining, self._declarations, archive_view)
         with component_errors("the strategy's required_evaluations"):
             required = self._strategy.required_evaluations(state)
+        if isinstance(required, bool) or not isinstance(required, int) or required < 1:
+            raise _contract_error(
+                f"the strategy requires {required!r} evaluations, not a whole number "
+                "from 1"
+            )
         if required > remaining:
             return False
         rows = self._ask()
@@ -156,7 +164,7 @@ class ManagedAlgorithm:
         )
         with component_errors("the strategy's select"):
             selection = self._strategy.select(view)
-        selected = np.sort(selection.evaluate)
+        selected = _selected_rows(selection, len(rows), required)
         records = evaluate_candidates(
             self._problem, read_only(rows[selected]), iteration, self._archive, writer
         )
@@ -219,6 +227,40 @@ class ManagedAlgorithm:
         with component_errors("the optimizer's diagnostics"):
             self._diagnostics = self._optimizer.diagnostics()
         writer.iteration_completed(self.status)
+
+
+def _selected_rows(selection: Selection, count: int, required: int) -> IntVector:
+    """Check which rows of a generation a strategy selected.
+
+    Args:
+        selection: What the strategy decided.
+        count: The number of rows in the generation.
+        required: The number of evaluations the strategy asked for.
+
+    Returns:
+        The positions of the selected rows, in ascending order.
+
+    Raises:
+        ContractError: If a position is not in the generation or is repeated, their
+            number is not the required one, or the optimizer would be told about a row
+            that is not evaluated.
+    """
+    rows = np.unique(int_vector(selection.evaluate, "the strategy's selection"))
+    if len(rows) != len(selection.evaluate) or np.any((rows < 0) | (rows >= count)):
+        raise _contract_error(
+            f"the strategy selected rows {np.asarray(selection.evaluate).tolist()} of a "
+            f"generation with {count} rows"
+        )
+    if len(rows) != required:
+        raise _contract_error(
+            f"the strategy selected {len(rows)} rows after requiring {required}"
+        )
+    if selection.tell is TellRule.ALL_ROWS and len(rows) != count:
+        raise _contract_error(
+            "the strategy wants the optimizer to be told about rows that have neither a "
+            "measurement nor a prediction"
+        )
+    return rows
 
 
 def _contract_error(message: str) -> ContractError:

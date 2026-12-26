@@ -181,6 +181,33 @@ def test_invalid_proposal_is_a_contract_error(proposal: object) -> None:
 
 
 @pytest.mark.parametrize(
+    "rows,required,tell",
+    [
+        ([0, 0, 1], 2, TellRule.EVALUATED_ONLY),
+        ([0, 3], 2, TellRule.EVALUATED_ONLY),
+        ([-1, 0], 2, TellRule.EVALUATED_ONLY),
+        ([0.0, 1.0], 2, TellRule.EVALUATED_ONLY),
+        ([0, 1], 1, TellRule.EVALUATED_ONLY),
+        ([0, 1], 2, TellRule.ALL_ROWS),
+    ],
+)
+def test_invalid_selection_is_a_contract_error(
+    rows: object, required: int, tell: TellRule
+) -> None:
+    algorithm = build(strategy=FixedStrategy(rows, required, tell))
+    with pytest.raises(ContractError, match="the strategy"):
+        algorithm.run(InMemoryRunWriter())
+    assert algorithm.status.objective_evaluations == len(DESIGN)
+
+
+@pytest.mark.parametrize("required", [0, -1, True, 1.0])
+def test_strategy_has_to_require_at_least_one_evaluation(required: object) -> None:
+    strategy = FixedStrategy([0], required, TellRule.EVALUATED_ONLY)
+    with pytest.raises(ContractError, match="the strategy requires"):
+        build(strategy=strategy).run(InMemoryRunWriter())
+
+
+@pytest.mark.parametrize(
     "candidates",
     [[[1.0], [2.0, 3.0]], [[1.0, 2.0]], [["1"]], [[math.nan]], [[1.0], [5.1]]],
 )
