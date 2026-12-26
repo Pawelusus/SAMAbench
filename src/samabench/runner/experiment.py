@@ -9,6 +9,7 @@ import numpy as np
 from samabench.archive.measured import MeasuredArchive, is_finite_number
 from samabench.config.model import AppConfig
 from samabench.core.arrays import FloatMatrix, float_matrix, read_only
+from samabench.core.optimizer import Optimizer
 from samabench.core.problem import Problem
 from samabench.core.search_space import SearchSpace
 from samabench.errors import (
@@ -19,7 +20,6 @@ from samabench.errors import (
     SAMAbenchError,
     component_errors,
 )
-from samabench.optimizers.random_search import RandomSearch
 from samabench.output.evaluations import EvaluationWriter
 from samabench.output.writers import RunWriters
 from samabench.runner.provenance import complete_provenance
@@ -66,7 +66,7 @@ class Runner:
         config: AppConfig,
         space: SearchSpace,
         problem: Problem,
-        optimizer: RandomSearch,
+        optimizer: Optimizer,
         evaluation_writer: EvaluationWriter,
         writers: RunWriters,
     ) -> None:

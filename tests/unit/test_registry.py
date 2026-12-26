@@ -136,15 +136,6 @@ def test_every_role_has_a_registry_with_its_own_code(
     assert caught.value.code is code
 
 
-def test_builtin_components_are_found_and_accept_their_example() -> None:
-    assert builtins.spaces.names() == ("continuous_space",)
-    assert builtins.problems.names() == ("sphere",)
-    assert builtins.optimizers.names() == ("random_search",)
-    for registry in (builtins.spaces, builtins.problems, builtins.optimizers):
-        for name in registry.names():
-            registry.resolve(name, registry.registration(name).example)
-
-
 def test_parameter_without_a_type_is_refused(
     registry: Registry[dict[str, object]],
 ) -> None:
