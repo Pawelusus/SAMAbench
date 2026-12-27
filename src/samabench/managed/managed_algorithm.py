@@ -31,6 +31,7 @@ from samabench.core.strategy import (
 )
 from samabench.errors import ContractError, IssueCode, component_errors
 from samabench.managed.evaluation import evaluate_candidates
+from samabench.managed.prediction_log import PredictionLog
 from samabench.managed.training_controller import SurrogateTrainingController
 
 
@@ -93,6 +94,7 @@ class ManagedAlgorithm:
         self._evaluation_budget = evaluation_budget
         self._training_controller = training_controller
         self._archive = MeasuredArchive(problem.objective_direction)
+        self._prediction_log = PredictionLog()
         self._started = False
         self._completed_iterations = 0
         self._diagnostics: dict[str, object] | None = None
@@ -119,7 +121,8 @@ class ManagedAlgorithm:
 
         Args:
             writer: Receives each measurement as soon as it is made, each fit of the
-                surrogate, and the status after each iteration.
+                surrogate, the predictions of each iteration, and the status after each
+                iteration.
 
         Returns:
             Why the run ended.
@@ -163,7 +166,8 @@ class ManagedAlgorithm:
         """Do one later iteration, if the budget allows it.
 
         Args:
-            writer: Receives the measurements, the fit of the surrogate and the status.
+            writer: Receives the measurements, the fit of the surrogate, the predictions
+                and the status.
 
         Returns:
             Whether the iteration was done.
@@ -185,11 +189,12 @@ class ManagedAlgorithm:
             return False
         chosen = self._choose_candidates(state, required, writer)
         candidates = read_only(chosen.rows[chosen.selected])
-        fitness = _fitness(
-            evaluate_candidates(
-                self._problem, candidates, state.iteration, self._archive, writer
-            )
+        records = evaluate_candidates(
+            self._problem, candidates, state.iteration, self._archive, writer
         )
+        self._prediction_log.link(chosen.selected, records)
+        self._prediction_log.write(writer)
+        fitness = _fitness(records)
         if chosen.predictions is not None and chosen.tell is TellRule.ALL_ROWS:
             told = chosen.predictions.copy()
             told[chosen.selected] = fitness
@@ -247,7 +252,7 @@ class ManagedAlgorithm:
             rows: The candidates of the generation.
             required: The number of evaluations the strategy asked for.
         """
-        predictions = self._predict(rows)
+        predictions = self._predict(state.iteration, number, rows)
         view = GenerationView(
             iteration=state.iteration,
             generation=number,
@@ -296,18 +301,26 @@ class ManagedAlgorithm:
         if record is not None:
             writer.surrogate_update(record)
 
-    def _predict(self, rows: FloatMatrix) -> FloatVector | None:
-        """Predict the fitness of candidates.
+    def _predict(
+        self, iteration: int, generation: int, rows: FloatMatrix
+    ) -> FloatVector | None:
+        """Predict the fitness of a generation, and keep the predictions for the writer.
 
         Args:
-            rows: One candidate per row.
+            iteration: The current iteration, from 1.
+            generation: The number of the generation within the iteration, from 1.
+            rows: The candidates of the generation.
 
         Returns:
             The predicted fitness of each candidate, or ``None`` without a surrogate.
         """
-        if self._training_controller is None:
+        controller = self._training_controller
+        if controller is None:
             return None
-        return self._training_controller.predict(rows)
+        predictions = controller.predict(rows)
+        current_fit = controller.surrogate_fits.done - 1
+        self._prediction_log.add(iteration, generation, rows, predictions, current_fit)
+        return predictions
 
     def _groups(self, count: int) -> tuple[IntVector, IntVector] | None:
         """Ask the optimizer which of its last candidates belong together.

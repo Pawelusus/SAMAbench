@@ -473,3 +473,69 @@ def test_selection_from_predicted_rows_is_checked_too(
     with pytest.raises(ContractError, match="the strategy selected"):
         algorithm.run(InMemoryRunWriter())
     assert algorithm.status.objective_evaluations == len(DESIGN)
+
+
+def test_every_prediction_is_saved_with_its_evaluation() -> None:
+    writer = InMemoryRunWriter()
+    strategy = PredictingStrategy(2, prediction_generations=1, limit=1)
+    build_with(NegatingSurrogate(), strategy=strategy, evaluation_budget=9).run(writer)
+    assert [
+        (r.iteration, r.generation, r.position, r.surrogate_update_index)
+        for r in writer.predicted
+    ] == [
+        (iteration, generation, position, iteration - 2)
+        for iteration in (2, 3)
+        for generation in (1, 2)
+        for position in (0, 1, 2)
+    ]
+    assert [r.prediction_id for r in writer.predicted] == list(range(1, 13))
+    for record in writer.predicted:
+        assert record.candidate.tolist() == [record.position]
+        assert record.predicted_fitness == -record.position
+    # The rows 1 and 2 of the second generation are evaluated in both iterations.
+    nothing = [None, None, None]
+    assert [r.evaluation_id for r in writer.predicted] == [
+        *nothing,
+        *(None, 6, 7),
+        *nothing,
+        *(None, 8, 9),
+    ]
+
+
+@pytest.mark.parametrize(
+    "rows,evaluation_ids", [([0, 1], [6, 7, None]), ([1], [None, 6, None])]
+)
+def test_equal_candidates_keep_their_own_evaluations(
+    rows: list[int], evaluation_ids: list[int | None]
+) -> None:
+    optimizer: Any = RecordingOptimizer(batch_size=3)
+    optimizer.ask = lambda: [[2.0], [2.0], [2.0]]
+    strategy = FixedStrategy(rows, len(rows), TellRule.EVALUATED_ONLY)
+    writer = InMemoryRunWriter()
+    build_with(
+        MeanSurrogate(),
+        optimizer=optimizer,
+        strategy=strategy,
+        evaluation_budget=len(DESIGN) + len(rows),
+    ).run(writer)
+    assert [r.evaluation_id for r in writer.predicted] == evaluation_ids
+
+
+def test_predictions_are_saved_before_the_optimizer_is_told() -> None:
+    optimizer: Any = RecordingOptimizer(batch_size=3)
+    writer = InMemoryRunWriter()
+    saved: list[int] = []
+    optimizer.tell = lambda *told: saved.append(len(writer.predicted))
+    build_with(
+        MeanSurrogate(),
+        optimizer=optimizer,
+        strategy=PredictingStrategy(2),
+        evaluation_budget=9,
+    ).run(writer)
+    assert saved == [0, 3, 6]
+
+
+def test_run_without_a_surrogate_saves_no_predictions() -> None:
+    writer: Any = InMemoryRunWriter()
+    writer.predictions = broken
+    assert build().run(writer) is StopReason.BUDGET
