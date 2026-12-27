@@ -212,32 +212,39 @@ config with one.
    learns in context: it is not trained any further, but reads the measurements again for
    every prediction. The prediction is the mean of the values it thinks are possible.
 
+   ``model``
+      Which of the two models of TabPFN 3.5 to use: ``fast``, which is the default, or
+      ``normal``, which is larger, slower and needs more memory.
    ``device``
       What the calculations run on. Only ``cpu`` is possible for now, which is the default.
 
    It needs at least 2 measurements and takes at most 5000. It needs extra packages and a
-   file with the weights of the network. The README explains how to get them, and what the
-   licence of the weights allows.
+   file with the weights of the network. Each of the two models has its own file. The README
+   explains how to get them, and what the licence of the weights allows.
 
    On a CPU, predictions are slow, and every generation of a run needs one. As an example,
    these times were measured for 100 candidates with 2 variables, on a desktop computer
    with 12 threads:
 
-   ============ ====================
-   Measurements Time of a prediction
-   ============ ====================
-   50           3.5 seconds
-   200          8 seconds
-   500          18 seconds
-   1000         38 seconds
-   ============ ====================
+   ============ =========== ===========
+   Measurements ``fast``    ``normal``
+   ============ =========== ===========
+   50           1.3 seconds 3.5 seconds
+   200          1.5 seconds 8 seconds
+   500          3 seconds   18 seconds
+   1000         6 seconds   38 seconds
+   ============ =========== ===========
 
-   With 5000 measurements, even 10 candidates took more than 4 minutes. The ``max_size`` of
-   :ref:`archive management <archive-management>` keeps the number low. The model also needs
-   about 3.5 GB of memory, which limits how many runs fit on one computer at the same time.
+   With 5000 measurements, even 10 candidates took 47 seconds with ``fast`` and more than 4
+   minutes with ``normal``. The ``max_size`` of :ref:`archive management
+   <archive-management>` keeps the number low.
 
-   SAMAbench uses one exact version of the weights. A different file is refused, so two runs
-   never use different models by accident.
+   The memory limits how many runs fit on one computer at the same time. ``fast`` needs
+   about 2 GB, and almost 3 GB with 5000 measurements. ``normal`` needs about 3.5 GB.
+
+   SAMAbench uses one exact version of the weights of each model. A different file is
+   refused, so two runs with the same setting never use different models by accident. The
+   file ``provenance.json`` names the model that a run used.
 
 ``tabicl``
    Predicts with TabICL 2, another neural network that was trained on many other tables.
