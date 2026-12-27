@@ -40,8 +40,10 @@ def test_strategy_selects_as_many_different_rows_as_it_requires(name: str) -> No
     count = declarations.rows_per_ask
     required = strategy.required_evaluations(RunState(2, 50, declarations, ARCHIVE))
     predictions = np.arange(count, 0.0, -1) if strategy.uses_surrogate else None
+    # Earlier generations may receive only predictions, but not this one.
+    last = strategy.max_prediction_generations + 1
     selection = strategy.select(
-        GenerationView(2, 1, np.zeros((count, 2)), predictions, None, 50, ARCHIVE)
+        GenerationView(2, last, np.zeros((count, 2)), predictions, None, 50, ARCHIVE)
     )
     assert required >= 1
     assert len(set(selection.evaluate.tolist())) == len(selection.evaluate) == required
