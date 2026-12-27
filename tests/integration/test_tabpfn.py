@@ -60,13 +60,22 @@ class FakeRegressor:
         return np.full(len(X), self.mean, dtype=np.float32)
 
 
+class FakeClassifier(FakeRegressor):
+    """Stands in for ``TabPFNClassifier`` and predicts the share of good ones."""
+
+    def predict_proba(self, X: Any) -> Any:
+        return np.full((len(X), 2), [1 - self.mean, self.mean], dtype=np.float32)
+
+
 @pytest.fixture
 def loading(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakeModelLoading:
     """Replace TabPFN, installed or not, and expect ``RIGHT_BYTES`` in its files."""
     fake = FakeModelLoading(tmp_path)
     modules: Any = sys.modules
     versions = SimpleNamespace(ModelVersion=str)
-    package = SimpleNamespace(TabPFNRegressor=FakeRegressor)
+    package = SimpleNamespace(
+        TabPFNRegressor=FakeRegressor, TabPFNClassifier=FakeClassifier
+    )
     monkeypatch.setitem(modules, "tabpfn", package)
     monkeypatch.setitem(modules, "tabpfn.constants", versions)
     monkeypatch.setitem(modules, "tabpfn.model_loading", fake)
@@ -77,8 +86,10 @@ def loading(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakeModelLoading
     return fake
 
 
-def create(seed: int = 1, **parameters: object) -> Any:
-    return surrogates.create("tabpfn", parameters, seed=seed)
+def create(name: str = "tabpfn", seed: int = 1, **parameters: object) -> Any:
+    if name == "tabpfn_classifier":
+        parameters["good_share"] = 0.3
+    return surrogates.create(name, parameters, seed=seed)
 
 
 def test_run_without_the_package_ends_before_any_file_is_written(
@@ -89,6 +100,12 @@ def test_run_without_the_package_ends_before_any_file_is_written(
         run_experiment(example("sphere_ga_ib_tabpfn", tmp_path / "out"))
     assert caught.value.code is IssueCode.MISSING_OPTIONAL_DEPENDENCY
     assert not (tmp_path / "out").exists()
+
+
+def test_classifier_needs_the_package_too(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "tabpfn", None)
+    with pytest.raises(ComponentError, match="install samabench"):
+        create("tabpfn_classifier")
 
 
 def test_run_gives_the_model_its_own_seed(
@@ -138,6 +155,10 @@ def test_wrong_weight_file_is_refused(
 
 
 @pytest.mark.parametrize(
+    "name,attribute",
+    [("tabpfn", "_regressor"), ("tabpfn_classifier", "_classifier")],
+)
+@pytest.mark.parametrize(
     ("parameters", "file", "version"),
     [
         ({}, "tabpfn-v3.5-fast-20260909.safetensors", "v3.5-fast"),
@@ -145,19 +166,25 @@ def test_wrong_weight_file_is_refused(
     ],
 )
 def test_model_is_built_from_the_chosen_file(
-    loading: FakeModelLoading, parameters: dict[str, object], file: str, version: str
+    loading: FakeModelLoading,
+    name: str,
+    attribute: str,
+    parameters: dict[str, object],
+    file: str,
+    version: str,
 ) -> None:
-    surrogate = create(seed=7, **parameters)
+    surrogate = create(name, seed=7, **parameters)
     surrogate.prepare()
-    assert surrogate._regressor.options == {
+    assert getattr(surrogate, attribute).options == {
         "version": version,
         "model_path": loading.folder / file,
         "device": "cpu",
         "random_state": 7,
     }
     assert [options["version"] for options in loading.downloads] == [version]
-    assert surrogate.metadata.model_id == file
-    assert surrogate.metadata.revision == hashlib.sha256(RIGHT_BYTES).hexdigest()
+    metadata = surrogate.metadata
+    assert (metadata.family, metadata.model_id) == (name, file)
+    assert metadata.revision == hashlib.sha256(RIGHT_BYTES).hexdigest()
 
 
 def test_measurements_become_the_context(loading: FakeModelLoading) -> None:
@@ -171,9 +198,22 @@ def test_measurements_become_the_context(loading: FakeModelLoading) -> None:
     assert predictions.dtype == np.float64
 
 
-def test_fit_before_the_preparation_is_refused(loading: FakeModelLoading) -> None:
+def test_score_is_the_probability_of_being_good(loading: FakeModelLoading) -> None:
+    surrogate = create("tabpfn_classifier")
+    surrogate.prepare()
+    surrogate.fit(np.zeros((4, 2)), np.array([True, False, False, False]))
+    assert surrogate.context_size == 4
+    scores = surrogate.score(np.zeros((3, 2)))
+    assert scores.tolist() == [0.25] * 3
+    assert scores.dtype == np.float64
+
+
+@pytest.mark.parametrize("name", ["tabpfn", "tabpfn_classifier"])
+def test_fit_before_the_preparation_is_refused(
+    loading: FakeModelLoading, name: str
+) -> None:
     with pytest.raises(RuntimeError, match="prepare"):
-        create().fit(np.zeros((3, 2)), np.zeros(3))
+        create(name).fit(np.zeros((3, 2)), np.zeros(3))
 
 
 @pytest.fixture
@@ -192,5 +232,6 @@ def real_tabpfn(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.slow
-def test_real_model_can_learn_and_predict(real_tabpfn: None) -> None:
-    check_surrogate("tabpfn")
+@pytest.mark.parametrize("name", ["tabpfn", "tabpfn_classifier"])
+def test_real_model_can_learn_and_predict(name: str, real_tabpfn: None) -> None:
+    check_surrogate(name)
