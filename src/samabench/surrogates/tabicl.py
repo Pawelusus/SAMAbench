@@ -15,11 +15,21 @@ from samabench.core.surrogate import (
 from samabench.errors import ComponentError, IssueCode
 from samabench.registry.builtins import surrogates
 
-# The one model this version of SAMAbench uses, and the SHA-256 of its file.
-WEIGHTS_FILE = "tabicl-regressor-v2-20260212.ckpt"
-WEIGHTS_SHA256 = "0db9cb538f114e79026bf08f45f41ad8dd7ad2de2aaca9a5ca8cd3bd9748ae7a"
+Task = Literal["regressor", "classifier"]
 
-# Where Hugging Face has it. The commit never changes, unlike the newest version there.
+# The weight file this version of SAMAbench uses for each task, and its SHA-256.
+WEIGHTS: dict[Task, tuple[str, str]] = {
+    "regressor": (
+        "tabicl-regressor-v2-20260212.ckpt",
+        "0db9cb538f114e79026bf08f45f41ad8dd7ad2de2aaca9a5ca8cd3bd9748ae7a",
+    ),
+    "classifier": (
+        "tabicl-classifier-v2-20260212.ckpt",
+        "bdc7dbd5e4ff21f8f0456fcf90c6b7cdf72dbea960f2d05b19bec19f9b3d4ed0",
+    ),
+}
+
+# Where Hugging Face has them. The commit never changes, unlike the newest version there.
 WEIGHTS_REPOSITORY = "jingang/TabICL"
 WEIGHTS_COMMIT = "4dcd344ece2c00be9e831fdd35bed57b5ad83e19"
 
@@ -43,10 +53,11 @@ class TabICL(InContextSurrogateModel, SurrogateModel):
     @property
     def metadata(self) -> SurrogateMetadata:
         """Which model it uses and how it is run."""
+        file, sha256 = WEIGHTS["regressor"]
         return SurrogateMetadata(
             family="tabicl",
-            model_id=WEIGHTS_FILE,
-            revision=WEIGHTS_SHA256,
+            model_id=file,
+            revision=sha256,
             backend="torch",
             device=self._device,
             precision="float32",
@@ -118,10 +129,14 @@ class TabICL(InContextSurrogateModel, SurrogateModel):
         return np.asarray(means, dtype=np.float64)
 
 
-def ensure_weights() -> Path:
-    """Find the weight file, or download it, and check that it is the right one.
+def ensure_weights(task: Task = "regressor") -> Path:
+    """Find a weight file, or download it, and check that it is the right one.
 
     It is downloaded to the cache folder of Hugging Face.
+
+    Args:
+        task: Which model the file belongs to. ``tabicl`` uses the regressor, and
+            ``tabicl_classifier`` the classifier.
 
     Returns:
         Where the file is.
@@ -131,17 +146,16 @@ def ensure_weights() -> Path:
     """
     from huggingface_hub import hf_hub_download
 
-    path = Path(
-        hf_hub_download(WEIGHTS_REPOSITORY, WEIGHTS_FILE, revision=WEIGHTS_COMMIT)
-    )
+    name, sha256 = WEIGHTS[task]
+    path = Path(hf_hub_download(WEIGHTS_REPOSITORY, name, revision=WEIGHTS_COMMIT))
     with path.open("rb") as file:
         fingerprint = hashlib.file_digest(file, "sha256").hexdigest()
-    if fingerprint != WEIGHTS_SHA256:
+    if fingerprint != sha256:
         # The path is a link. Deleting only the link would bring the same file back.
         raise ComponentError(
             IssueCode.COMPONENT_ERROR,
             f"{path.resolve()} is not the expected weight file: its SHA-256 is "
-            f"{fingerprint}, not {WEIGHTS_SHA256}; delete it to download it again",
+            f"{fingerprint}, not {sha256}; delete it to download it again",
         )
     return path
 

@@ -15,7 +15,7 @@ from samabench.surrogates import tabicl as adapter
 from tests.helpers import example
 from tests.unit.contracts.checks import check_surrogate
 
-WEIGHTS = b"the right weights"
+RIGHT_BYTES = b"the right weights"
 
 
 class FakeHub:
@@ -24,7 +24,7 @@ class FakeHub:
     def __init__(self, folder: Path) -> None:
         self.stored = folder / "stored"
         self.file = folder / "link"
-        self.offered = WEIGHTS
+        self.offered = RIGHT_BYTES
         self.asked_for: list[tuple[str, ...]] = []
 
     def hf_hub_download(self, repo_id: str, filename: str, *, revision: str) -> str:
@@ -48,21 +48,32 @@ class FakeRegressor:
         return np.full(len(X), self.mean, dtype=np.float32)
 
 
+class FakeClassifier(FakeRegressor):
+    """Stands in for ``TabICLClassifier`` and predicts the share of good ones."""
+
+    def predict_proba(self, X: Any) -> Any:
+        return np.full((len(X), 2), [1 - self.mean, self.mean], dtype=np.float32)
+
+
 @pytest.fixture
 def hub(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakeHub:
-    """Replace TabICL, installed or not, and expect ``WEIGHTS`` as its weight file."""
+    """Replace TabICL, installed or not, and expect ``RIGHT_BYTES`` in its files."""
     fake = FakeHub(tmp_path)
     modules: Any = sys.modules
-    package = SimpleNamespace(TabICLRegressor=FakeRegressor)
+    package = SimpleNamespace(
+        TabICLRegressor=FakeRegressor, TabICLClassifier=FakeClassifier
+    )
     monkeypatch.setitem(modules, "tabicl", package)
     monkeypatch.setitem(modules, "huggingface_hub", fake)
-    fingerprint = hashlib.sha256(WEIGHTS).hexdigest()
-    monkeypatch.setattr(adapter, "WEIGHTS_SHA256", fingerprint)
+    fingerprint = hashlib.sha256(RIGHT_BYTES).hexdigest()
+    for task, (file, _) in list(adapter.WEIGHTS.items()):
+        monkeypatch.setitem(adapter.WEIGHTS, task, (file, fingerprint))
     return fake
 
 
-def create(seed: int = 1) -> Any:
-    return surrogates.create("tabicl", {}, seed=seed)
+def create(name: str = "tabicl", seed: int = 1) -> Any:
+    parameters = {"good_share": 0.3} if name == "tabicl_classifier" else {}
+    return surrogates.create(name, parameters, seed=seed)
 
 
 def test_run_without_the_package_says_what_to_install(
@@ -74,18 +85,34 @@ def test_run_without_the_package_says_what_to_install(
     assert caught.value.code is IssueCode.MISSING_OPTIONAL_DEPENDENCY
 
 
-def test_model_is_built_from_one_exact_weight_file(hub: FakeHub) -> None:
-    surrogate = create(seed=7)
+def test_classifier_needs_the_package_too(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "tabicl", None)
+    with pytest.raises(ComponentError, match="install samabench"):
+        create("tabicl_classifier")
+
+
+@pytest.mark.parametrize(
+    "name,attribute,file",
+    [
+        ("tabicl", "_regressor", "tabicl-regressor-v2-20260212.ckpt"),
+        ("tabicl_classifier", "_classifier", "tabicl-classifier-v2-20260212.ckpt"),
+    ],
+)
+def test_model_is_built_from_one_exact_weight_file(
+    hub: FakeHub, name: str, attribute: str, file: str
+) -> None:
+    surrogate = create(name, seed=7)
     surrogate.prepare()
-    assert surrogate._regressor.options == {
+    assert getattr(surrogate, attribute).options == {
         "model_path": hub.file,
         "allow_auto_download": False,
         "device": "cpu",
         "random_state": 7,
     }
-    assert hub.asked_for == [
-        (adapter.WEIGHTS_REPOSITORY, adapter.WEIGHTS_FILE, adapter.WEIGHTS_COMMIT)
-    ]
+    assert hub.asked_for == [(adapter.WEIGHTS_REPOSITORY, file, adapter.WEIGHTS_COMMIT)]
+    metadata = surrogate.metadata
+    assert (metadata.family, metadata.model_id) == (name, file)
+    assert metadata.revision == hashlib.sha256(RIGHT_BYTES).hexdigest()
 
 
 def test_wrong_weight_file_is_refused_and_named(hub: FakeHub) -> None:
@@ -108,20 +135,31 @@ def test_measurements_become_the_context(hub: FakeHub) -> None:
     assert predictions.dtype == np.float64
 
 
-def test_fit_before_the_preparation_is_refused(hub: FakeHub) -> None:
+def test_score_is_the_probability_of_being_good(hub: FakeHub) -> None:
+    surrogate = create("tabicl_classifier")
+    surrogate.prepare()
+    surrogate.fit(np.zeros((4, 2)), np.array([True, False, False, False]))
+    assert surrogate.context_size == 4
+    scores = surrogate.score(np.zeros((3, 2)))
+    assert scores.tolist() == [0.25] * 3
+    assert scores.dtype == np.float64
+
+
+@pytest.mark.parametrize("name", ["tabicl", "tabicl_classifier"])
+def test_fit_before_the_preparation_is_refused(hub: FakeHub, name: str) -> None:
     with pytest.raises(RuntimeError, match="prepare"):
-        create().fit(np.zeros((3, 2)), np.zeros(3))
+        create(name).fit(np.zeros((3, 2)), np.zeros(3))
 
 
 @pytest.fixture
-def real_tabicl(monkeypatch: pytest.MonkeyPatch) -> None:
+def real_tabicl(task: adapter.Task, monkeypatch: pytest.MonkeyPatch) -> None:
     """Skip a test without the real model, and let no test use the network."""
     pytest.importorskip("tabicl", reason="needs samabench[surrogates]")
     from huggingface_hub import try_to_load_from_cache
 
     if not try_to_load_from_cache(
         adapter.WEIGHTS_REPOSITORY,
-        adapter.WEIGHTS_FILE,
+        adapter.WEIGHTS[task][0],
         revision=adapter.WEIGHTS_COMMIT,
     ):
         pytest.skip("needs TabICL's weight file, see the README")
@@ -133,5 +171,8 @@ def real_tabicl(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.slow
-def test_real_model_can_learn_and_predict(real_tabicl: None) -> None:
-    check_surrogate("tabicl")
+@pytest.mark.parametrize(
+    "name,task", [("tabicl", "regressor"), ("tabicl_classifier", "classifier")]
+)
+def test_real_model_can_learn_and_predict(name: str, real_tabicl: None) -> None:
+    check_surrogate(name)
