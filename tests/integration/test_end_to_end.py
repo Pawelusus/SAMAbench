@@ -137,6 +137,19 @@ def test_surrogate_changes_nothing_if_every_candidate_is_evaluated(
     assert surrogate == baseline
 
 
+def test_preselection_evaluates_a_third_of_the_proposed_candidates(
+    tmp_path: Path,
+) -> None:
+    run_example(tmp_path, "sphere_ga_ps_rbf")
+    evaluated, predicted = (
+        [record["iteration"] for record in lines(tmp_path / "out" / name)]
+        for name in ("evaluations.jsonl", "predictions.jsonl")
+    )
+    later_iterations = range(2, 10)
+    assert evaluated[20:] == [i for i in later_iterations for _ in range(10)]
+    assert predicted == [i for i in later_iterations for _ in range(30)]
+
+
 def test_skipped_fits_are_reported_everywhere(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
