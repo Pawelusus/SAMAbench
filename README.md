@@ -109,13 +109,28 @@ The model runs on your own computer. After the download, it needs no internet co
 uv run samabench examples/sphere_ga_ib_tabpfn.json
 ```
 
+## Optional: TabICL
+
+The surrogate `tabicl` uses [TabICL 2](https://github.com/soda-inria/tabicl), another trained neural network. It needs the same extra packages as `tabpfn` and a file with its weights, but no account. The [weights](https://huggingface.co/jingang/TabICL) have the BSD 3-Clause licence.
+
+```bash
+uv sync --extra surrogates
+uv run python -c "from samabench.surrogates.tabicl import ensure_weights; ensure_weights()"
+```
+
+The second command downloads the weights, a file of 114 MB, to the cache folder of Hugging Face. After that, the model needs no internet connection. This example takes about half a minute:
+
+```bash
+uv run samabench examples/sphere_ga_ib_tabicl.json
+```
+
 ## Test
 
 ```bash
 uv run pytest
 ```
 
-This leaves out the slow test, which uses the real TabPFN model. It needs the model's packages and weights, and runs only if you ask for it:
+This leaves out the slow tests, which use the real TabPFN and TabICL models. They need the packages and weights of the models, and run only if you ask for them:
 
 ```bash
 uv run pytest -m slow
