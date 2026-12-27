@@ -3,8 +3,17 @@ from typing import Any
 
 import pytest
 
-from samabench.core.constants import ObjectiveDirection, StopReason, TellRule
+from samabench.core.constants import (
+    FeatureNormalization,
+    ObjectiveDirection,
+    StopReason,
+    SurrogateUpdateMode,
+    TargetNormalization,
+    TellRule,
+)
+from samabench.core.run_writer import SurrogateFits
 from samabench.core.strategy import OptimizerDeclarations
+from samabench.core.surrogate import SurrogateModel
 from samabench.errors import (
     ComponentError,
     ContractError,
@@ -13,6 +22,10 @@ from samabench.errors import (
     OutputError,
 )
 from samabench.managed.managed_algorithm import ManagedAlgorithm
+from samabench.managed.normalization import Normalization
+from samabench.managed.surrogate_runtime import SurrogateRuntime
+from samabench.managed.training_controller import SurrogateTrainingController
+from samabench.registry.builtins import archive_managements, training_strategies
 from samabench.spaces.continuous_space import ContinuousSpace
 from samabench.strategies.baseline import create_baseline
 from tests.doubles import (
@@ -20,7 +33,11 @@ from tests.doubles import (
     FixedStrategy,
     FunctionProblem,
     InMemoryRunWriter,
+    MeanSurrogate,
+    NegatingSurrogate,
+    PredictingStrategy,
     RecordingOptimizer,
+    RefusingSurrogate,
 )
 
 DESIGN = [[3.0], [1.0], [4.0], [1.5], [-1.0]]
@@ -44,6 +61,22 @@ def build(**changes: Any) -> ManagedAlgorithm:
     size = parts["optimizer"].batch_size
     parts.setdefault("declarations", OptimizerDeclarations(size, size, None))
     return ManagedAlgorithm(**parts)
+
+
+def build_with(model: SurrogateModel, **changes: Any) -> ManagedAlgorithm:
+    """Builds an algorithm with a surrogate, which is fitted in every iteration."""
+    space = ContinuousSpace([-5.0], [5.0])
+    controller = SurrogateTrainingController(
+        runtime=SurrogateRuntime(model),
+        training_strategy=training_strategies.create("every_iteration", {}),
+        archive_management=archive_managements.create("all_measurements", {}),
+        space=space,
+        normalization=Normalization(
+            FeatureNormalization.IDENTITY, TargetNormalization.IDENTITY
+        ),
+        evaluation_budget=12,
+    )
+    return build(space=space, training_controller=controller, **changes)
 
 
 @pytest.mark.parametrize(
@@ -306,3 +339,54 @@ def test_algorithm_runs_only_once() -> None:
         with pytest.raises(ContractError, match="only once"):
             algorithm.run(writer)
         assert writer.measurements == []
+
+
+def test_strategy_selects_by_the_predicted_fitness() -> None:
+    strategy = PredictingStrategy(2, TellRule.EVALUATED_ONLY)
+    writer = InMemoryRunWriter()
+    build_with(NegatingSurrogate(), strategy=strategy, evaluation_budget=7).run(writer)
+    predictions = strategy.views[0].predictions
+    assert predictions is not None
+    assert predictions.tolist() == [0.0, -1.0, -2.0]
+    assert not predictions.flags.writeable
+    assert [list(r.candidate) for r in writer.measurements[5:]] == [[1.0], [2.0]]
+
+
+def test_surrogate_is_fitted_to_all_measurements_before_it_predicts() -> None:
+    model = MeanSurrogate()
+    strategy = PredictingStrategy(3, TellRule.EVALUATED_ONLY)
+    writer = InMemoryRunWriter()
+    algorithm = build_with(model, strategy=strategy, evaluation_budget=11)
+    algorithm.run(writer)
+    assert [len(X) for X, _ in model.fits] == [5, 8]
+    for view, (_, fitness) in zip(strategy.views, model.fits, strict=True):
+        assert view.predictions is not None
+        assert view.predictions.tolist() == [fitness.mean()] * 3
+    assert [(r.iteration, r.update_index) for r in writer.surrogate_updates] == [
+        (2, 0),
+        (3, 1),
+    ]
+    assert algorithm.status.surrogate_fits == SurrogateFits(2, 0, 0)
+    assert algorithm.status.surrogate_seconds is not None
+
+
+def test_skipped_fit_is_written_and_counted() -> None:
+    strategy = PredictingStrategy(3, TellRule.EVALUATED_ONLY)
+    writer = InMemoryRunWriter()
+    algorithm = build_with(
+        RefusingSurrogate({2}), strategy=strategy, evaluation_budget=11
+    )
+    with pytest.warns(UserWarning, match="iteration 3: surrogate not refitted"):
+        algorithm.run(writer)
+    assert writer.surrogate_updates[1].mode is SurrogateUpdateMode.SKIPPED
+    assert algorithm.status.surrogate_fits == SurrogateFits(1, 1, 1)
+
+
+def test_impossible_first_fit_ends_the_run() -> None:
+    strategy = PredictingStrategy(3, TellRule.EVALUATED_ONLY)
+    writer = InMemoryRunWriter()
+    algorithm = build_with(RefusingSurrogate({1}), strategy=strategy)
+    with pytest.raises(ComponentError, match="first fit impossible"):
+        algorithm.run(writer)
+    assert writer.surrogate_updates == []
+    assert algorithm.status.objective_evaluations == len(DESIGN)

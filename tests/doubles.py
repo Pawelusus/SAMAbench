@@ -111,6 +111,24 @@ class FixedStrategy:
         return self.selection
 
 
+class PredictingStrategy:
+    """Selects the rows with the lowest predicted fitness."""
+
+    def __init__(self, required: int, tell: TellRule) -> None:
+        self.required = required
+        self.tell = tell
+        self.views: list[GenerationView] = []
+
+    def required_evaluations(self, state: RunState) -> int:
+        return self.required
+
+    def select(self, view: GenerationView) -> Selection:
+        self.views.append(view)
+        assert view.predictions is not None
+        order = np.argsort(view.predictions, kind="stable")
+        return Selection(order[: self.required], self.tell)
+
+
 class MeanSurrogate(SurrogateModel):
     """Predicts the mean of the values it was fitted to, and remembers all fits."""
 
@@ -131,6 +149,13 @@ class MeanSurrogate(SurrogateModel):
 
     def predict(self, X: FloatMatrix) -> FloatVector:
         return np.full(len(X), self.fits[-1][1].mean())
+
+
+class NegatingSurrogate(MeanSurrogate):
+    """Predicts minus the first variable, so later proposals look better."""
+
+    def predict(self, X: FloatMatrix) -> FloatVector:
+        return -X[:, 0]
 
 
 class RefusingSurrogate(MeanSurrogate):
