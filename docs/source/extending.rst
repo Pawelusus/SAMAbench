@@ -71,7 +71,8 @@ A surrogate has to inherit from ``SurrogateModel``. It needs ``metadata``, ``fit
 ``predict``. If it cannot learn from every set of measurements, it also needs
 ``unusable_rows``, which says why. A model that stores the measurements and reads them
 again for every prediction, such as TabPFN, inherits from ``InContextSurrogateModel``
-instead, and also says how many measurements it can store.
+instead, and also says how many measurements it can store. The page
+:doc:`extending/adding_surrogates` has a complete example.
 
 Candidates are passed around as a NumPy matrix with one candidate per row. Such a matrix is
 read-only, so copy it before you change it.
@@ -146,3 +147,12 @@ skipped.
 
 What is special about the component, such as the values a problem returns, needs a test of
 its own.
+
+
+Guides
+------
+
+.. toctree::
+   :maxdepth: 1
+
+   extending/adding_surrogates
