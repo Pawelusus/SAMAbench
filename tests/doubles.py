@@ -15,6 +15,11 @@ from samabench.core.records import (
 from samabench.core.run_writer import RunStatus
 from samabench.core.search_space import SearchSpace
 from samabench.core.strategy import GenerationView, RunState, Selection
+from samabench.core.surrogate import (
+    InContextSurrogateModel,
+    SurrogateMetadata,
+    SurrogateModel,
+)
 
 
 class InMemoryRunWriter:
@@ -104,3 +109,51 @@ class FixedStrategy:
     def select(self, view: GenerationView) -> Selection:
         self.views.append(view)
         return self.selection
+
+
+class MeanSurrogate(SurrogateModel):
+    """Predicts the mean of the values it was fitted to, and remembers all fits."""
+
+    def __init__(self, minimum: int = 1) -> None:
+        self.minimum = minimum
+        self.fits: list[tuple[FloatMatrix, FloatVector]] = []
+
+    @property
+    def metadata(self) -> SurrogateMetadata:
+        return SurrogateMetadata("mean", "mean", "1", "numpy", "cpu", "float64", False)
+
+    @property
+    def minimum_training_samples(self) -> int:
+        return self.minimum
+
+    def fit(self, X: FloatMatrix, y: FloatVector) -> None:
+        self.fits.append((X, y))
+
+    def predict(self, X: FloatMatrix) -> FloatVector:
+        return np.full(len(X), self.fits[-1][1].mean())
+
+
+class MeanICL(InContextSurrogateModel):
+    """Does the same as ``MeanSurrogate``, but learns in context."""
+
+    def __init__(self, capacity: int = 3) -> None:
+        self.capacity = capacity
+        self.context: FloatVector = np.empty(0)
+
+    @property
+    def metadata(self) -> SurrogateMetadata:
+        return SurrogateMetadata("mean", "icl", "1", "numpy", "cpu", "float64", True)
+
+    @property
+    def maximum_context_size(self) -> int:
+        return self.capacity
+
+    @property
+    def context_size(self) -> int:
+        return len(self.context)
+
+    def fit(self, X: FloatMatrix, y: FloatVector) -> None:
+        self.context = y
+
+    def predict(self, X: FloatMatrix) -> FloatVector:
+        return np.full(len(X), self.context.mean())
