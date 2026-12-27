@@ -39,6 +39,7 @@ Create ``src/samabench/strategies/best_and_random.py``:
 
        identity = "best_and_random"
        uses_surrogate = True
+       accepts_scores = True
        max_prediction_generations = 0
 
        def __init__(self, rng: np.random.Generator, best: int, others: int) -> None:
@@ -152,6 +153,11 @@ What a run expects
 - If ``uses_surrogate`` is ``False``, there are no predictions. With ``ALL_ROWS``, every row
   then has to be selected.
 - Lower predictions are better, also for a problem that is maximized.
+- ``accepts_scores`` says whether the strategy also works with a
+  :ref:`classification surrogate <classification-surrogates>`. The predictions are then
+  scores times -1, so only their order means something. Set it to ``False`` if the strategy
+  uses the values themselves or ``ALL_ROWS``, which would tell the optimizer scores as if
+  they were fitness. A run with ``ALL_ROWS`` and such a surrogate ends with an error.
 - The arrays are read-only. Copy one before you change it.
 - All random numbers come from ``rng`` or ``seed``, which the library supplies. Otherwise a
   run cannot be repeated.

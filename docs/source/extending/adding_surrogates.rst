@@ -87,12 +87,13 @@ with an error that names the surrogate.
 Optional parts
 --------------
 
-``SurrogateModel`` has a simple answer for these. Override them only if they do not fit:
+Every surrogate has a simple answer for these. Override them only if they do not fit:
 
 ============================ ============================================================
 Part                         Override it if
 ============================ ============================================================
-``minimum_training_samples`` the surrogate needs more than one measurement.
+``minimum_training_samples`` the surrogate needs more than one measurement, or more than
+                             two if it is a classification surrogate.
 ``unusable_rows``            it cannot learn from some sets of measurements. Return the
                              reason as a short text, or ``None`` if the rows are fine. The
                              fit is then :ref:`skipped <skipped-fits>`.
@@ -103,8 +104,66 @@ Part                         Override it if
 ``src/samabench/surrogates/rbf.py`` uses the first two.
 
 A model that stores the measurements and reads them again for every prediction inherits from
-``InContextSurrogateModel`` instead. It also has a ``maximum_context_size``, the most
-measurements it can store, and a ``context_size``, the number it stores now.
+two classes, for example ``class MyModel(InContextSurrogateModel, SurrogateModel)``. It also
+has a ``maximum_context_size``, the most measurements it can store, and a ``context_size``,
+the number it stores now.
+
+
+A classification surrogate
+--------------------------
+
+:ref:`Classification surrogates <classification-surrogates>` do not predict fitness. They
+learn which measurements are good and give candidates a score. They inherit from
+``ClassificationSurrogateModel``, and ``score`` takes the place of ``predict``. This one
+prefers candidates that are closer to a good measurement than to a bad one:
+
+.. code-block:: python
+
+   class NearestGood(ClassificationSurrogateModel):
+       """Compares the distances to the closest good and the closest bad measurement."""
+
+       # metadata as above
+
+       def fit(self, X: FloatMatrix, good: BoolVector) -> None:
+           """Remember the measurements.
+
+           Args:
+               X: The features of the candidates, one row per candidate.
+               good: Whether each candidate is good.
+           """
+           self._good, self._bad = X[good], X[~good]
+
+       def score(self, X: FloatMatrix) -> FloatVector:
+           """Give other candidates scores; higher is better.
+
+           Args:
+               X: Their features, one row per candidate.
+           """
+           return _distance(X, self._bad) - _distance(X, self._good)
+
+
+   def _distance(X: FloatMatrix, others: FloatMatrix) -> FloatVector:
+       """Calculate the distance from each row to the closest of the others.
+
+       Args:
+           X: The rows to start from.
+           others: The rows to compare them with.
+       """
+       differences = X[:, None, :] - others[None, :, :]
+       return np.sqrt((differences**2).sum(axis=2)).min(axis=1)
+
+
+   @surrogates.register("nearest_good", example={"good_share": 0.3})
+   def create_nearest_good(*, good_share: float) -> NearestGood:
+       """Build ``nearest_good``.
+
+       Args:
+           good_share: The share of the measurements that count as good.
+       """
+       return NearestGood(good_share)
+
+The base class checks ``good_share``, and the run decides which measurements are good. There
+is always at least one of each kind. ``fit`` never sees their fitness.
 
 
 Testing it
@@ -116,5 +175,5 @@ One test runs for every surrogate, so it finds the new one by itself:
 
    uv run pytest tests/unit/contracts/test_surrogates.py
 
-It fits the surrogate and checks its predictions. It cannot know whether they are good, so
-add a test of your own with values you can calculate by hand.
+It fits the surrogate and checks its predictions or scores. It cannot know whether they are
+good, so add a test of your own with values you can calculate by hand.
