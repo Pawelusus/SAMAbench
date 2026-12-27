@@ -11,12 +11,6 @@ def test_value_is_the_sum_of_squares() -> None:
     assert Sphere(2).evaluate_batch(rows) == (0.0, 25.0, 1.25)
 
 
-def test_default_space_has_the_same_bounds_in_every_dimension() -> None:
-    space = Sphere(3).default_space
-    assert space.name == "continuous_space"
-    assert space.parameters == {"lower": [-5.0] * 3, "upper": [5.0] * 3}
-
-
 def test_dimension_has_to_be_positive() -> None:
     assert problems.create("sphere", {"dimension": 1}).dimension == 1
     with pytest.raises(ComponentError) as caught:

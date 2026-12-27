@@ -14,7 +14,7 @@ from tests.helpers import WITH_SURROGATE, config
 
 SPHERE_SPACE = {
     "name": "continuous_space",
-    "parameters": {"lower": [-5, -5], "upper": [5, 5]},
+    "parameters": {"lower": [-3, -3], "upper": [7, 7]},
 }
 
 
@@ -27,11 +27,11 @@ def build(folder: Path, **sections: Any) -> RunComponents:
 def test_space_of_the_problem_is_used_and_recorded(tmp_path: Path) -> None:
     left_out = build(tmp_path, space=None)
     spelled_out = build(tmp_path, space=SPHERE_SPACE)
-    corners = np.array([[-5.0, 5.0], [-5.1, 0.0]])
+    corners = np.array([[-3.0, 7.0], [-3.1, 0.0]])
     assert left_out.space.contains(corners).tolist() == [True, False]
     assert left_out.resolved_config["space"] == {
         "name": "continuous_space",
-        "parameters": {"lower": [-5.0, -5.0], "upper": [5.0, 5.0]},
+        "parameters": {"lower": [-3.0, -3.0], "upper": [7.0, 7.0]},
     }
     assert left_out.resolved_config == spelled_out.resolved_config
 

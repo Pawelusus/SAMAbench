@@ -31,10 +31,10 @@ class Sphere:
 
     @property
     def default_space(self) -> ComponentConfig:
-        """Every variable between -5 and 5."""
+        """Every variable between -3 and 7, so the optimum is not in the middle."""
         return ComponentConfig(
             "continuous_space",
-            {"lower": [-5.0] * self.dimension, "upper": [5.0] * self.dimension},
+            {"lower": [-3.0] * self.dimension, "upper": [7.0] * self.dimension},
         )
 
     def evaluate_batch(self, X: FloatMatrix) -> tuple[float, ...]:
