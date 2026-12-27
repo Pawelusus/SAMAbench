@@ -9,6 +9,7 @@ from samabench.core.strategy import (
     GenerationView,
     ModelManagementStrategy,
     OptimizerDeclarations,
+    RunState,
 )
 from samabench.errors import ComponentError, ConfigurationError, IssueCode
 from samabench.registry.builtins import strategies
@@ -16,20 +17,25 @@ from samabench.registry.builtins import strategies
 ARCHIVE = ArchiveView(np.zeros((2, 2)), np.zeros(2), np.array([1, 2]))
 
 
-def preselection(**parameters: Any) -> ModelManagementStrategy:
-    """Build one that evaluates 2 of 3 times as many candidates as usual."""
-    defaults = {"screening_factor": 3, "evaluations_per_iteration": 2}
-    return strategies.create("preselection", defaults | parameters)
+def preselection(selection: str, **parameters: Any) -> ModelManagementStrategy:
+    """Build one that asks for 3 times as many candidates as usual."""
+    parameters = {"screening_factor": 3, "selection": selection} | parameters
+    return strategies.create("preselection", parameters)
 
 
-def selected(strategy: ModelManagementStrategy, predictions: list[float]) -> list[int]:
-    """Let a strategy select from candidates with these predictions."""
+def selected(
+    strategy: ModelManagementStrategy,
+    predictions: list[float],
+    groups: tuple[list[int], list[int]] = ([], []),
+) -> list[int]:
+    """Let a strategy select from candidates with these predictions and groups."""
+    numbers, quotas = (np.array(values, dtype=np.int64) for values in groups)
     view = GenerationView(
         iteration=2,
         generation=1,
         rows=np.zeros((len(predictions), 2)),
         predictions=np.array(predictions),
-        groups=None,
+        groups=(numbers, quotas),
         remaining_budget=50,
         archive_view=ARCHIVE,
     )
@@ -40,7 +46,7 @@ def selected(strategy: ModelManagementStrategy, predictions: list[float]) -> lis
 
 
 def test_optimizer_has_to_propose_several_times_as_many_candidates() -> None:
-    assert preselection(screening_factor=3).ask_count(10) == (30, True)
+    assert preselection("per_group", screening_factor=3).ask_count(10) == (30, True)
 
 
 @pytest.mark.parametrize(
@@ -50,22 +56,63 @@ def test_optimizer_has_to_propose_several_times_as_many_candidates() -> None:
         ([5.0, 5.0, 1.0, 5.0, 5.0, 5.0], [0, 2]),
     ],
 )
-def test_best_predictions_are_selected(
+def test_best_of_all_candidates_are_selected(
     predictions: list[float], expected: list[int]
 ) -> None:
-    assert selected(preselection(), predictions) == expected
+    strategy = preselection("global", evaluations_per_iteration=2)
+    assert selected(strategy, predictions) == expected
+
+
+@pytest.mark.parametrize(
+    "predictions,groups,expected",
+    [
+        # Group 0 has the best predictions, but only two of them count.
+        ([1.0, 4.0, 3.0, 2.0, 9.0, 8.0], ([0, 0, 0, 0, 1, 1], [2, 1]), [0, 3, 5]),
+        # The rows of a group need not follow each other.
+        ([9.0, 1.0, 8.0, 2.0, 7.0, 3.0], ([0, 1, 0, 1, 0, 1], [1, 2]), [1, 3, 4]),
+        ([5.0, 5.0, 5.0, 5.0, 5.0, 5.0], ([1, 1, 1, 0, 0, 0], [2, 1]), [0, 3, 4]),
+    ],
+)
+def test_best_of_each_group_are_selected(
+    predictions: list[float], groups: tuple[list[int], list[int]], expected: list[int]
+) -> None:
+    assert selected(preselection("per_group"), predictions, groups) == expected
+
+
+def test_groups_decide_the_number_of_evaluations() -> None:
+    declarations = OptimizerDeclarations(4, 12, 5)
+    state = RunState(2, 50, declarations, ARCHIVE)
+    assert preselection("per_group").required_evaluations(state) == 5
+
+
+def test_optimizer_without_groups_is_refused() -> None:
+    strategy = preselection("per_group")
+    strategy.check(OptimizerDeclarations(4, 12, 5))
+    with pytest.raises(ConfigurationError, match="does not group") as caught:
+        strategy.check(OptimizerDeclarations(4, 12, None))
+    assert caught.value.code is IssueCode.INCOMPATIBLE_COMPONENTS
 
 
 def test_more_evaluations_than_candidates_are_refused() -> None:
-    strategy = preselection(evaluations_per_iteration=6)
+    strategy = preselection("global", evaluations_per_iteration=6)
     strategy.check(OptimizerDeclarations(2, 6, None))
     with pytest.raises(ConfigurationError, match="evaluates 6 .* only 3") as caught:
         strategy.check(OptimizerDeclarations(1, 3, None))
     assert caught.value.code is IssueCode.INCOMPATIBLE_COMPONENTS
 
 
-@pytest.mark.parametrize("name", ["screening_factor", "evaluations_per_iteration"])
-def test_number_below_one_is_refused(name: str) -> None:
-    with pytest.raises(ComponentError, match=f"{name} must be at least 1") as caught:
-        preselection(**{name: 0})
+@pytest.mark.parametrize(
+    "selection,parameters,message",
+    [
+        ("per_group", {"screening_factor": 0}, "screening_factor must be at least 1"),
+        ("global", {"evaluations_per_iteration": 0}, "must be at least 1"),
+        ("global", {}, "is needed for the selection 'global'"),
+        ("per_group", {"evaluations_per_iteration": 2}, "cannot be set"),
+    ],
+)
+def test_wrong_parameters_are_refused(
+    selection: str, parameters: dict[str, int], message: str
+) -> None:
+    with pytest.raises(ComponentError, match=message) as caught:
+        preselection(selection, **parameters)
     assert caught.value.code is IssueCode.INVALID_COMPONENT_PARAMETERS
