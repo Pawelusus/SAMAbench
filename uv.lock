@@ -2974,7 +2974,7 @@ requires-dist = [
     { name = "scikit-learn", specifier = ">=1.9.1" },
     { name = "scipy", specifier = ">=1.17.1" },
     { name = "seaborn", marker = "extra == 'plots'", specifier = ">=0.13.2" },
-    { name = "tabicl", marker = "extra == 'surrogates'", specifier = ">=2.2.0" },
+    { name = "tabicl", marker = "extra == 'surrogates'", specifier = "==2.2.0" },
     { name = "tabpfn", marker = "extra == 'surrogates'", specifier = "==10.5.0" },
     { name = "threadpoolctl", specifier = ">=3.7.0" },
     { name = "typer", specifier = ">=0.27.3" },
