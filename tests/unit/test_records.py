@@ -47,19 +47,26 @@ def test_prediction_lines(tmp_path: Path) -> None:
         position=0,
         candidate=float_vector([0.5, 1.25], "the candidate"),
         predicted_fitness=1.5,
+        predicted_score=None,
         surrogate_update_index=0,
         evaluation_id=21,
     )
-    path = tmp_path / "predictions.jsonl"
-    PredictionWriter(path).append(
-        [measured, replace(measured, prediction_id=2, position=1, evaluation_id=None)]
+    scored = replace(
+        measured,
+        prediction_id=2,
+        position=1,
+        predicted_fitness=None,
+        predicted_score=0.75,
+        evaluation_id=None,
     )
+    path = tmp_path / "predictions.jsonl"
+    PredictionWriter(path).append([measured, scored])
     assert path.read_text(encoding="utf-8") == (
         '{"candidate":[0.5,1.25],"evaluation_id":21,"generation":1,"iteration":2,'
-        '"position":0,"predicted_fitness":1.5,"prediction_id":1,'
+        '"position":0,"predicted_fitness":1.5,"predicted_score":null,"prediction_id":1,'
         '"surrogate_update_index":0}\n'
         '{"candidate":[0.5,1.25],"evaluation_id":null,"generation":1,"iteration":2,'
-        '"position":1,"predicted_fitness":1.5,"prediction_id":2,'
+        '"position":1,"predicted_fitness":null,"predicted_score":0.75,"prediction_id":2,'
         '"surrogate_update_index":0}\n'
     )
 

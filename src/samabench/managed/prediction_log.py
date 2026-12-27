@@ -26,6 +26,8 @@ class PredictionLog:
         candidates: FloatMatrix,
         predictions: FloatVector,
         surrogate_update_index: int,
+        *,
+        are_scores: bool,
     ) -> None:
         """Keep the predictions of one generation.
 
@@ -33,9 +35,10 @@ class PredictionLog:
             iteration: The current iteration, from 1.
             generation: The number of the generation within the iteration, from 1.
             candidates: The candidates of the generation, one per row, read-only.
-            predictions: The predicted fitness of each candidate.
+            predictions: The predicted fitness of each candidate, or its score.
             surrogate_update_index: The ``update_index`` of the fit that produced the
                 model.
+            are_scores: Whether the predictions are scores.
         """
         first_id = self._written + len(self._records) + 1
         self._records.extend(
@@ -45,7 +48,8 @@ class PredictionLog:
                 generation=generation,
                 position=position,
                 candidate=candidate,
-                predicted_fitness=float(predictions[position]),
+                predicted_fitness=None if are_scores else float(predictions[position]),
+                predicted_score=float(predictions[position]) if are_scores else None,
                 surrogate_update_index=surrogate_update_index,
                 evaluation_id=None,
             )
