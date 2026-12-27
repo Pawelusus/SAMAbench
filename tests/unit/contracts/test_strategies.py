@@ -10,15 +10,20 @@ from samabench.core.strategy import (
     RunState,
 )
 from samabench.registry.builtins import strategies
-from tests.unit.contracts.checks import check_file_names, every_component
+from tests.unit.contracts.checks import (
+    build,
+    check_file_names,
+    every_component,
+    example_space,
+)
 
 EVERY_STRATEGY = pytest.mark.parametrize("name", every_component(strategies))
 ARCHIVE = ArchiveView(np.zeros((2, 2)), np.zeros(2), np.array([1, 2]))
 
 
-def build(name: str) -> tuple[ModelManagementStrategy, OptimizerDeclarations]:
+def build_both(name: str) -> tuple[ModelManagementStrategy, OptimizerDeclarations]:
     """Build a strategy from its example, and an optimizer's declarations for it."""
-    strategy = strategies.create(name, strategies.registration(name).example)
+    strategy = build(strategies, name, example_space())
     count, _ = strategy.ask_count(4)
     return strategy, OptimizerDeclarations(4, count or 4, None)
 
@@ -29,14 +34,14 @@ def test_every_file_registers_one_strategy_under_its_own_name() -> None:
 
 @EVERY_STRATEGY
 def test_strategy_accepts_an_optimizer_that_can_do_what_it_asks(name: str) -> None:
-    strategy, declarations = build(name)
+    strategy, declarations = build_both(name)
     assert strategy.identity == name
     strategy.check(declarations)
 
 
 @EVERY_STRATEGY
 def test_strategy_selects_as_many_different_rows_as_it_requires(name: str) -> None:
-    strategy, declarations = build(name)
+    strategy, declarations = build_both(name)
     count = declarations.rows_per_ask
     required = strategy.required_evaluations(RunState(2, 50, declarations, ARCHIVE))
     predictions = np.arange(count, 0.0, -1) if strategy.uses_surrogate else None
