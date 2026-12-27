@@ -5,6 +5,7 @@ import pytest
 
 from samabench.core.arrays import FloatMatrix
 from samabench.core.search_space import SearchSpace
+from samabench.errors import ComponentError, IssueCode
 from samabench.registry.builtins import optimizers
 from samabench.spaces.continuous_space import ContinuousSpace
 
@@ -38,6 +39,24 @@ def is_in(rows: FloatMatrix, others: FloatMatrix) -> Any:
 def first_variables(optimizer: Any) -> list[float]:
     """List the population of an optimizer that proposes only copies."""
     return sorted(optimizer.ask()[:, 0].tolist())
+
+
+@pytest.mark.parametrize(
+    "name,value",
+    [
+        ("population_size", 1),
+        ("crossover_fraction", -0.1),
+        ("crossover_fraction", 1.1),
+        ("blend_gamma", -0.1),
+        ("gene_mutation_rate", -0.1),
+        ("gene_mutation_rate", 1.1),
+    ],
+)
+def test_setting_outside_its_range_is_refused(name: str, value: float) -> None:
+    rng = np.random.default_rng(1)
+    with pytest.raises(ComponentError, match=f"{name} must be") as caught:
+        optimizers.create("genetic_algorithm", {name: value}, space=SPACE, rng=rng)
+    assert caught.value.code is IssueCode.INVALID_COMPONENT_PARAMETERS
 
 
 @pytest.mark.parametrize(

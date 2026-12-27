@@ -169,7 +169,18 @@ def create_genetic_algorithm(
             parents, as a share of that range, at least 0.
         gene_mutation_rate: How likely each variable of a mutated child is to get a new
             value, from 0 to 1.
+
+    Raises:
+        ValueError: If a value is outside its range.
     """
+    if population_size < 2:
+        raise ValueError("population_size must be at least 2")
+    if not 0 <= crossover_fraction <= 1:
+        raise ValueError("crossover_fraction must be from 0 to 1")
+    if blend_gamma < 0:
+        raise ValueError("blend_gamma must be at least 0")
+    if not 0 <= gene_mutation_rate <= 1:
+        raise ValueError("gene_mutation_rate must be from 0 to 1")
     return GeneticAlgorithm(
         space,
         rng,
