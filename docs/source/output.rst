@@ -276,13 +276,30 @@ Field                               Content
 ``software.python``                 Version and kind of Python.
 ``software.packages``               The version of every installed package, SAMAbench
                                     included.
-``surrogate``                       ``null`` without a surrogate.
+``surrogate``                       Which model the surrogate is, as shown below.
+                                    ``null`` without a surrogate.
 ``hardware``                        Operating system and its kernel, model and number of
                                     processors. ``gpu`` is always ``null`` for now.
 ``threads``                         The variables that limit the threads, ``null`` where
                                     not set, and in ``blas`` the libraries that calculate
                                     with matrices, each with its number of threads.
 =================================== =====================================================
+
+For ``rbf``, for example, ``surrogate`` holds:
+
+.. code-block:: json
+
+   {"family": "rbf", "model_id": "cubic", "revision": "1.18.1", "backend": "scipy",
+    "device": "cpu", "precision": "float64", "uses_in_context_learning": false}
+
+``family``, ``model_id``, ``revision``
+   The kind of model, the exact model and its version. For ``rbf``, these are the shape of
+   its functions and the version of SciPy.
+``backend``, ``device``, ``precision``
+   The library that calculates, the hardware it uses, and the kind of numbers.
+``uses_in_context_learning``
+   Whether the model stores the measurements and reads them at every prediction, instead of
+   being trained on them.
 
 Each role has random numbers of its own. If two configs differ only in their optimizer, for
 example, both start with the same initial design.
