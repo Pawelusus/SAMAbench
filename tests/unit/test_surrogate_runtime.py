@@ -90,7 +90,7 @@ def test_invalid_predictions_are_refused(
         SurrogateRuntime(MeanSurrogate()).predict(X)
 
 
-@pytest.mark.parametrize("method", ["fit", "predict"])
+@pytest.mark.parametrize("method", ["unusable_rows", "fit", "predict"])
 def test_error_of_the_surrogate_is_a_component_error(
     method: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -100,5 +100,6 @@ def test_error_of_the_surrogate_is_a_component_error(
     monkeypatch.setattr(MeanSurrogate, method, fail)
     runtime = SurrogateRuntime(MeanSurrogate())
     with pytest.raises(ComponentError, match=f"the surrogate's {method} raised"):
+        runtime.unusable_rows(X)
         runtime.fit(X, Y)
         runtime.predict(X)

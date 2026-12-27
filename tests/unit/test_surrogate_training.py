@@ -13,6 +13,7 @@ from samabench.core.constants import (
     TargetNormalization,
 )
 from samabench.core.records import SurrogateUpdateRecord
+from samabench.core.run_writer import SurrogateFits
 from samabench.core.surrogate import SurrogateModel
 from samabench.core.training import UpdateDecision
 from samabench.errors import ComponentError, ContractError
@@ -24,7 +25,7 @@ from samabench.registry.builtins import (
     spaces,
     training_strategies,
 )
-from tests.doubles import MeanICL, MeanSurrogate
+from tests.doubles import MeanICL, MeanSurrogate, RefusingSurrogate
 
 NOTHING = Normalization(FeatureNormalization.IDENTITY, TargetNormalization.IDENTITY)
 BOTH = Normalization(FeatureNormalization.UNIT_CUBE, TargetNormalization.STANDARD)
@@ -158,6 +159,66 @@ def test_scaling_stays_the_same_until_the_next_fit() -> None:
     fit(control, 3)
     assert control.update_if_due(view(5), 2, CANDIDATES) is None
     assert control.predict(CANDIDATES) == pytest.approx([20])
+
+
+def test_skipped_fit_is_recorded_and_keeps_the_previous_model() -> None:
+    model = RefusingSurrogate({2})
+    control = controller(model, normalization=BOTH)
+    fit(control, 3)
+    before = control.predict(CANDIDATES)
+    message = "iteration 6: surrogate not refitted, .* rows on a line"
+    with pytest.warns(UserWarning, match=message):
+        skipped = fit(control, 9, completed=5)
+    assert model.offered[1][:, 0].tolist() == pytest.approx(np.arange(1, 10) / 100)
+    assert len(model.fits) == 1
+    assert control.predict(CANDIDATES) == before == pytest.approx([20])
+    fitted = fit(controller(MeanSurrogate(), normalization=BOTH), 9, completed=5)
+    assert skipped == replace(
+        fitted,
+        update_index=None,
+        mode=SurrogateUpdateMode.SKIPPED,
+        reason=SurrogateUpdateReason.EVERY_ITERATION,
+        skip_cause="rows on a line",
+        targets=None,
+        fit_seconds=None,
+    )
+
+
+@pytest.mark.filterwarnings("ignore:.*surrogate not refitted")
+def test_skipped_fits_are_counted() -> None:
+    control = controller(RefusingSurrogate({2, 4, 5, 7}))
+    records = [fit(control, count) for count in range(1, 9)]
+    indexes = [record.update_index for record in records]
+    assert indexes == [0, None, 1, None, None, 2, None, 3]
+    assert control.surrogate_fits == SurrogateFits(4, 4, 2)
+
+
+@pytest.mark.filterwarnings("ignore:.*surrogate not refitted")
+@pytest.mark.parametrize(
+    "training,every", [("periodic_evaluations", 6), ("periodic_iterations", 3)]
+)
+def test_skipped_fit_is_tried_again_in_the_next_iteration(
+    training: str, every: int
+) -> None:
+    """Every iteration completes with two new measurements."""
+    control = controller(RefusingSurrogate({2, 3}), training, every=every)
+    modes = {}
+    for completed in range(1, 10):
+        record = control.update_if_due(view(2 * completed), completed, CANDIDATES)
+        if record is not None:
+            modes[completed] = str(record.mode)
+    assert modes == {
+        1: "initial_fit",
+        4: "skipped",
+        5: "skipped",
+        6: "refit",
+        9: "refit",
+    }
+
+
+def test_first_fit_cannot_be_skipped() -> None:
+    with pytest.raises(ComponentError, match="first fit impossible: rows on a line"):
+        fit(controller(RefusingSurrogate({1})), 3)
 
 
 def test_hash_identifies_the_measurements() -> None:

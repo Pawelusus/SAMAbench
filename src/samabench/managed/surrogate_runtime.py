@@ -51,6 +51,24 @@ class SurrogateRuntime:
         """How long all fits and all predictions have taken so far."""
         return SurrogateSeconds(self._fit_seconds, self._predict_seconds)
 
+    def unusable_rows(self, X: FloatMatrix) -> str | None:
+        """Ask the surrogate whether it can be fitted to these rows.
+
+        Args:
+            X: The features of the measured candidates, one row per candidate.
+
+        Returns:
+            Why it cannot, or ``None`` if it can.
+
+        Raises:
+            ComponentError: If the surrogate raises an error.
+            ContractError: If the rows are not finite, or there are fewer or more of
+                them than the surrogate can use.
+        """
+        rows = self._training_rows(X)
+        with component_errors("the surrogate's unusable_rows"):
+            return self._model.unusable_rows(rows)
+
     def fit(self, X: FloatMatrix, y: FloatVector) -> float:
         """Fit the surrogate.
 
