@@ -141,6 +141,20 @@ Strategies
    candidate, as with ``baseline``. ``random_search`` has no groups, so it works only with
    ``global``.
 
+``generation_based``
+   The optimizer works with predictions for some generations, and then all candidates of one
+   generation are evaluated. This repeats until the budget is used up.
+
+   ``controlled_every``
+      One in this many generations is evaluated, at least 1. With 3, two generations receive
+      only predictions before each evaluated one. With 1, every generation is evaluated, as
+      with ``baseline``.
+
+   The generations from one evaluation to the next form one iteration, which
+   :ref:`prediction-generations` describes. They cost no evaluations, but the optimizer can
+   move far away from the measured candidates in the meantime, where predictions are often
+   wrong.
+
 
 Surrogates
 ----------
