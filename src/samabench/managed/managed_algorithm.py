@@ -5,8 +5,10 @@ from collections.abc import Sequence
 import numpy as np
 
 from samabench.archive.measured import MeasuredArchive
+from samabench.core.archive_view import ArchiveView
 from samabench.core.arrays import (
     FloatMatrix,
+    FloatVector,
     IntVector,
     float_matrix,
     int_vector,
@@ -28,6 +30,7 @@ from samabench.core.strategy import (
 )
 from samabench.errors import ContractError, IssueCode, component_errors
 from samabench.managed.evaluation import evaluate_candidates
+from samabench.managed.training_controller import SurrogateTrainingController
 
 
 class ManagedAlgorithm:
@@ -41,11 +44,13 @@ class ManagedAlgorithm:
         space: The search space that all components share.
         initial_design: Chooses the candidates of the first iteration.
         optimizer: Proposes the candidates of all later iterations.
-        strategy: Decides which of these candidates are evaluated. It has to work without
-            a surrogate.
+        strategy: Decides which of these candidates are evaluated. It gets predictions
+            only if there is a training controller.
         declarations: What is known about the optimizer.
         evaluation_budget: The most objective evaluations the run may make, at least the
             size of the initial design.
+        training_controller: Looks after the surrogate, or ``None`` for a run without
+            one.
     """
 
     def __init__(
@@ -58,6 +63,7 @@ class ManagedAlgorithm:
         strategy: ModelManagementStrategy,
         declarations: OptimizerDeclarations,
         evaluation_budget: int,
+        training_controller: SurrogateTrainingController | None = None,
     ) -> None:
         self._problem = problem
         self._space = space
@@ -66,6 +72,7 @@ class ManagedAlgorithm:
         self._strategy = strategy
         self._declarations = declarations
         self._evaluation_budget = evaluation_budget
+        self._training_controller = training_controller
         self._archive = MeasuredArchive(problem.objective_direction)
         self._started = False
         self._completed_iterations = 0
@@ -74,14 +81,15 @@ class ManagedAlgorithm:
     @property
     def status(self) -> RunStatus:
         """The progress so far. It can also be read after a failure."""
+        controller = self._training_controller
         return RunStatus(
             completed_iterations=self._completed_iterations,
             objective_evaluations=self._archive.count,
             evaluation_budget=self._evaluation_budget,
             best=self._archive.best,
             optimizer_diagnostics=self._diagnostics,
-            surrogate_fits=None,
-            surrogate_seconds=None,
+            surrogate_fits=controller.surrogate_fits if controller else None,
+            surrogate_seconds=controller.surrogate_seconds if controller else None,
         )
 
     def run(self, writer: RunWriter) -> StopReason:
@@ -91,8 +99,8 @@ class ManagedAlgorithm:
         few evaluations can stay unused.
 
         Args:
-            writer: Receives each measurement as soon as it is made, and the status
-                after each iteration.
+            writer: Receives each measurement as soon as it is made, each fit of the
+                surrogate, and the status after each iteration.
 
         Returns:
             Why the run ended.
@@ -134,7 +142,7 @@ class ManagedAlgorithm:
         """Do one later iteration, if the budget allows it.
 
         Args:
-            writer: Receives the measurements and the status.
+            writer: Receives the measurements, the fit of the surrogate and the status.
 
         Returns:
             Whether the iteration was done.
@@ -153,11 +161,12 @@ class ManagedAlgorithm:
         if required > remaining:
             return False
         rows = self._ask()
+        self._update_surrogate(archive_view, rows, writer)
         view = GenerationView(
             iteration=iteration,
             generation=1,
             rows=rows,
-            predictions=None,
+            predictions=self._predict(rows),
             groups=self._groups(len(rows)),
             remaining_budget=remaining,
             archive_view=archive_view,
@@ -184,6 +193,37 @@ class ManagedAlgorithm:
             else:
                 proposed = self._optimizer.ask(count)
         return self._checked(proposed, count, "the optimizer's proposal")
+
+    def _update_surrogate(
+        self, archive_view: ArchiveView, rows: FloatMatrix, writer: RunWriter
+    ) -> None:
+        """Fit the surrogate, if there is one and a fit is due.
+
+        Args:
+            archive_view: All measurements made so far.
+            rows: The candidates that are predicted next.
+            writer: Receives the record of the fit, also if it was skipped.
+        """
+        if self._training_controller is None:
+            return
+        record = self._training_controller.update_if_due(
+            archive_view, self._completed_iterations, rows
+        )
+        if record is not None:
+            writer.surrogate_update(record)
+
+    def _predict(self, rows: FloatMatrix) -> FloatVector | None:
+        """Predict the fitness of candidates.
+
+        Args:
+            rows: One candidate per row.
+
+        Returns:
+            The predicted fitness of each candidate, or ``None`` without a surrogate.
+        """
+        if self._training_controller is None:
+            return None
+        return self._training_controller.predict(rows)
 
     def _groups(self, count: int) -> tuple[IntVector, IntVector] | None:
         """Ask the optimizer which of its last candidates belong together.
