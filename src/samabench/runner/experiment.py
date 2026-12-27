@@ -5,6 +5,7 @@ from pathlib import Path
 
 from samabench.config.model import AppConfig
 from samabench.core.run_writer import RunStatus, SurrogateFits
+from samabench.core.surrogate import SurrogateMetadata
 from samabench.errors import (
     ConfigurationError,
     IssueCode,
@@ -110,14 +111,14 @@ class Runner:
             snapshot_interval=experiment.snapshot_interval,
         )
         _check_output_folder(out)
-        if parts.surrogate is not None:
-            # This can take long, so it comes after everything that can refuse the run.
-            with component_errors("the surrogate's prepare"):
-                parts.surrogate.model.prepare()
+        # This can take long, so it comes after everything that can refuse the run.
+        surrogate = self._prepare_surrogate()
         _claim_output_folder(out)
         try:
             atomic_json(out / "resolved-config.json", parts.resolved_config)
-            provenance = collect_provenance(parts.resolved_config, parts.streams)
+            provenance = collect_provenance(
+                parts.resolved_config, parts.streams, surrogate
+            )
             atomic_json(out / "provenance.json", provenance)
             stop_reason = algorithm.run(writer)
             complete_provenance(out)
@@ -126,6 +127,23 @@ class Runner:
             _report_failure(error, out, writer, algorithm.status)
             raise
         return self._summary(algorithm.status)
+
+    def _prepare_surrogate(self) -> SurrogateMetadata | None:
+        """Get the surrogate ready to be fitted.
+
+        Returns:
+            Which model it is, or ``None`` for a run without a surrogate.
+
+        Raises:
+            ComponentError: If the surrogate raises an error.
+        """
+        surrogate = self._parts.surrogate
+        if surrogate is None:
+            return None
+        with component_errors("the surrogate's prepare"):
+            surrogate.model.prepare()
+        with component_errors("the surrogate's metadata"):
+            return surrogate.model.metadata
 
     def _training_controller(self) -> SurrogateTrainingController | None:
         """Build what looks after the surrogate, or ``None`` for a run without one."""
