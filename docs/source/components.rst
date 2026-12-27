@@ -107,17 +107,25 @@ Strategies
    Every proposed candidate gets an objective evaluation. It uses no surrogate and has no
    parameters.
 
+``individual_based``
+   The surrogate predicts the fitness of all proposed candidates, and only those with the
+   best predictions are evaluated. The optimizer is told about all of them: the measured
+   fitness of the evaluated ones, and the predicted fitness of the others.
+
+   ``evaluations_per_iteration``
+      The number of candidates to evaluate in each iteration. At least 1, and at most as
+      many as the optimizer proposes.
+
+   With fewer evaluations per iteration, the same budget lasts for more iterations. In
+   return, the optimizer relies more on predictions, which can be wrong.
+
 
 Surrogates
 ----------
 
-.. note::
-
-   Surrogates cannot be configured yet, so for now no config can choose a surrogate, a
-   training strategy or archive management.
-
 A surrogate is a model that predicts how good a candidate is. It learns from the
-measurements. :doc:`surrogates` explains how a run uses it.
+measurements. :doc:`surrogates` explains how a run uses it, and :doc:`configuration` shows a
+config with one.
 
 ``rbf``
    Draws a smooth function through all measured values: a linear function plus one term for

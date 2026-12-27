@@ -1,13 +1,11 @@
 How a run uses a surrogate
 ==========================
 
-.. note::
-
-   No config can choose a surrogate yet. For now, only Python code can add one to a run,
-   with the argument ``training_controller`` of ``ManagedAlgorithm``.
-
 A surrogate predicts the fitness of candidates, so that a strategy can choose which of them
-are worth an evaluation. Each iteration after the initial design then has these steps:
+are worth an evaluation. :doc:`configuration` shows a config with a surrogate.
+
+Before the run writes its first file, the surrogate gets ready. ``tabpfn``, for example,
+loads its weights. Each iteration after the initial design then has these steps:
 
 #. The strategy says how many evaluations the iteration needs.
 #. The optimizer proposes a generation of candidates.
