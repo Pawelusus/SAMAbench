@@ -22,11 +22,11 @@ When the run is complete, the command prints a summary:
      "completed_iterations": 9,
      "objective_evaluations": 100,
      "evaluation_budget": 100,
-     "best_evaluation_id": 65,
-     "best_objective": 0.26576340840786017,
+     "best_evaluation_id": 58,
+     "best_objective": 0.4636898536057892,
      "best_candidate": [
-       -0.17920831165005602,
-       -0.48337127494649135
+       -0.5530181036508139,
+       0.3973170404604449
      ],
      "surrogate_fits": null
    }
