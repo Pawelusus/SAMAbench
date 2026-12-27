@@ -39,10 +39,12 @@ def test_strategy_selects_as_many_different_rows_as_it_requires(name: str) -> No
     strategy, declarations = build(name)
     count = declarations.rows_per_ask
     required = strategy.required_evaluations(RunState(2, 50, declarations, ARCHIVE))
+    predictions = np.arange(count, 0.0, -1) if strategy.uses_surrogate else None
     selection = strategy.select(
-        GenerationView(2, 1, np.zeros((count, 2)), None, None, 50, ARCHIVE)
+        GenerationView(2, 1, np.zeros((count, 2)), predictions, None, 50, ARCHIVE)
     )
     assert required >= 1
     assert len(set(selection.evaluate.tolist())) == len(selection.evaluate) == required
     assert set(selection.evaluate.tolist()) <= set(range(count))
-    assert selection.tell is not TellRule.ALL_ROWS or required == count
+    if predictions is None and selection.tell is TellRule.ALL_ROWS:
+        assert required == count  # nothing else is known about the other rows
