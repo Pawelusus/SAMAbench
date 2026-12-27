@@ -7,6 +7,8 @@ from samabench.config.loader import load_config
 from samabench.runner.build import build_components
 from samabench.runner.experiment import Runner
 
+EXAMPLES = Path(__file__).parents[1] / "examples"
+
 # The sections that turn a config into one with a surrogate.
 WITH_SURROGATE: dict[str, Any] = {
     "strategy": {
@@ -52,6 +54,13 @@ def config(
     }
     path.write_text(json.dumps(d))
     return d
+
+
+def example(name: str, out: Path) -> dict[str, Any]:
+    """Read an example config, but let it write to another folder."""
+    data: dict[str, Any] = json.loads((EXAMPLES / f"{name}.json").read_text())
+    data["experiment"]["output_dir"] = str(out)
+    return data
 
 
 def make_runner(folder: Path, problem: Any, **settings: Any) -> tuple[Runner, Path]:

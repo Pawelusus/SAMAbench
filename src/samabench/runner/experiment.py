@@ -10,8 +10,11 @@ from samabench.errors import (
     IssueCode,
     OutputError,
     SAMAbenchError,
+    component_errors,
 )
 from samabench.managed.managed_algorithm import ManagedAlgorithm
+from samabench.managed.surrogate_runtime import SurrogateRuntime
+from samabench.managed.training_controller import SurrogateTrainingController
 from samabench.output.atomic import atomic_json
 from samabench.output.writers import FileRunWriter
 from samabench.runner.build import RunComponents
@@ -85,6 +88,7 @@ class Runner:
         Raises:
             ConfigurationError: If the components do not fit together or the folder is
                 in use. No file is written then.
+            ComponentError: If the surrogate cannot get ready. No file is written then.
             SAMAbenchError: If the run fails, after ``failed.json`` is written.
         """
         experiment, parts = self._config.experiment, self._parts
@@ -97,6 +101,7 @@ class Runner:
             strategy=parts.strategy,
             declarations=declarations,
             evaluation_budget=experiment.evaluation_budget,
+            training_controller=self._training_controller(),
         )
         out = experiment.output_dir
         writer = FileRunWriter(
@@ -104,6 +109,11 @@ class Runner:
             experiment=self._description(),
             snapshot_interval=experiment.snapshot_interval,
         )
+        _check_output_folder(out)
+        if parts.surrogate is not None:
+            # This can take long, so it comes after everything that can refuse the run.
+            with component_errors("the surrogate's prepare"):
+                parts.surrogate.model.prepare()
         _claim_output_folder(out)
         try:
             atomic_json(out / "resolved-config.json", parts.resolved_config)
@@ -116,6 +126,20 @@ class Runner:
             _report_failure(error, out, writer, algorithm.status)
             raise
         return self._summary(algorithm.status)
+
+    def _training_controller(self) -> SurrogateTrainingController | None:
+        """Build what looks after the surrogate, or ``None`` for a run without one."""
+        surrogate = self._parts.surrogate
+        if surrogate is None:
+            return None
+        return SurrogateTrainingController(
+            runtime=SurrogateRuntime(surrogate.model),
+            training_strategy=surrogate.training_strategy,
+            archive_management=surrogate.archive_management,
+            space=self._parts.space,
+            normalization=surrogate.normalization,
+            evaluation_budget=self._config.experiment.evaluation_budget,
+        )
 
     def _description(self) -> dict[str, object]:
         """Say what the run is about, for its reports.
@@ -157,6 +181,24 @@ class Runner:
         )
 
 
+def _check_output_folder(out: Path) -> None:
+    """Refuse an output folder that already holds the files of a run.
+
+    Args:
+        out: The folder. It does not have to exist.
+
+    Raises:
+        ConfigurationError: If it holds such files.
+        OutputError: If it cannot be read.
+    """
+    try:
+        used = [name for name in RUN_FILES if (out / name).exists()]
+    except OSError as exc:
+        raise _unusable(out, exc) from exc
+    if used:
+        raise _in_use(out, used)
+
+
 def _claim_output_folder(out: Path) -> None:
     """Reserve the output folder for this run.
 
@@ -164,29 +206,45 @@ def _claim_output_folder(out: Path) -> None:
         out: The folder. It is created if it is missing.
 
     Raises:
-        ConfigurationError: If it already holds the files of a run.
+        ConfigurationError: If another run has claimed it in the meantime.
         OutputError: If it cannot be created.
     """
     try:
-        used = [name for name in RUN_FILES if (out / name).exists()]
-        if not used:
-            out.mkdir(parents=True, exist_ok=True)
-            try:
-                # Of two runs that start together, only one can create this file.
-                with (out / "evaluations.jsonl").open("x"):
-                    pass
-            except FileExistsError:
-                used = ["evaluations.jsonl"]
+        out.mkdir(parents=True, exist_ok=True)
+        try:
+            # Of two runs that start together, only one can create this file.
+            with (out / "evaluations.jsonl").open("x"):
+                pass
+        except FileExistsError:
+            raise _in_use(out, ["evaluations.jsonl"]) from None
     except OSError as exc:
-        raise OutputError(
-            IssueCode.OUTPUT_ERROR, f"cannot create output folder {out}: {exc}"
-        ) from exc
-    if used:
-        raise ConfigurationError(
-            IssueCode.INVALID_OUTPUT_CONFIGURATION,
-            f"output folder {out} already holds the files of a run "
-            f"({', '.join(used)}); choose another folder",
-        )
+        raise _unusable(out, exc) from exc
+
+
+def _in_use(out: Path, files: list[str]) -> ConfigurationError:
+    """Build the error for a folder that another run uses.
+
+    Args:
+        out: The folder.
+        files: The files of that run.
+    """
+    return ConfigurationError(
+        IssueCode.INVALID_OUTPUT_CONFIGURATION,
+        f"output folder {out} already holds the files of a run "
+        f"({', '.join(files)}); choose another folder",
+    )
+
+
+def _unusable(out: Path, error: OSError) -> OutputError:
+    """Build the error for a folder that cannot be read or created.
+
+    Args:
+        out: The folder.
+        error: What the operating system reported.
+    """
+    return OutputError(
+        IssueCode.OUTPUT_ERROR, f"cannot use output folder {out}: {error}"
+    )
 
 
 def _report_failure(
