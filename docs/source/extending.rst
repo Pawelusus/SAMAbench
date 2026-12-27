@@ -67,6 +67,9 @@ Archive management    ``ArchiveManagement`` in ``samabench.core.archive_manageme
 An optimizer can inherit from ``OptimizerBase``, which already has the parts that most
 optimizers do not need. The page :doc:`extending/adding_optimizers` has a complete example.
 
+A strategy says how many evaluations each iteration needs, and selects the candidates. The
+page :doc:`extending/adding_strategies` has a complete example.
+
 A surrogate has to inherit from ``SurrogateModel``. It needs ``metadata``, ``fit`` and
 ``predict``. If it cannot learn from every set of measurements, it also needs
 ``unusable_rows``, which says why. A model that stores the measurements and reads them
@@ -156,4 +159,5 @@ Guides
    :maxdepth: 1
 
    extending/adding_optimizers
+   extending/adding_strategies
    extending/adding_surrogates
