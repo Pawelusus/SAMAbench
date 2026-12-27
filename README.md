@@ -41,7 +41,7 @@ uv run samabench examples/sphere_random_search.json
 
 The command prints a summary. If the run fails, it prints an issue code and a message instead, and exits with code 2.
 
-The folder `examples/` has more configs. `sphere_ga_baseline.json` uses a genetic algorithm, and `sphere_ga_ib_rbf.json` adds a surrogate to it, so that only the most promising candidates are evaluated.
+The folder `examples/` has more configs. `sphere_ga_baseline.json` uses a genetic algorithm, and `sphere_ga_ib_rbf.json` adds a surrogate to it, so that only the most promising candidates are evaluated. In `sphere_ga_ps_rbf.json`, the genetic algorithm also proposes three times as many candidates for the surrogate to choose from.
 
 Two runs of the same config write identical `evaluations.jsonl` files on the same machine with the same software.
 

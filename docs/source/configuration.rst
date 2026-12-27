@@ -70,6 +70,9 @@ generation, and only the 5 best ones are evaluated:
 .. literalinclude:: ../../examples/sphere_ga_ib_rbf.json
    :language: json
 
+``sphere_ga_ps_rbf.json`` is the same experiment with another strategy, which lets the
+surrogate choose 10 of 30 candidates.
+
 ====================== ==================================================================
 Section                What it chooses
 ====================== ==================================================================
@@ -103,7 +106,8 @@ A config is checked before anything is evaluated or written. Nothing is guessed 
 converted: a misspelled key is an error, and so is ``"10"`` or ``true`` in place of a
 number. The components also have to fit together. The run refuses, for example, an initial
 design that is larger than the budget, a space with another number of variables than the
-problem, or a surrogate that needs more measurements than the initial design has.
+problem, a surrogate that needs more measurements than the initial design has, or a strategy
+that selects from groups of candidates with an optimizer that has none.
 
 The error starts with a code that names its kind:
 
