@@ -1,6 +1,7 @@
 """Fits the surrogate when it is due, and predicts with it."""
 
-from dataclasses import asdict
+import warnings
+from dataclasses import asdict, replace
 from hashlib import sha256
 
 from samabench.core.archive_management import ArchiveManagement, TrainingData
@@ -8,10 +9,15 @@ from samabench.core.archive_view import ArchiveView
 from samabench.core.arrays import FloatMatrix, FloatVector
 from samabench.core.constants import SurrogateUpdateMode, SurrogateUpdateReason
 from samabench.core.records import SurrogateUpdateRecord
-from samabench.core.run_writer import SurrogateSeconds
+from samabench.core.run_writer import SurrogateFits, SurrogateSeconds
 from samabench.core.search_space import SearchSpace
 from samabench.core.training import TrainingState, TrainingStrategy
-from samabench.errors import ContractError, IssueCode, component_errors
+from samabench.errors import (
+    ComponentError,
+    ContractError,
+    IssueCode,
+    component_errors,
+)
 from samabench.managed.normalization import FitnessScale, Normalization
 from samabench.managed.surrogate_runtime import SurrogateRuntime
 
@@ -48,9 +54,17 @@ class SurrogateTrainingController:
         self._normalization = normalization
         self._evaluation_budget = evaluation_budget
         self._fits = 0
+        self._skips = 0
+        self._skip_streak = 0
+        self._longest_skip_streak = 0
         self._scale: FitnessScale | None = None
         self._measurements_at_fit = 0
         self._iterations_at_fit = 0
+
+    @property
+    def surrogate_fits(self) -> SurrogateFits:
+        """How many fits were done and skipped so far."""
+        return SurrogateFits(self._fits, self._skips, self._longest_skip_streak)
 
     @property
     def surrogate_seconds(self) -> SurrogateSeconds:
@@ -62,16 +76,20 @@ class SurrogateTrainingController:
     ) -> SurrogateUpdateRecord | None:
         """Fit the surrogate, if the training strategy asks for it.
 
+        If the surrogate cannot use the selected measurements, the fit is skipped with a
+        warning. The previous model stays in use, and the fit stays due.
+
         Args:
             view: All measurements made so far.
             completed_iterations: Iterations the run has completed.
             reference: The candidates that the surrogate has to predict next.
 
         Returns:
-            The record of the fit, or ``None`` if none was due.
+            The record of the fit or of the skipped one, or ``None`` if none was due.
 
         Raises:
-            ComponentError: If a component raises an error.
+            ComponentError: If a component raises an error, or the surrogate cannot use
+                the measurements of its first fit.
             ContractError: If the first fit is not asked for, or archive management
                 selects a wrong number of measurements.
         """
@@ -79,28 +97,39 @@ class SurrogateTrainingController:
         if reason is None:
             return None
         data = self._select(view, reference)
-        scale = self._normalization.fitness_scale(data.fitness)
-        seconds = self._runtime.fit(
-            self._normalization.to_features(data.X, self._space),
-            scale.scale(data.fitness),
-        )
+        rows = self._normalization.to_features(data.X, self._space)
+        skip_cause = self._runtime.unusable_rows(rows)
+        # This describes a skipped fit; a fit that is done changes it below.
         record = SurrogateUpdateRecord(
-            update_index=self._fits,
+            update_index=None,
             iteration=completed_iterations + 1,
             completed_iterations=completed_iterations,
             objective_evaluations=len(view.X),
-            mode=self._mode(),
+            mode=SurrogateUpdateMode.SKIPPED,
             reason=reason,
-            skip_cause=None,
+            skip_cause=skip_cause,
             selected_rows=len(data.X),
             evaluation_ids=tuple(data.evaluation_ids.tolist()),
             data_hash=_data_hash(data),
             features=self._normalization.features,
+            targets=None,
+            fit_seconds=None,
+        )
+        if skip_cause is not None:
+            self._skip(record)
+            return record
+        scale = self._normalization.fitness_scale(data.fitness)
+        seconds = self._runtime.fit(rows, scale.scale(data.fitness))
+        record = replace(
+            record,
+            update_index=self._fits,
+            mode=self._mode(),
             targets=asdict(scale),
             fit_seconds=seconds,
         )
         self._scale = scale
         self._fits += 1
+        self._skip_streak = 0
         self._measurements_at_fit = len(view.X)
         self._iterations_at_fit = completed_iterations
         return record
@@ -171,6 +200,28 @@ class SurrogateTrainingController:
                 f"{expected}"
             )
         return data
+
+    def _skip(self, record: SurrogateUpdateRecord) -> None:
+        """Keep the previous model, count the skipped fit and warn about it.
+
+        Args:
+            record: The record of the skipped fit.
+
+        Raises:
+            ComponentError: If there is no previous model.
+        """
+        if self._scale is None:
+            raise ComponentError(
+                IssueCode.COMPONENT_ERROR, f"first fit impossible: {record.skip_cause}"
+            )
+        self._skips += 1
+        self._skip_streak += 1
+        self._longest_skip_streak = max(self._longest_skip_streak, self._skip_streak)
+        warnings.warn(
+            f"iteration {record.iteration}: surrogate not refitted, keeping the "
+            f"previous model: {record.skip_cause}",
+            stacklevel=3,
+        )
 
     def _mode(self) -> SurrogateUpdateMode:
         """Name what a fit does to the surrogate."""

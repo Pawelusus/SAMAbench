@@ -133,6 +133,19 @@ class MeanSurrogate(SurrogateModel):
         return np.full(len(X), self.fits[-1][1].mean())
 
 
+class RefusingSurrogate(MeanSurrogate):
+    """Cannot use the rows of some of the fits it is asked for."""
+
+    def __init__(self, refused: set[int]) -> None:
+        super().__init__()
+        self.refused = refused
+        self.offered: list[FloatMatrix] = []
+
+    def unusable_rows(self, X: FloatMatrix) -> str | None:
+        self.offered.append(X)
+        return "rows on a line" if len(self.offered) in self.refused else None
+
+
 class MeanICL(InContextSurrogateModel):
     """Does the same as ``MeanSurrogate``, but learns in context."""
 
