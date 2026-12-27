@@ -50,6 +50,8 @@ class GenerationView:
         generation: The number of the generation within the iteration, from 1.
         rows: The proposed candidates, one per row.
         predictions: The predicted fitness of each row, or ``None`` without a surrogate.
+            For a classification surrogate, it is the score of each row times -1, so only
+            the order counts. Lower is better in both cases.
         groups: The group number of each row and the quota of each group, or ``None`` if
             the optimizer does not group its candidates.
         remaining_budget: Objective evaluations the run may still make.
@@ -92,6 +94,14 @@ class ModelManagementStrategy(Protocol):
     @property
     def uses_surrogate(self) -> bool:
         """Whether the strategy needs predictions."""
+
+    @property
+    def accepts_scores(self) -> bool:
+        """Whether the order of the predictions is all the strategy needs.
+
+        It can then work with a classification surrogate. The optimizer must not be told
+        any prediction.
+        """
 
     @property
     def max_prediction_generations(self) -> int:

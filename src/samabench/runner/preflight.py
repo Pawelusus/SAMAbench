@@ -1,8 +1,12 @@
 """Checks that the components of a run fit together, before anything is evaluated."""
 
 from samabench.config.model import AppConfig
+from samabench.core.constants import TargetNormalization
 from samabench.core.strategy import OptimizerDeclarations
-from samabench.core.surrogate import InContextSurrogateModel
+from samabench.core.surrogate import (
+    ClassificationSurrogateModel,
+    InContextSurrogateModel,
+)
 from samabench.errors import ConfigurationError, IssueCode
 from samabench.runner.build import RunComponents
 
@@ -23,6 +27,7 @@ def check_components(config: AppConfig, parts: RunComponents) -> OptimizerDeclar
     """
     _check_space(config, parts)
     _check_surrogate_sections(config, parts)
+    _check_classification(config, parts)
     _check_initial_design(config, parts)
     _check_measurements(config, parts)
     optimizer = parts.optimizer
@@ -91,6 +96,33 @@ def _check_surrogate_sections(config: AppConfig, parts: RunComponents) -> None:
         raise _incompatible(
             f"the strategy {strategy.identity!r} uses no surrogate; remove these "
             f"sections from the config: {', '.join(given)}"
+        )
+
+
+def _check_classification(config: AppConfig, parts: RunComponents) -> None:
+    """Check that the rest of the run suits a classification surrogate.
+
+    Args:
+        config: The validated config.
+        parts: The components built from it.
+    """
+    surrogate, strategy = parts.surrogate, parts.strategy
+    if surrogate is None or config.surrogate is None:
+        return
+    if not isinstance(surrogate.model, ClassificationSurrogateModel):
+        return
+    name, targets = config.surrogate.name, surrogate.normalization.targets
+    if not strategy.accepts_scores:
+        raise _incompatible(
+            f"the strategy {strategy.identity!r} needs predicted fitness values, but the "
+            f"surrogate {name!r} only returns scores; choose a strategy that works with "
+            "scores, such as 'preselection'"
+        )
+    if targets is not TargetNormalization.IDENTITY:
+        raise _incompatible(
+            f"normalization.targets is {targets.value!r}, but the surrogate {name!r} "
+            "learns only which measurements are good, not their fitness values; set it "
+            "to 'identity'"
         )
 
 

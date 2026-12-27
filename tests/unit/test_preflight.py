@@ -7,13 +7,13 @@ import pytest
 
 from samabench.config.model import parse_config
 from samabench.core.strategy import OptimizerDeclarations
-from samabench.core.surrogate import SurrogateModel
+from samabench.core.surrogate import BaseSurrogate
 from samabench.errors import ConfigurationError, IssueCode
 from samabench.problems.sphere import Sphere
 from samabench.runner.build import RunComponents, build_components
 from samabench.runner.preflight import check_components
 from samabench.strategies.baseline import Baseline
-from tests.doubles import MeanICL
+from tests.doubles import MeanICL, ScoringSurrogate
 from tests.helpers import WITH_SURROGATE, config
 
 
@@ -42,7 +42,7 @@ class Picky(Baseline):
 def check(
     folder: Path,
     sections: dict[str, Any] | None = None,
-    model: SurrogateModel | None = None,
+    model: BaseSurrogate | None = None,
     **swapped: Any,
 ) -> OptimizerDeclarations:
     """Check a config with a budget of 5, with some sections or components replaced."""
@@ -123,10 +123,28 @@ def with_surrogate(size: int, rule: str, **parameters: int) -> dict[str, Any]:
     }
 
 
+def with_scores(size: int) -> dict[str, Any]:
+    """Describe a run that suits a surrogate which returns scores."""
+    parameters = {
+        "screening_factor": 2,
+        "selection": "global",
+        "evaluations_per_iteration": 1,
+    }
+    return with_surrogate(size, "all_measurements") | {
+        "strategy": {"name": "preselection", "parameters": parameters},
+        "normalization": {"features": "unit_cube", "targets": "identity"},
+    }
+
+
 def test_surrogate_needs_a_large_enough_initial_design(tmp_path: Path) -> None:
     check(tmp_path, with_surrogate(3, "all_measurements"))
     message = refusal(tmp_path, with_surrogate(2, "all_measurements"))
     assert "has 2 candidates, but the surrogate 'rbf' needs at least 3" in message
+
+
+def test_classification_needs_a_good_and_a_bad_measurement(tmp_path: Path) -> None:
+    message = refusal(tmp_path, with_scores(1), model=ScoringSurrogate())
+    assert "needs at least 2 measurements" in message
 
 
 def test_archive_management_selects_enough_for_the_surrogate(tmp_path: Path) -> None:
@@ -143,6 +161,29 @@ def test_archive_management_does_not_select_more_than_the_context_holds(
     message = refusal(tmp_path, sections, model=MeanICL(capacity=4))
     assert "can select 5 measurements, but the surrogate" in message
     assert "takes at most 4" in message
+
+
+@pytest.mark.parametrize(
+    "strategy,parameters",
+    [
+        ("individual_based", {"evaluations_per_iteration": 1}),
+        ("generation_based", {"controlled_every": 2}),
+    ],
+)
+def test_strategy_that_needs_fitness_refuses_scores(
+    tmp_path: Path, strategy: str, parameters: dict[str, Any]
+) -> None:
+    chosen = {"strategy": {"name": strategy, "parameters": parameters}}
+    message = refusal(tmp_path, with_scores(2) | chosen, model=ScoringSurrogate())
+    assert f"the strategy '{strategy}' needs predicted fitness values" in message
+    assert "the surrogate 'rbf' only returns scores" in message
+
+
+def test_fitness_values_are_not_scaled_for_scores(tmp_path: Path) -> None:
+    check(tmp_path, with_scores(2), model=ScoringSurrogate())
+    scaled = {"normalization": WITH_SURROGATE["normalization"]}
+    message = refusal(tmp_path, with_scores(2) | scaled, model=ScoringSurrogate())
+    assert "normalization.targets is 'standard', but the surrogate 'rbf'" in message
 
 
 def test_strategy_gets_the_number_of_candidates_it_wants(tmp_path: Path) -> None:

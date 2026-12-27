@@ -25,6 +25,7 @@ class IndividualBased:
 
     identity = "individual_based"
     uses_surrogate = True
+    accepts_scores = False
     max_prediction_generations = 0
 
     def __init__(self, evaluations_per_iteration: int) -> None:
