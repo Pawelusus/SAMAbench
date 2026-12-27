@@ -31,7 +31,13 @@ def check_components(config: AppConfig, parts: RunComponents) -> OptimizerDeclar
         rows_per_ask=_rows_per_ask(parts),
         group_quota_total=optimizer.group_quota_total,
     )
-    parts.strategy.check(declarations)
+    try:
+        parts.strategy.check(declarations)
+    except ConfigurationError as error:
+        raise _incompatible(
+            f"the strategy {parts.strategy.identity!r} and the optimizer "
+            f"{optimizer.identity!r} do not fit together: {error}"
+        ) from error
     return declarations
 
 

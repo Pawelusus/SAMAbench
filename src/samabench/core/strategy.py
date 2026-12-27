@@ -115,7 +115,8 @@ class ModelManagementStrategy(Protocol):
             declarations: What is known about the optimizer.
 
         Raises:
-            ConfigurationError: With the code ``INCOMPATIBLE_COMPONENTS``.
+            ConfigurationError: With the code ``INCOMPATIBLE_COMPONENTS`` and the
+                reason. The names of both components are added to it.
         """
 
     def required_evaluations(self, state: RunState) -> int:

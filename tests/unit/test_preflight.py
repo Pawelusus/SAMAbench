@@ -165,4 +165,7 @@ def test_optimizer_that_cannot_propose_the_wanted_number(
 
 
 def test_strategy_can_refuse_an_optimizer(tmp_path: Path) -> None:
-    assert refusal(tmp_path, strategy=Picky()) == "needs groups"
+    assert refusal(tmp_path, strategy=Picky()) == (
+        "the strategy 'baseline' and the optimizer 'random_search' do not fit "
+        "together: needs groups"
+    )

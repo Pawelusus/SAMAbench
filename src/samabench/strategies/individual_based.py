@@ -53,9 +53,8 @@ class IndividualBased:
         if self._evaluations > declarations.rows_per_ask:
             raise ConfigurationError(
                 IssueCode.INCOMPATIBLE_COMPONENTS,
-                f"the strategy {self.identity!r} evaluates {self._evaluations} "
-                "candidates per iteration, but the optimizer proposes only "
-                f"{declarations.rows_per_ask}",
+                f"the strategy evaluates {self._evaluations} candidates per iteration, "
+                f"but the optimizer proposes only {declarations.rows_per_ask}",
             )
 
     def required_evaluations(self, state: RunState) -> int:
