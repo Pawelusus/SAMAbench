@@ -24,6 +24,7 @@ class GenerationBased:
 
     identity = "generation_based"
     uses_surrogate = True
+    accepts_scores = False
 
     def __init__(self, controlled_every: int) -> None:
         self.max_prediction_generations = controlled_every - 1

@@ -20,6 +20,7 @@ class Baseline:
 
     identity = "baseline"
     uses_surrogate = False
+    accepts_scores = False
     max_prediction_generations = 0
 
     def ask_count(self, batch_size: int) -> tuple[int | None, bool]:

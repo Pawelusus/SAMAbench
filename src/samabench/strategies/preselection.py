@@ -42,6 +42,7 @@ class Preselection:
 
     identity = "preselection"
     uses_surrogate = True
+    accepts_scores = True
     max_prediction_generations = 0
 
     def __init__(
