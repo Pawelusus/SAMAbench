@@ -57,3 +57,25 @@ class SurrogateUpdateReason(StrEnum):
     INITIALIZATION = "initialization"
     EVERY_ITERATION = "every_iteration"
     PERIODIC = "periodic"
+
+
+class FeatureNormalization(StrEnum):
+    """How candidates are described to the surrogate.
+
+    ``IDENTITY`` leaves them as they are. ``UNIT_CUBE`` uses the features of the search
+    space, where every variable of a continuous space ranges from 0 to 1.
+    """
+
+    IDENTITY = "identity"
+    UNIT_CUBE = "unit_cube"
+
+
+class TargetNormalization(StrEnum):
+    """How fitness values are scaled for the surrogate.
+
+    ``IDENTITY`` leaves them as they are. ``STANDARD`` subtracts the mean and divides by
+    the standard deviation.
+    """
+
+    IDENTITY = "identity"
+    STANDARD = "standard"
