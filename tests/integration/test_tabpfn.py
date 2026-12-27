@@ -1,3 +1,4 @@
+import dataclasses
 import hashlib
 import json
 import socket
@@ -18,19 +19,20 @@ from samabench.surrogates import tabpfn as adapter
 from tests.helpers import example
 from tests.unit.contracts.checks import check_surrogate
 
-WEIGHTS = b"the right weights"
+RIGHT_BYTES = b"the right weights"
 
 
 class FakeModelLoading:
     """Stands in for ``tabpfn.model_loading`` and never uses the network."""
 
     def __init__(self, folder: Path) -> None:
-        self.file = folder / adapter.WEIGHTS_FILE
-        self.offered: bytes | None = WEIGHTS
+        self.folder = folder
+        self.file = folder / adapter.WEIGHTS["fast"].file
+        self.offered: bytes | None = RIGHT_BYTES
         self.downloads: list[dict[str, object]] = []
 
     def get_cache_dir(self) -> Path:
-        return self.file.parent
+        return self.folder
 
     def download_model(self, to: Path, **options: object) -> object:
         self.downloads.append(options)
@@ -60,21 +62,23 @@ class FakeRegressor:
 
 @pytest.fixture
 def loading(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakeModelLoading:
-    """Replace TabPFN, installed or not, and expect ``WEIGHTS`` as its weight file."""
+    """Replace TabPFN, installed or not, and expect ``RIGHT_BYTES`` in its files."""
     fake = FakeModelLoading(tmp_path)
     modules: Any = sys.modules
-    versions = SimpleNamespace(ModelVersion=SimpleNamespace(V3_5="v3.5"))
+    versions = SimpleNamespace(ModelVersion=str)
     package = SimpleNamespace(TabPFNRegressor=FakeRegressor)
     monkeypatch.setitem(modules, "tabpfn", package)
     monkeypatch.setitem(modules, "tabpfn.constants", versions)
     monkeypatch.setitem(modules, "tabpfn.model_loading", fake)
-    fingerprint = hashlib.sha256(WEIGHTS).hexdigest()
-    monkeypatch.setattr(adapter, "WEIGHTS_SHA256", fingerprint)
+    fingerprint = hashlib.sha256(RIGHT_BYTES).hexdigest()
+    for name, weights in adapter.WEIGHTS.items():
+        expected = dataclasses.replace(weights, sha256=fingerprint)
+        monkeypatch.setitem(adapter.WEIGHTS, name, expected)
     return fake
 
 
-def create(seed: int = 1) -> Any:
-    return surrogates.create("tabpfn", {}, seed=seed)
+def create(seed: int = 1, **parameters: object) -> Any:
+    return surrogates.create("tabpfn", parameters, seed=seed)
 
 
 def test_run_without_the_package_ends_before_any_file_is_written(
@@ -99,7 +103,7 @@ def test_run_gives_the_model_its_own_seed(
 
 
 def test_weight_file_that_is_there_is_not_downloaded(loading: FakeModelLoading) -> None:
-    loading.file.write_bytes(WEIGHTS)
+    loading.file.write_bytes(RIGHT_BYTES)
     assert adapter.ensure_weights() == loading.file
     assert loading.downloads == []
 
@@ -108,7 +112,7 @@ def test_missing_weight_file_is_downloaded_once(loading: FakeModelLoading) -> No
     assert adapter.ensure_weights() == loading.file
     assert adapter.ensure_weights() == loading.file
     assert loading.downloads == [
-        {"version": "v3.5", "which": "regressor", "model_name": adapter.WEIGHTS_FILE}
+        {"version": "v3.5-fast", "which": "regressor", "model_name": loading.file.name}
     ]
 
 
@@ -133,16 +137,27 @@ def test_wrong_weight_file_is_refused(
     assert caught.value.code is IssueCode.COMPONENT_ERROR
 
 
-def test_model_is_built_from_the_checked_file(loading: FakeModelLoading) -> None:
-    surrogate = create(seed=7)
+@pytest.mark.parametrize(
+    ("parameters", "file", "version"),
+    [
+        ({}, "tabpfn-v3.5-fast-20260909.safetensors", "v3.5-fast"),
+        ({"model": "normal"}, "tabpfn-v3.5-20260909.safetensors", "v3.5"),
+    ],
+)
+def test_model_is_built_from_the_chosen_file(
+    loading: FakeModelLoading, parameters: dict[str, object], file: str, version: str
+) -> None:
+    surrogate = create(seed=7, **parameters)
     surrogate.prepare()
     assert surrogate._regressor.options == {
-        "version": "v3.5",
-        "model_path": loading.file,
+        "version": version,
+        "model_path": loading.folder / file,
         "device": "cpu",
         "random_state": 7,
     }
-    assert surrogate.metadata.revision == adapter.WEIGHTS_SHA256
+    assert [options["version"] for options in loading.downloads] == [version]
+    assert surrogate.metadata.model_id == file
+    assert surrogate.metadata.revision == hashlib.sha256(RIGHT_BYTES).hexdigest()
 
 
 def test_measurements_become_the_context(loading: FakeModelLoading) -> None:
@@ -167,7 +182,7 @@ def real_tabpfn(monkeypatch: pytest.MonkeyPatch) -> None:
     pytest.importorskip("tabpfn", reason="needs samabench[surrogates]")
     from tabpfn.model_loading import get_cache_dir
 
-    if not (Path(get_cache_dir()) / adapter.WEIGHTS_FILE).exists():
+    if not (Path(get_cache_dir()) / adapter.WEIGHTS["fast"].file).exists():
         pytest.skip("needs TabPFN's weight file, see the README")
 
     def refuse(*args: object) -> None:

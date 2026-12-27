@@ -1,6 +1,7 @@
 """The TabPFN surrogate, a trained model that learns in context."""
 
 import hashlib
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
@@ -11,9 +12,37 @@ from samabench.core.surrogate import InContextSurrogateModel, SurrogateMetadata
 from samabench.errors import ComponentError, IssueCode
 from samabench.registry.builtins import surrogates
 
-# The one model this version of SAMAbench uses, and the SHA-256 of its file.
-WEIGHTS_FILE = "tabpfn-v3.5-20260909.safetensors"
-WEIGHTS_SHA256 = "ece4d67eadfea42eb0e610df5189bea60cb7f31073d81e9c7a019b76eacf0be3"
+ModelName = Literal["fast", "normal"]
+
+
+@dataclass(frozen=True, slots=True)
+class Weights:
+    """The weights of one of TabPFN's models.
+
+    Args:
+        file: The name of the weight file.
+        sha256: The SHA-256 of the file.
+        version: TabPFN's own name for the model.
+    """
+
+    file: str
+    sha256: str
+    version: str
+
+
+# The models this version of SAMAbench can use.
+WEIGHTS: dict[ModelName, Weights] = {
+    "fast": Weights(
+        file="tabpfn-v3.5-fast-20260909.safetensors",
+        sha256="14e0b81285bca7a6d1ef121169f27f651f76dff49cad6c0b8779d5c836018550",
+        version="v3.5-fast",
+    ),
+    "normal": Weights(
+        file="tabpfn-v3.5-20260909.safetensors",
+        sha256="ece4d67eadfea42eb0e610df5189bea60cb7f31073d81e9c7a019b76eacf0be3",
+        version="v3.5",
+    ),
+}
 
 
 class TabPFN(InContextSurrogateModel):
@@ -24,21 +53,24 @@ class TabPFN(InContextSurrogateModel):
     Args:
         seed: The seed for TabPFN's random numbers.
         device: What the calculations run on.
+        model: Which of the two models it uses.
     """
 
-    def __init__(self, seed: int, device: Literal["cpu"]) -> None:
+    def __init__(self, seed: int, device: Literal["cpu"], model: ModelName) -> None:
         self._seed = seed
         self._device = device
+        self._model = model
         self._regressor: Any = None
         self._context_size = 0
 
     @property
     def metadata(self) -> SurrogateMetadata:
         """Which model it uses and how it is run."""
+        weights = WEIGHTS[self._model]
         return SurrogateMetadata(
             family="tabpfn",
-            model_id=WEIGHTS_FILE,
-            revision=WEIGHTS_SHA256,
+            model_id=weights.file,
+            revision=weights.sha256,
             backend="torch",
             device=self._device,
             precision="float32",
@@ -71,8 +103,8 @@ class TabPFN(InContextSurrogateModel):
         from tabpfn.constants import ModelVersion
 
         self._regressor = TabPFNRegressor.create_default_for_version(
-            ModelVersion.V3_5,
-            model_path=ensure_weights(),
+            ModelVersion(WEIGHTS[self._model].version),
+            model_path=ensure_weights(self._model),
             device=self._device,
             random_state=self._seed,
         )
@@ -106,11 +138,14 @@ class TabPFN(InContextSurrogateModel):
         return np.asarray(means, dtype=np.float64)
 
 
-def ensure_weights() -> Path:
-    """Find the weight file, or download it, and check that it is the right one.
+def ensure_weights(model: ModelName = "fast") -> Path:
+    """Find a weight file, or download it, and check that it is the right one.
 
     TabPFN downloads it to its own cache folder. The first time, this opens a browser to
     log in to Prior Labs and to accept the licence.
+
+    Args:
+        model: Which of the two models the file belongs to.
 
     Returns:
         Where the file is.
@@ -121,14 +156,15 @@ def ensure_weights() -> Path:
     from tabpfn.constants import ModelVersion
     from tabpfn.model_loading import download_model, get_cache_dir
 
-    path = Path(get_cache_dir()) / WEIGHTS_FILE
+    weights = WEIGHTS[model]
+    path = Path(get_cache_dir()) / weights.file
     if not path.exists():
         # It returns the errors instead of raising them.
         result = download_model(
             path,
-            version=ModelVersion.V3_5,
+            version=ModelVersion(weights.version),
             which="regressor",
-            model_name=WEIGHTS_FILE,
+            model_name=weights.file,
         )
         if result != "ok":
             raise ComponentError(
@@ -139,24 +175,31 @@ def ensure_weights() -> Path:
             )
     with path.open("rb") as file:
         fingerprint = hashlib.file_digest(file, "sha256").hexdigest()
-    if fingerprint != WEIGHTS_SHA256:
+    if fingerprint != weights.sha256:
         raise ComponentError(
             IssueCode.COMPONENT_ERROR,
             f"{path} is not the expected weight file: its SHA-256 is {fingerprint}, not "
-            f"{WEIGHTS_SHA256}; delete it to download it again",
+            f"{weights.sha256}; delete it to download it again",
         )
     return path
 
 
 @surrogates.register("tabpfn", example={"device": "cpu"}, extra="surrogates")
-def create_tabpfn(*, seed: int, device: Literal["cpu"] = "cpu") -> TabPFN:
+def create_tabpfn(
+    *,
+    seed: int,
+    model: ModelName = "fast",
+    device: Literal["cpu"] = "cpu",
+) -> TabPFN:
     """Build ``tabpfn``.
 
     Args:
         seed: The seed of the surrogate, which the run supplies.
+        model: Which of the two models of TabPFN 3.5 to use. ``fast`` is smaller and
+            quicker than ``normal``.
         device: What the calculations run on. Only ``cpu`` is possible for now, so that
             a config gives the same results on every machine.
     """
     import tabpfn  # noqa: F401  # shows at once if the package is missing
 
-    return TabPFN(seed, device)
+    return TabPFN(seed, device, model)
