@@ -136,7 +136,8 @@ def test_archive_management_sees_the_candidates_to_predict() -> None:
     assert record.evaluation_ids == (4,)
 
 
-def test_surrogate_learns_from_the_scaled_values() -> None:
+def test_surrogate_works_on_the_scaled_values(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(MeanSurrogate, "predict", lambda self, X: X[:, 0])
     model = MeanSurrogate()
     control = controller(model, normalization=BOTH)
     record = fit(control, 3)
@@ -146,6 +147,17 @@ def test_surrogate_learns_from_the_scaled_values() -> None:
     assert values == pytest.approx([-10 / std, 0, 10 / std])
     assert record.features == "unit_cube"
     assert record.targets == {"kind": "standard", "mean": 20, "std": std}
+    # The candidate 50 is seen as 0.5, and 0.5 is the prediction to scale back.
+    assert control.predict(CANDIDATES) == pytest.approx([0.5 * std + 20])
+
+
+def test_scaling_stays_the_same_until_the_next_fit() -> None:
+    control = controller(
+        MeanSurrogate(), "periodic_evaluations", normalization=BOTH, every=10
+    )
+    fit(control, 3)
+    assert control.update_if_due(view(5), 2, CANDIDATES) is None
+    assert control.predict(CANDIDATES) == pytest.approx([20])
 
 
 def test_hash_identifies_the_measurements() -> None:
@@ -187,3 +199,8 @@ def test_invalid_answers_of_components_are_refused(
 ) -> None:
     with pytest.raises(error, match=message):
         fit(controller(MeanSurrogate(), **components), 3)
+
+
+def test_prediction_before_the_first_fit_is_refused() -> None:
+    with pytest.raises(ContractError, match="before its first fit"):
+        controller(MeanSurrogate()).predict(CANDIDATES)
