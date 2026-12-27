@@ -1,5 +1,6 @@
 """Runs one experiment and writes its output files."""
 
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -125,7 +126,9 @@ class Runner:
             writer.final(algorithm.status, stop_reason)
         except SAMAbenchError as error:
             _report_failure(error, out, writer, algorithm.status)
+            _print_surrogate_warning(algorithm.status, completed=False)
             raise
+        _print_surrogate_warning(algorithm.status, completed=True)
         return self._summary(algorithm.status)
 
     def _prepare_surrogate(self) -> SurrogateMetadata | None:
@@ -286,3 +289,33 @@ def _report_failure(
         writer.failed(error, status)
     except OutputError as secondary:
         error.add_note(f"failed.json was not written: {secondary}")
+
+
+def _print_surrogate_warning(status: RunStatus, *, completed: bool) -> None:
+    """Warn if a run that has ended made less use of its surrogate than expected.
+
+    This is not a Python warning, so a script that silences those still shows it. It goes
+    to standard error, because the command line prints the results to standard output.
+
+    Args:
+        status: The progress at the end of the run.
+        completed: Whether the run completed; ``False`` if it failed.
+    """
+    fits = status.surrogate_fits
+    if fits is None:
+        return
+    if fits.skipped:
+        message = (
+            f"the surrogate was NOT refitted in {fits.skipped} of "
+            f"{fits.done + fits.skipped} due fits (longest streak: "
+            f"{fits.longest_skip_streak}). Those predictions came from an older model. "
+            "See surrogate-updates.jsonl."
+        )
+    elif completed and not fits.done:
+        message = (
+            f"the surrogate was never used. The budget ({status.evaluation_budget}) "
+            f"ran out after the initial design ({status.objective_evaluations})."
+        )
+    else:
+        return
+    print(f"WARNING: {message}", file=sys.stderr)

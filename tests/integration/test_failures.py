@@ -14,6 +14,7 @@ from samabench.errors import (
     ObjectiveError,
     OutputError,
 )
+from samabench.optimizers.genetic_algorithm import GeneticAlgorithm
 from samabench.optimizers.random_search import RandomSearch
 from samabench.output import writers
 from samabench.output.atomic import atomic_json
@@ -84,6 +85,31 @@ def test_failing_optimizer_ends_the_run_and_loses_no_measurement(
     assert len(positions(out)) == evaluated
     assert not (out / "final.json").exists()
     assert read(out / "provenance.json")["experiment"]["ended_utc"] is not None
+
+
+def test_failed_run_reports_its_skipped_fits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Only the first of the four fits before the failure can use its measurements.
+    monkeypatch.setattr(
+        RBF, "unusable_rows", lambda self, X: "too many" if len(X) > 20 else None
+    )
+    monkeypatch.setattr(GeneticAlgorithm, "tell", failing(GeneticAlgorithm.tell, 5))
+    with pytest.warns(UserWarning), pytest.raises(ComponentError):
+        run_experiment(example("sphere_ga_ib_rbf", tmp_path / "out"))
+    fits = {"done": 1, "skipped": 3, "longest_skip_streak": 3}
+    assert read(tmp_path / "out" / "failed.json")["surrogate_fits"] == fits
+    warning = "WARNING: the surrogate was NOT refitted in 3 of 4 due fits"
+    assert capsys.readouterr().err.startswith(warning)
+
+
+def test_run_that_fails_before_its_first_fit_blames_no_surrogate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(GeneticAlgorithm, "tell", failing(GeneticAlgorithm.tell, 1))
+    with pytest.raises(ComponentError):
+        run_experiment(example("sphere_ga_ib_rbf", tmp_path / "out"))
+    assert capsys.readouterr().err == ""
 
 
 def test_failing_evaluation_does_not_stop_the_others_of_its_iteration(
