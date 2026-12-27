@@ -1,4 +1,5 @@
 import hashlib
+import socket
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -12,6 +13,7 @@ from samabench.errors import ComponentError, IssueCode
 from samabench.registry.builtins import surrogates
 from samabench.surrogates import tabicl as adapter
 from tests.helpers import example
+from tests.unit.contracts.checks import check_surrogate
 
 WEIGHTS = b"the right weights"
 
@@ -109,3 +111,27 @@ def test_measurements_become_the_context(hub: FakeHub) -> None:
 def test_fit_before_the_preparation_is_refused(hub: FakeHub) -> None:
     with pytest.raises(RuntimeError, match="prepare"):
         create().fit(np.zeros((3, 2)), np.zeros(3))
+
+
+@pytest.fixture
+def real_tabicl(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Skip a test without the real model, and let no test use the network."""
+    pytest.importorskip("tabicl", reason="needs samabench[surrogates]")
+    from huggingface_hub import try_to_load_from_cache
+
+    if not try_to_load_from_cache(
+        adapter.WEIGHTS_REPOSITORY,
+        adapter.WEIGHTS_FILE,
+        revision=adapter.WEIGHTS_COMMIT,
+    ):
+        pytest.skip("needs TabICL's weight file, see the README")
+
+    def refuse(*args: object) -> None:
+        raise AssertionError("a test tried to use the network")
+
+    monkeypatch.setattr(socket.socket, "connect", refuse)
+
+
+@pytest.mark.slow
+def test_real_model_can_learn_and_predict(real_tabicl: None) -> None:
+    check_surrogate("tabicl")
