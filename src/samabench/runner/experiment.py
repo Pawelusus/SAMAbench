@@ -125,13 +125,14 @@ class Runner:
             each role, ``None`` for a role that is not used.
         """
         resolved = self._parts.resolved_config
+        chosen = {role: resolved.get(role) for role in _ROLES}
         return {
             "name": self._config.experiment.name,
             "seed": self._config.experiment.seed,
             "objective_direction": self._parts.problem.objective_direction,
             **{
-                role: resolved[role]["name"] if role in resolved else None
-                for role in _ROLES
+                role: None if component is None else component["name"]
+                for role, component in chosen.items()
             },
         }
 

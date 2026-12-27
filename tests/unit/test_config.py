@@ -1,4 +1,5 @@
 import json
+from copy import deepcopy
 from pathlib import Path
 
 import pytest
@@ -6,7 +7,7 @@ import pytest
 from samabench import run_experiment
 from samabench.config.loader import load_config
 from samabench.errors import ComponentError, ConfigurationError, IssueCode
-from tests.helpers import config
+from tests.helpers import WITH_SURROGATE, config
 
 DELETED = object()
 
@@ -14,7 +15,7 @@ DELETED = object()
 def write_config(tmp_path: Path, place: str, value: object) -> Path:
     """Write a valid config with the value at ``place`` replaced or deleted."""
     path = tmp_path / "config.json"
-    data = config(path, tmp_path / "out")
+    data = config(path, tmp_path / "out") | deepcopy(WITH_SURROGATE)
     *parents, key = place.split(".")
     section = data
     for parent in parents:
@@ -51,6 +52,11 @@ def write_config(tmp_path: Path, place: str, value: object) -> Path:
             {"batch_size": float("nan")},
             IssueCode.INVALID_COMPONENT_PARAMETERS,
         ),
+        ("surrogate.parameters", [], IssueCode.INVALID_COMPONENT_PARAMETERS),
+        ("training_strategy.parameters", [], IssueCode.INVALID_COMPONENT_PARAMETERS),
+        ("archive_management.parameters", [], IssueCode.INVALID_COMPONENT_PARAMETERS),
+        ("normalization.features", "cube", IssueCode.INVALID_CONFIGURATION),
+        ("normalization.targets", "log", IssueCode.INVALID_CONFIGURATION),
         ("schema_version", True, IssueCode.INVALID_CONFIGURATION),
         ("schema_version", 2.0, IssueCode.INVALID_CONFIGURATION),
         ("schema_version", 1, IssueCode.INVALID_CONFIGURATION),
@@ -62,6 +68,8 @@ def write_config(tmp_path: Path, place: str, value: object) -> Path:
         ("optimizer.parameters", DELETED, IssueCode.INVALID_CONFIGURATION),
         ("initial_design", DELETED, IssueCode.INVALID_CONFIGURATION),
         ("strategy", DELETED, IssueCode.INVALID_CONFIGURATION),
+        ("normalization.targets", DELETED, IssueCode.INVALID_CONFIGURATION),
+        ("normalization.target", "standard", IssueCode.INVALID_CONFIGURATION),
         ("optimizer.paramters", {}, IssueCode.INVALID_CONFIGURATION),
         ("archive_managment", {}, IssueCode.INVALID_CONFIGURATION),
     ],
@@ -98,8 +106,13 @@ def test_unreadable_file_is_a_configuration_error(
 
 
 @pytest.mark.parametrize("value", [None, DELETED])
-def test_space_can_be_left_out(tmp_path: Path, value: object) -> None:
-    assert load_config(write_config(tmp_path, "space", value)).space is None
+@pytest.mark.parametrize(
+    "section",
+    ["space", "surrogate", "normalization", "training_strategy", "archive_management"],
+)
+def test_section_can_be_left_out(tmp_path: Path, section: str, value: object) -> None:
+    loaded = load_config(write_config(tmp_path, section, value))
+    assert getattr(loaded, section) is None
 
 
 def test_null_interval_disables_snapshots(tmp_path: Path) -> None:
