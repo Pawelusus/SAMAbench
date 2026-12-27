@@ -74,6 +74,8 @@ does this before the first prediction:
 4. It asks the surrogate whether it can use them, and fits it.
 
 
+.. _skipped-fits:
+
 Skipped fits
 ------------
 
@@ -81,6 +83,16 @@ Some surrogates cannot learn from every set of measurements, for example if all 
 on one line. The fit is then skipped with a warning. The previous model stays in use, and
 the fit is tried again in the next iteration. If this happens in the first fit, there is no
 previous model, and the run ends with a ``ComponentError``.
+
+The warning and ``surrogate-updates.jsonl`` name the cause. ``rbf`` has three:
+
+``too few distinct rows``
+   Too many of the measured candidates are equal.
+``rows lie in a lower-dimensional subspace``
+   The candidates do not spread in every direction. With two variables, for example, they
+   all lie on one line, or almost.
+``the RBF system is singular``
+   Some candidates are so close to each other that the equations have no solution.
 
 
 Scaling
@@ -101,3 +113,6 @@ Fitness values ``identity``  The values as they are.
 
 Predictions are always scaled back. Outside the controller, there is only one kind of
 fitness.
+
+For ``rbf``, scaling the fitness values makes no difference. Scaling the candidates does,
+unless all variables have equally wide ranges and ``smoothing`` is 0.

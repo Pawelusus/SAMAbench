@@ -75,20 +75,43 @@ Strategies
    parameters.
 
 
+Surrogates
+----------
+
+.. note::
+
+   Surrogates cannot be configured yet, so for now no config can choose a surrogate, a
+   training strategy or archive management.
+
+A surrogate is a model that predicts how good a candidate is. It learns from the
+measurements. :doc:`surrogates` explains how a run uses it.
+
+``rbf``
+   Draws a smooth function through all measured values: a linear function plus one term for
+   each measurement, which grows with the cube of the distance to it. RBF stands for radial
+   basis function. The calculations are done by SciPy's ``RBFInterpolator``.
+
+   ``smoothing``
+      How far the function may stay away from the measured values, at least 0. With 0, the
+      default, it passes through all of them. The higher the number, the closer it gets to
+      a linear function.
+
+   It needs at least one measurement more than the problem has variables, and they must not
+   all lie on one line or plane. If they do, the fit is :ref:`skipped <skipped-fits>`. Of
+   several equal candidates, only the first is used.
+
+   Fits get much slower with more measurements. The ``max_size`` of
+   :ref:`archive management <archive-management>` limits their number. Far away from all
+   measurements, the predictions can be very large.
+
+
 .. _training-strategies:
 
 Training strategies
 -------------------
 
-.. note::
-
-   Surrogates cannot be configured yet, so no config can choose a training strategy or
-   archive management for now.
-
-A surrogate is a model that predicts how good a candidate is. It learns from the
-measurements. As the run makes more of them, it can be fitted again. The training strategy
+As a run makes more measurements, the surrogate can be fitted again. The training strategy
 decides when. The first fit always happens in iteration 2, right after the initial design.
-:doc:`surrogates` explains the whole process.
 
 ======================== ================================================================
 Name                     When the surrogate is fitted again
