@@ -1,13 +1,72 @@
-How the surrogate is trained
-============================
+How a run uses a surrogate
+==========================
 
 .. note::
 
-   Runs do not use a surrogate yet. This part is ready, but nothing calls it.
+   No config can choose a surrogate yet. For now, only Python code can add one to a run,
+   with the argument ``training_controller`` of ``ManagedAlgorithm``.
 
 A surrogate predicts the fitness of candidates, so that a strategy can choose which of them
-are worth an evaluation. The class ``SurrogateTrainingController`` looks after it. In every
-iteration, it does this before the first prediction:
+are worth an evaluation. Each iteration after the initial design then has these steps:
+
+#. The strategy says how many evaluations the iteration needs.
+#. The optimizer proposes a generation of candidates.
+#. The surrogate is fitted, if a fit is due.
+#. The surrogate predicts the fitness of every candidate.
+#. The strategy selects the candidates to evaluate.
+#. The selected candidates are evaluated.
+#. The predictions are saved.
+#. The optimizer is told the results.
+
+
+Generations with predictions only
+---------------------------------
+
+A strategy can also select nothing. The optimizer is then told the predicted fitness of all
+candidates and proposes the next generation. This repeats until the strategy selects
+something. The optimizer can improve its candidates this way without using the budget.
+
+There are no new measurements in the meantime, so the surrogate is fitted only once in an
+iteration, before the first prediction.
+
+Every strategy has a limit for the number of these generations in one iteration,
+``max_prediction_generations``. Without it, an iteration might never end. A strategy that
+exceeds its limit ends the run with a ``ContractError``.
+
+
+What the optimizer is told
+--------------------------
+
+After the evaluations, the strategy decides which candidates the optimizer learns about:
+
+=========================== =============================================================
+Tell rule                   What the optimizer is told
+=========================== =============================================================
+``TellRule.EVALUATED_ONLY`` The evaluated candidates and their measured fitness.
+``TellRule.ALL_ROWS``       Every candidate of the generation, with its measured fitness
+                            if it was evaluated and its predicted fitness if not.
+=========================== =============================================================
+
+**Example.** The optimizer proposes three candidates with the predicted fitness 5, 2 and 7.
+The strategy selects the second, and its measured fitness is 3. With ``EVALUATED_ONLY``,
+the optimizer is told about the second candidate and the value 3. With ``ALL_ROWS``, it is
+told about all three and the values 5, 3 and 7.
+
+
+Saved predictions
+-----------------
+
+Every prediction is saved in ``predictions.jsonl``, which :doc:`output` describes. Each one
+names the evaluation that its candidate received, if any. This is known only after the
+evaluations, so all predictions of an iteration are saved together. If the iteration fails,
+the ones made until then are still saved.
+
+
+Fitting the surrogate
+---------------------
+
+The class ``SurrogateTrainingController`` looks after the surrogate. In every iteration, it
+does this before the first prediction:
 
 1. It asks the :ref:`training strategy <training-strategies>` whether a fit is due.
 2. It asks :ref:`archive management <archive-management>` which measurements to use.

@@ -17,6 +17,7 @@ Search space        Knows which candidates are allowed.
 Initial design      Chooses the first candidates, before anything is known.
 Optimizer           Proposes new candidates, and learns from the results.
 Strategy            Decides which of the proposed candidates are evaluated.
+Training controller Fits the surrogate and predicts with it, if the run has one.
 Measured archive    Remembers every evaluated candidate and its value.
 Run writer          Saves what happens.
 =================== =====================================================================
@@ -42,6 +43,8 @@ Every later iteration has the same steps:
 #. The strategy selects the candidates to evaluate.
 #. The selected candidates are evaluated.
 #. The optimizer is told their fitness.
+
+With a surrogate, there are a few more steps. :doc:`surrogates` describes them.
 
 **Example.** With a budget of 50, an initial design of 20 candidates and an optimizer that
 proposes 8 at a time, the ``baseline`` strategy evaluates all 8. After the initial design,
