@@ -75,6 +75,8 @@ Strategies
    parameters.
 
 
+.. _training-strategies:
+
 Training strategies
 -------------------
 
@@ -86,6 +88,7 @@ Training strategies
 A surrogate is a model that predicts how good a candidate is. It learns from the
 measurements. As the run makes more of them, it can be fitted again. The training strategy
 decides when. The first fit always happens in iteration 2, right after the initial design.
+:doc:`surrogates` explains the whole process.
 
 ======================== ================================================================
 Name                     When the surrogate is fitted again
@@ -101,6 +104,8 @@ Name                     When the surrogate is fitted again
 Fitting less often saves time, which matters for a slow surrogate. In return, the
 predictions do not use the newest measurements.
 
+
+.. _archive-management:
 
 Archive management
 ------------------
