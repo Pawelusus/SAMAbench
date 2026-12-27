@@ -213,6 +213,25 @@ config with one.
    SAMAbench uses one exact version of the weights. A different file is refused, so two runs
    never use different models by accident.
 
+``tabicl``
+   Predicts with TabICL 2, another neural network that was trained on many other tables.
+   Like ``tabpfn``, it learns in context, and its prediction is the mean of the values it
+   thinks are possible.
+
+   ``device``
+      What the calculations run on. Only ``cpu`` is possible for now, which is the default.
+
+   It needs at least 2 measurements and takes at most 48,000. It was trained on tables with
+   300 to 48,000 rows, and `its authors <https://github.com/soda-inria/tabicl>`_ have not
+   tested it with smaller ones. In most runs, the first fits have fewer measurements than
+   that.
+
+   It needs the same extra packages as ``tabpfn`` and a file with the weights of the
+   network, but no account. The README explains how to get them. As with ``tabpfn``, a file
+   with other weights is refused.
+
+   The model needs about 1 GB of memory.
+
 
 .. _training-strategies:
 
