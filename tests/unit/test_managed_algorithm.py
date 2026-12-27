@@ -1,6 +1,7 @@
 import math
 from typing import Any
 
+import numpy as np
 import pytest
 
 from samabench.core.constants import (
@@ -236,6 +237,7 @@ def test_invalid_proposal_is_a_contract_error(proposal: object) -> None:
         ([0.0, 1.0], 2, TellRule.EVALUATED_ONLY),
         ([0, 1], 1, TellRule.EVALUATED_ONLY),
         ([0, 1], 2, TellRule.ALL_ROWS),
+        (np.empty(0, dtype=np.int64), 2, TellRule.ALL_ROWS),
     ],
 )
 def test_invalid_selection_is_a_contract_error(
@@ -342,7 +344,7 @@ def test_algorithm_runs_only_once() -> None:
 
 
 def test_strategy_selects_by_the_predicted_fitness() -> None:
-    strategy = PredictingStrategy(2, TellRule.EVALUATED_ONLY)
+    strategy = PredictingStrategy(2)
     writer = InMemoryRunWriter()
     build_with(NegatingSurrogate(), strategy=strategy, evaluation_budget=7).run(writer)
     predictions = strategy.views[0].predictions
@@ -380,7 +382,7 @@ def test_tell_rule_decides_about_rows_with_only_a_prediction(
 
 def test_surrogate_is_fitted_to_all_measurements_before_it_predicts() -> None:
     model = MeanSurrogate()
-    strategy = PredictingStrategy(3, TellRule.EVALUATED_ONLY)
+    strategy = PredictingStrategy(3)
     writer = InMemoryRunWriter()
     algorithm = build_with(model, strategy=strategy, evaluation_budget=11)
     algorithm.run(writer)
@@ -397,7 +399,7 @@ def test_surrogate_is_fitted_to_all_measurements_before_it_predicts() -> None:
 
 
 def test_skipped_fit_is_written_and_counted() -> None:
-    strategy = PredictingStrategy(3, TellRule.EVALUATED_ONLY)
+    strategy = PredictingStrategy(3)
     writer = InMemoryRunWriter()
     algorithm = build_with(
         RefusingSurrogate({2}), strategy=strategy, evaluation_budget=11
@@ -409,10 +411,65 @@ def test_skipped_fit_is_written_and_counted() -> None:
 
 
 def test_impossible_first_fit_ends_the_run() -> None:
-    strategy = PredictingStrategy(3, TellRule.EVALUATED_ONLY)
+    strategy = PredictingStrategy(3)
     writer = InMemoryRunWriter()
     algorithm = build_with(RefusingSurrogate({1}), strategy=strategy)
     with pytest.raises(ComponentError, match="first fit impossible"):
         algorithm.run(writer)
     assert writer.surrogate_updates == []
+    assert algorithm.status.objective_evaluations == len(DESIGN)
+
+
+def test_generations_can_receive_only_predictions() -> None:
+    model, optimizer = NegatingSurrogate(), RecordingOptimizer(batch_size=3)
+    strategy = PredictingStrategy(2, prediction_generations=2, limit=2)
+    writer = InMemoryRunWriter()
+    algorithm = build_with(
+        model, optimizer=optimizer, strategy=strategy, evaluation_budget=9
+    )
+    algorithm.run(writer)
+    assert [(view.iteration, view.generation) for view in strategy.views] == [
+        (2, 1),
+        (2, 2),
+        (2, 3),
+        (3, 1),
+        (3, 2),
+        (3, 3),
+    ]
+    assert len(model.fits) == 2
+    assert [r.iteration for r in writer.measurements[5:]] == [2, 2, 3, 3]
+    assert algorithm.status.completed_iterations == 3
+    candidates, fitness = optimizer.told[1]
+    assert candidates.tolist() == [[0.0], [1.0], [2.0]]
+    assert fitness.tolist() == [0.0, -1.0, -2.0]
+    assert [len(told) for told, _ in optimizer.told[1:]] == [3, 3, 2, 3, 3, 2]
+
+
+def test_strategy_cannot_exceed_its_limit_of_prediction_generations() -> None:
+    optimizer = RecordingOptimizer(batch_size=3)
+    strategy = PredictingStrategy(2, prediction_generations=2, limit=1)
+    algorithm = build_with(MeanSurrogate(), optimizer=optimizer, strategy=strategy)
+    with pytest.raises(ContractError, match="selected nothing in 2 generations"):
+        algorithm.run(InMemoryRunWriter())
+    assert algorithm.status.objective_evaluations == len(DESIGN)
+    assert len(optimizer.told) == 2
+
+
+@pytest.mark.parametrize(
+    "rows,tell",
+    [
+        ([], TellRule.EVALUATED_ONLY),
+        ([0], TellRule.EVALUATED_ONLY),
+        ([0], TellRule.ALL_ROWS),
+        ([0, 1, 2], TellRule.ALL_ROWS),
+        ([1, 1], TellRule.ALL_ROWS),
+    ],
+)
+def test_selection_from_predicted_rows_is_checked_too(
+    rows: list[int], tell: TellRule
+) -> None:
+    strategy = FixedStrategy(np.array(rows, dtype=np.int64), 2, tell)
+    algorithm = build_with(MeanSurrogate(), strategy=strategy)
+    with pytest.raises(ContractError, match="the strategy selected"):
+        algorithm.run(InMemoryRunWriter())
     assert algorithm.status.objective_evaluations == len(DESIGN)

@@ -1,6 +1,7 @@
 """The managed algorithm: runs the optimizer within the evaluation budget."""
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 import numpy as np
 
@@ -31,6 +32,24 @@ from samabench.core.strategy import (
 from samabench.errors import ContractError, IssueCode, component_errors
 from samabench.managed.evaluation import evaluate_candidates
 from samabench.managed.training_controller import SurrogateTrainingController
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class _Generation:
+    """One generation of candidates, and what the strategy decided about it.
+
+    Args:
+        rows: The proposed candidates, one per row.
+        predictions: The predicted fitness of each row, or ``None`` without a surrogate.
+        selected: The positions of the rows to evaluate, in ascending order. It is empty
+            if the generation receives only predictions.
+        tell: Which rows the optimizer is told about.
+    """
+
+    rows: FloatMatrix
+    predictions: FloatVector | None
+    selected: IntVector
+    tell: TellRule
 
 
 class ManagedAlgorithm:
@@ -149,10 +168,12 @@ class ManagedAlgorithm:
         Returns:
             Whether the iteration was done.
         """
-        iteration = self._completed_iterations + 1
-        remaining = self._evaluation_budget - self._archive.count
-        archive_view = self._archive.view()
-        state = RunState(iteration, remaining, self._declarations, archive_view)
+        state = RunState(
+            iteration=self._completed_iterations + 1,
+            remaining_budget=self._evaluation_budget - self._archive.count,
+            declarations=self._declarations,
+            archive_view=self._archive.view(),
+        )
         with component_errors("the strategy's required_evaluations"):
             required = self._strategy.required_evaluations(state)
         if isinstance(required, bool) or not isinstance(required, int) or required < 1:
@@ -160,36 +181,88 @@ class ManagedAlgorithm:
                 f"the strategy requires {required!r} evaluations, not a whole number "
                 "from 1"
             )
-        if required > remaining:
+        if required > state.remaining_budget:
             return False
-        rows = self._ask()
-        self._update_surrogate(archive_view, rows, writer)
+        chosen = self._choose_candidates(state, required, writer)
+        candidates = read_only(chosen.rows[chosen.selected])
+        fitness = _fitness(
+            evaluate_candidates(
+                self._problem, candidates, state.iteration, self._archive, writer
+            )
+        )
+        if chosen.predictions is not None and chosen.tell is TellRule.ALL_ROWS:
+            told = chosen.predictions.copy()
+            told[chosen.selected] = fitness
+            self._complete_iteration(chosen.rows, read_only(told), writer)
+        else:
+            self._complete_iteration(candidates, fitness, writer)
+        return True
+
+    def _choose_candidates(
+        self, state: RunState, required: int, writer: RunWriter
+    ) -> _Generation:
+        """Ask for generations until the strategy selects candidates to evaluate.
+
+        The optimizer is told the predictions of the generations before that one, so it
+        can improve its candidates without using the budget.
+
+        Args:
+            state: The state of the run before this iteration.
+            required: The number of evaluations the strategy asked for.
+            writer: Receives the record of the surrogate's fit.
+
+        Returns:
+            The last generation, which has selected rows.
+
+        Raises:
+            ContractError: If the strategy selects nothing more often than it may.
+        """
+        number = 1
+        while True:
+            rows = self._ask()
+            if number == 1:
+                self._update_surrogate(state.archive_view, rows, writer)
+            generation = self._select(state, number, rows, required)
+            if generation.predictions is None or len(generation.selected) > 0:
+                return generation
+            with component_errors("the strategy's max_prediction_generations"):
+                limit = self._strategy.max_prediction_generations
+                too_many = number > limit
+            if too_many:
+                raise _contract_error(
+                    f"the strategy selected nothing in {number} generations of "
+                    f"iteration {state.iteration}, but its limit is {limit}"
+                )
+            self._tell(rows, generation.predictions)
+            number += 1
+
+    def _select(
+        self, state: RunState, number: int, rows: FloatMatrix, required: int
+    ) -> _Generation:
+        """Predict one generation and let the strategy select from it.
+
+        Args:
+            state: The state of the run before this iteration.
+            number: The number of the generation within the iteration, from 1.
+            rows: The candidates of the generation.
+            required: The number of evaluations the strategy asked for.
+        """
         predictions = self._predict(rows)
         view = GenerationView(
-            iteration=iteration,
-            generation=1,
+            iteration=state.iteration,
+            generation=number,
             rows=rows,
             predictions=predictions,
             groups=self._groups(len(rows)),
-            remaining_budget=remaining,
-            archive_view=archive_view,
+            remaining_budget=state.remaining_budget,
+            archive_view=state.archive_view,
         )
         with component_errors("the strategy's select"):
             selection = self._strategy.select(view)
         selected = _selected_rows(
             selection, len(rows), required, predicted=predictions is not None
         )
-        records = evaluate_candidates(
-            self._problem, read_only(rows[selected]), iteration, self._archive, writer
-        )
-        fitness = _fitness(records)
-        if predictions is not None and selection.tell is TellRule.ALL_ROWS:
-            told = predictions.copy()
-            told[selected] = fitness
-            self._complete_iteration(rows, read_only(told), writer)
-        else:
-            self._complete_iteration(read_only(rows[selected]), fitness, writer)
-        return True
+        return _Generation(rows, predictions, selected, selection.tell)
 
     def _ask(self) -> FloatMatrix:
         """Ask the optimizer for the next generation and check it.
@@ -290,12 +363,21 @@ class ManagedAlgorithm:
             fitness: The measured or predicted fitness of each, read-only.
             writer: Receives the status.
         """
-        with component_errors("the optimizer's tell"):
-            self._optimizer.tell(candidates, fitness)
+        self._tell(candidates, fitness)
         self._completed_iterations += 1
         with component_errors("the optimizer's diagnostics"):
             self._diagnostics = self._optimizer.diagnostics()
         writer.iteration_completed(self.status)
+
+    def _tell(self, candidates: FloatMatrix, fitness: FloatVector) -> None:
+        """Tell the optimizer about candidates.
+
+        Args:
+            candidates: The candidates the optimizer learns about, read-only.
+            fitness: The measured or predicted fitness of each, read-only.
+        """
+        with component_errors("the optimizer's tell"):
+            self._optimizer.tell(candidates, fitness)
 
 
 def _fitness(records: Sequence[MeasurementRecord]) -> FloatVector:
@@ -319,7 +401,8 @@ def _selected_rows(
         predicted: Whether the rows have predictions.
 
     Returns:
-        The positions of the selected rows, in ascending order.
+        The positions of the selected rows, in ascending order. There are none if the
+        generation receives only predictions.
 
     Raises:
         ContractError: If a position is not in the generation or is repeated, their
@@ -332,6 +415,8 @@ def _selected_rows(
             f"the strategy selected rows {np.asarray(selection.evaluate).tolist()} of a "
             f"generation with {count} rows"
         )
+    if predicted and selection.tell is TellRule.ALL_ROWS and len(rows) == 0:
+        return rows
     if len(rows) != required:
         raise _contract_error(
             f"the strategy selected {len(rows)} rows after requiring {required}"
