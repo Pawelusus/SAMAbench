@@ -36,7 +36,7 @@ exits with code 2:
 
 .. code-block:: text
 
-   UNKNOWN_OPTIMIZER: unknown component 'cma'; available=('random_search',)
+   UNKNOWN_OPTIMIZER: unknown component 'cma'; available=('genetic_algorithm', 'random_search')
 
 
 From Python
