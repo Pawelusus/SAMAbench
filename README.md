@@ -1,6 +1,6 @@
 # SAMAbench
 
-A benchmark library for metaheuristic optimizers assisted by surrogate models. It currently runs random search or a genetic algorithm on the Sphere problem, with or without a surrogate.
+A benchmark library for metaheuristic optimizers assisted by surrogate models. It currently runs random search or a genetic algorithm on four test problems (Sphere, Rastrigin, Ackley and Rosenbrock), with or without a surrogate.
 
 ## Install
 

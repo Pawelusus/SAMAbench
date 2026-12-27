@@ -44,7 +44,7 @@ Section             What it chooses
 =================== =====================================================================
 
 Without a ``space`` section, the run uses the space that the problem supplies. For
-``sphere``, that is every variable between -5 and 5. To use other bounds, add the section:
+``sphere``, that is every variable between -3 and 7. To use other bounds, add the section:
 
 .. code-block:: json
 
