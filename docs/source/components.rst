@@ -119,6 +119,28 @@ Strategies
    With fewer evaluations per iteration, the same budget lasts for more iterations. In
    return, the optimizer relies more on predictions, which can be wrong.
 
+``preselection``
+   The optimizer proposes several times as many candidates as usual. The surrogate predicts
+   the fitness of all of them, and only those with the best predictions are evaluated. The
+   optimizer is told only about the evaluated ones, so it never sees a prediction.
+
+   ``screening_factor``
+      How many times as many candidates the optimizer proposes as usual, at least 1. With a
+      factor of 3, a genetic algorithm with a population of 10 proposes 30.
+   ``selection``
+      ``global`` selects the best of all proposed candidates. ``per_group`` selects the best
+      of each group of related candidates, so that no group can take all the places.
+   ``evaluations_per_iteration``
+      The number of candidates to evaluate in each iteration, at least 1 and at most as many
+      as are proposed. ``global`` needs it. For ``per_group``, the optimizer decides it, so
+      it must be left out.
+
+   In ``genetic_algorithm``, a group is the children of the same parents. ``per_group``
+   evaluates two children of every pair of parents and one of every other parent, which
+   makes ``population_size`` evaluations in each iteration. With a factor of 1 that is every
+   candidate, as with ``baseline``. ``random_search`` has no groups, so it works only with
+   ``global``.
+
 
 Surrogates
 ----------
