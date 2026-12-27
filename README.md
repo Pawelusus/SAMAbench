@@ -41,7 +41,7 @@ uv run samabench examples/sphere_random_search.json
 
 The command prints a summary. If the run fails, it prints an issue code and a message instead, and exits with code 2.
 
-The folder `examples/` has more configs. `sphere_ga_baseline.json` uses a genetic algorithm, and `sphere_ga_ib_rbf.json` adds a surrogate to it, so that only the most promising candidates are evaluated. In `sphere_ga_ps_rbf.json`, the genetic algorithm also proposes three times as many candidates for the surrogate to choose from. In `sphere_ga_gb_rbf.json`, it works with predictions alone for two of three generations.
+The folder `examples/` has more configs. `sphere_ga_baseline.json` uses a genetic algorithm, and `sphere_ga_ib_rbf.json` adds a surrogate to it, so that only the most promising candidates are evaluated. In `sphere_ga_ps_rbf.json`, the genetic algorithm also proposes three times as many candidates for the surrogate to choose from. `sphere_ga_ps_svc.json` does this with a surrogate that only tells good candidates from bad ones. In `sphere_ga_gb_rbf.json`, the genetic algorithm works with predictions alone for two of three generations.
 
 Two runs of the same config write identical `evaluations.jsonl` files on the same machine with the same software.
 
@@ -90,7 +90,7 @@ A folder with neither `final.json` nor `failed.json` belongs to a run that is st
 
 ## Optional: TabPFN
 
-The surrogate `tabpfn` uses [TabPFN 3.5](https://github.com/PriorLabs/TabPFN), a trained neural network. It needs extra packages and a file with its weights.
+The surrogates `tabpfn` and `tabpfn_classifier` use [TabPFN 3.5](https://github.com/PriorLabs/TabPFN), a trained neural network. They need extra packages and a file with its weights, which is the same for both.
 
 **Read the [licence of its weights](https://huggingface.co/Prior-Labs/tabpfn_3_5/blob/main/LICENSE) first.** It allows only non-commercial use outside of production, also for the predictions. It is not available to consumers, as German law defines them, and by accepting it you confirm that you act for professional purposes.
 
@@ -117,17 +117,23 @@ uv run python -c "from samabench.surrogates.tabpfn import ensure_weights; ensure
 
 ## Optional: TabICL
 
-The surrogate `tabicl` uses [TabICL 2](https://github.com/soda-inria/tabicl), another trained neural network. It needs the same extra packages as `tabpfn` and a file with its weights, but no account. The [weights](https://huggingface.co/jingang/TabICL) have the BSD 3-Clause licence.
+The surrogates `tabicl` and `tabicl_classifier` use [TabICL 2](https://github.com/soda-inria/tabicl), another trained neural network. They need the same extra packages as `tabpfn` and a file with weights each, but no account. The [weights](https://huggingface.co/jingang/TabICL) have the BSD 3-Clause licence.
 
 ```bash
 uv sync --extra surrogates
 uv run python -c "from samabench.surrogates.tabicl import ensure_weights; ensure_weights()"
 ```
 
-The second command downloads the weights, a file of 114 MB, to the cache folder of Hugging Face. After that, the model needs no internet connection. This example takes about half a minute:
+The second command downloads the weights of `tabicl`, a file of 114 MB, to the cache folder of Hugging Face. After that, the model needs no internet connection. This example takes about half a minute:
 
 ```bash
 uv run samabench examples/sphere_ga_ib_tabicl.json
+```
+
+`tabicl_classifier` has a file of its own, of 110 MB:
+
+```bash
+uv run python -c "from samabench.surrogates.tabicl import ensure_weights; ensure_weights('classifier')"
 ```
 
 ## Test
