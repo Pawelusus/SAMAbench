@@ -8,7 +8,8 @@ import numpy as np
 import pytest
 
 from samabench.core.search_space import SearchSpace
-from samabench.registry.builtins import spaces
+from samabench.managed.surrogate_runtime import SurrogateRuntime
+from samabench.registry.builtins import spaces, surrogates
 from samabench.registry.core import Registry
 
 T = TypeVar("T")
@@ -44,3 +45,22 @@ def check_file_names(registry: Registry[Any]) -> None:
     package = importlib.import_module(registry.package)
     files = [module.name for module in pkgutil.iter_modules(package.__path__)]
     assert list(registry.names()) == sorted(files)
+
+
+def check_surrogate(name: str) -> None:
+    """Check that a surrogate can learn and predict, called as a run would call it.
+
+    A surrogate that needs an optional extra can be checked with this in its own test.
+    """
+    space = example_space()
+    model = build(surrogates, name, space)
+    model.prepare()
+    runtime = SurrogateRuntime(model)
+    rng = np.random.default_rng(1)
+    candidates = space.to_features(space.sample(rng, 7))
+    for measured in (model.minimum_training_samples, 20):
+        rows = space.to_features(space.sample(rng, measured))
+        assert runtime.unusable_rows(rows) is None
+        runtime.fit(rows, rng.normal(size=measured))
+        # The runtime refuses predictions that are not one finite number per row.
+        assert len(runtime.predict(candidates)) == len(candidates)
