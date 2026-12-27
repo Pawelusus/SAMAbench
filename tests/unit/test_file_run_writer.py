@@ -24,7 +24,7 @@ from samabench.output.writers import FileRunWriter
 EXPERIMENT = {"name": "test", "seed": 7}
 CANDIDATE = float_vector([0.5, -2.0], "the candidate")
 MEASUREMENT = MeasurementRecord(21, 3, 1, CANDIDATE, 4.25, -4.25)
-PREDICTION = PredictionRecord(1, 3, 1, 0, CANDIDATE, 1.5, 0, 21)
+PREDICTION = PredictionRecord(1, 3, 1, 0, CANDIDATE, 1.5, None, 0, 21)
 UPDATE = SurrogateUpdateRecord(
     update_index=0,
     iteration=3,

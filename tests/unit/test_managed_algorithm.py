@@ -13,7 +13,7 @@ from samabench.core.constants import (
 )
 from samabench.core.run_writer import SurrogateFits
 from samabench.core.strategy import OptimizerDeclarations
-from samabench.core.surrogate import SurrogateModel
+from samabench.core.surrogate import BaseSurrogate
 from samabench.errors import (
     ComponentError,
     ContractError,
@@ -37,6 +37,7 @@ from tests.doubles import (
     NegatingSurrogate,
     PredictingStrategy,
     RecordingOptimizer,
+    ScoringSurrogate,
 )
 
 DESIGN = [[3.0], [1.0], [4.0], [1.5], [-1.0]]
@@ -62,7 +63,7 @@ def build(**changes: Any) -> ManagedAlgorithm:
     return ManagedAlgorithm(**parts)
 
 
-def build_with(model: SurrogateModel, **changes: Any) -> ManagedAlgorithm:
+def build_with(model: BaseSurrogate, **changes: Any) -> ManagedAlgorithm:
     """Builds an algorithm with a surrogate, which is fitted in every iteration."""
     space = ContinuousSpace([-5.0], [5.0])
     controller = SurrogateTrainingController(
@@ -352,6 +353,29 @@ def test_strategy_selects_by_the_predicted_fitness() -> None:
     assert [list(r.candidate) for r in writer.measurements[5:]] == [[1.0], [2.0]]
 
 
+def test_strategy_selects_the_highest_scores() -> None:
+    strategy = PredictingStrategy(2)
+    writer = InMemoryRunWriter()
+    build_with(ScoringSurrogate(), strategy=strategy, evaluation_budget=7).run(writer)
+    predictions = strategy.views[0].predictions
+    assert predictions is not None
+    assert predictions.tolist() == [0.0, -1.0, -2.0]
+    assert not predictions.flags.writeable
+    assert [list(r.candidate) for r in writer.measurements[5:]] == [[1.0], [2.0]]
+    assert [r.predicted_score for r in writer.predicted] == [0.0, 1.0, 2.0]
+    assert [r.predicted_fitness for r in writer.predicted] == [None] * 3
+
+
+def test_optimizer_is_never_told_scores() -> None:
+    optimizer = RecordingOptimizer(batch_size=3)
+    strategy = PredictingStrategy(2, TellRule.ALL_ROWS)
+    algorithm = build_with(ScoringSurrogate(), optimizer=optimizer, strategy=strategy)
+    with pytest.raises(ContractError, match="scores, which are no fitness values"):
+        algorithm.run(InMemoryRunWriter())
+    assert algorithm.status.objective_evaluations == len(DESIGN)
+    assert len(optimizer.told) == 1
+
+
 @pytest.mark.parametrize(
     "tell,candidates,fitness",
     [
@@ -468,6 +492,7 @@ def test_every_prediction_is_saved_with_its_evaluation() -> None:
     for record in writer.predicted:
         assert record.candidate.tolist() == [record.position]
         assert record.predicted_fitness == -record.position
+        assert record.predicted_score is None
     # The rows 1 and 2 of the second generation are evaluated in both iterations.
     nothing = [None, None, None]
     assert [r.evaluation_id for r in writer.predicted] == [

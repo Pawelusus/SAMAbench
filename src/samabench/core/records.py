@@ -32,7 +32,8 @@ class MeasurementRecord:
 class PredictionRecord:
     """The stored record of one prediction.
 
-    ``iteration``, ``generation`` and ``position`` together identify it.
+    ``iteration``, ``generation`` and ``position`` together identify it. A surrogate
+    predicts either fitness or scores, so one of the two fields is always ``None``.
 
     Args:
         prediction_id: The number of the prediction within the run, from 1.
@@ -41,7 +42,10 @@ class PredictionRecord:
         position: The candidate's place among those the optimizer proposed in that
             generation, from 0.
         candidate: The predicted candidate, read-only.
-        predicted_fitness: The surrogate's estimate of the candidate's fitness.
+        predicted_fitness: The surrogate's estimate of the candidate's fitness; lower is
+            better.
+        predicted_score: The score that a classification surrogate gave the candidate;
+            higher is better.
         surrogate_update_index: The ``update_index`` of the fit that produced the model.
         evaluation_id: The number of the candidate's measurement, or ``None`` if it was
             not evaluated.
@@ -52,7 +56,8 @@ class PredictionRecord:
     generation: int
     position: int
     candidate: FloatVector
-    predicted_fitness: float
+    predicted_fitness: float | None
+    predicted_score: float | None
     surrogate_update_index: int
     evaluation_id: int | None
 

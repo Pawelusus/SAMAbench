@@ -46,7 +46,8 @@ class _Generation:
 
     Args:
         rows: The proposed candidates, one per row.
-        predictions: The predicted fitness of each row, or ``None`` without a surrogate.
+        predictions: What the strategy sees: the predicted fitness of each row, or its
+            score times -1. It is ``None`` without a surrogate.
         selected: The positions of the rows to evaluate, in ascending order. It is empty
             if the generation receives only predictions.
         tell: Which rows the optimizer is told about.
@@ -258,6 +259,10 @@ class ManagedAlgorithm:
             number: The number of the generation within the iteration, from 1.
             rows: The candidates of the generation.
             required: The number of evaluations the strategy asked for.
+
+        Raises:
+            ContractError: If the selection is invalid, or the optimizer would be told
+                scores as if they were fitness.
         """
         predictions = self._predict(state.iteration, number, rows)
         view = GenerationView(
@@ -271,6 +276,11 @@ class ManagedAlgorithm:
         )
         with component_errors("the strategy's select"):
             selection = self._strategy.select(view)
+        if selection.tell is TellRule.ALL_ROWS and self._predicts_scores:
+            raise _contract_error(
+                "the strategy wants the optimizer to be told predictions, but the "
+                "surrogate returns scores, which are no fitness values"
+            )
         selected = _selected_rows(
             selection, len(rows), required, predicted=predictions is not None
         )
@@ -354,7 +364,7 @@ class ManagedAlgorithm:
     def _predict(
         self, iteration: int, generation: int, rows: FloatMatrix
     ) -> FloatVector | None:
-        """Predict the fitness of a generation, and keep the predictions for the writer.
+        """Predict how good a generation is, and keep the predictions for the writer.
 
         Args:
             iteration: The current iteration, from 1.
@@ -362,15 +372,29 @@ class ManagedAlgorithm:
             rows: The candidates of the generation.
 
         Returns:
-            The predicted fitness of each candidate, or ``None`` without a surrogate.
+            One value per candidate, where lower is better: the predicted fitness, or the
+            score times -1. It is ``None`` without a surrogate.
         """
         controller = self._training_controller
         if controller is None:
             return None
         predictions = controller.predict(rows)
         current_fit = controller.surrogate_fits.done - 1
-        self._prediction_log.add(iteration, generation, rows, predictions, current_fit)
-        return predictions
+        self._prediction_log.add(
+            iteration,
+            generation,
+            rows,
+            predictions,
+            current_fit,
+            are_scores=self._predicts_scores,
+        )
+        return read_only(-predictions) if self._predicts_scores else predictions
+
+    @property
+    def _predicts_scores(self) -> bool:
+        """Whether the run has a surrogate that returns scores."""
+        controller = self._training_controller
+        return controller is not None and controller.predicts_scores
 
     def _groups(self, count: int) -> tuple[IntVector, IntVector] | None:
         """Ask the optimizer which of its last candidates belong together.
