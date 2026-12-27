@@ -29,7 +29,12 @@ from samabench.core.strategy import (
     RunState,
     Selection,
 )
-from samabench.errors import ContractError, IssueCode, component_errors
+from samabench.errors import (
+    ContractError,
+    IssueCode,
+    OutputError,
+    component_errors,
+)
 from samabench.managed.evaluation import evaluate_candidates
 from samabench.managed.prediction_log import PredictionLog
 from samabench.managed.training_controller import SurrogateTrainingController
@@ -187,14 +192,16 @@ class ManagedAlgorithm:
             )
         if required > state.remaining_budget:
             return False
-        chosen = self._choose_candidates(state, required, writer)
-        candidates = read_only(chosen.rows[chosen.selected])
-        records = evaluate_candidates(
-            self._problem, candidates, state.iteration, self._archive, writer
-        )
-        self._prediction_log.link(chosen.selected, records)
+        try:
+            chosen = self._choose_candidates(state, required, writer)
+            candidates = read_only(chosen.rows[chosen.selected])
+            fitness = self._evaluate(
+                candidates, chosen.selected, state.iteration, writer
+            )
+        except Exception as error:
+            self._save_predictions_after(error, writer)
+            raise
         self._prediction_log.write(writer)
-        fitness = _fitness(records)
         if chosen.predictions is not None and chosen.tell is TellRule.ALL_ROWS:
             told = chosen.predictions.copy()
             told[chosen.selected] = fitness
@@ -268,6 +275,49 @@ class ManagedAlgorithm:
             selection, len(rows), required, predicted=predictions is not None
         )
         return _Generation(rows, predictions, selected, selection.tell)
+
+    def _evaluate(
+        self,
+        candidates: FloatMatrix,
+        selected: IntVector,
+        iteration: int,
+        writer: RunWriter,
+    ) -> FloatVector:
+        """Evaluate the selected candidates and link their predictions to the results.
+
+        Args:
+            candidates: The selected candidates, one per row, read-only.
+            selected: Their positions in the generation.
+            iteration: The current iteration, from 1.
+            writer: Receives the measurements.
+
+        Returns:
+            The measured fitness of each candidate, read-only.
+        """
+        before = self._archive.count
+        try:
+            records = evaluate_candidates(
+                self._problem, candidates, iteration, self._archive, writer
+            )
+        finally:
+            # If one evaluation fails, the others still have results.
+            made = self._archive.records[before:]
+            self._prediction_log.link(selected, made)
+        return _fitness(records)
+
+    def _save_predictions_after(self, error: Exception, writer: RunWriter) -> None:
+        """Save the predictions of an iteration that failed.
+
+        If that fails too, a note on the error says so.
+
+        Args:
+            error: What made the iteration fail.
+            writer: Receives the predictions.
+        """
+        try:
+            self._prediction_log.write(writer)
+        except OutputError as secondary:
+            error.add_note(f"the last predictions were not written: {secondary}")
 
     def _ask(self) -> FloatMatrix:
         """Ask the optimizer for the next generation and check it.

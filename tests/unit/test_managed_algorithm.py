@@ -539,3 +539,42 @@ def test_run_without_a_surrogate_saves_no_predictions() -> None:
     writer: Any = InMemoryRunWriter()
     writer.predictions = broken
     assert build().run(writer) is StopReason.BUDGET
+
+
+def test_failed_evaluation_keeps_the_predictions_of_its_iteration() -> None:
+    def fails_for_one(candidate: Any) -> float:
+        if candidate[0] == 2.0:
+            raise RuntimeError("it is broken")
+        return float(candidate[0])
+
+    writer = InMemoryRunWriter()
+    algorithm = build_with(
+        MeanSurrogate(),
+        problem=FunctionProblem(fails_for_one),
+        optimizer=RecordingOptimizer(batch_size=5),
+        strategy=FixedStrategy([1, 2, 3], 3, TellRule.EVALUATED_ONLY),
+    )
+    with pytest.raises(ObjectiveError):
+        algorithm.run(writer)
+    assert [r.evaluation_id for r in writer.predicted] == [None, 6, None, 7, None]
+
+
+def test_failure_between_generations_keeps_the_predictions_made_so_far() -> None:
+    writer = InMemoryRunWriter()
+    strategy = PredictingStrategy(2, prediction_generations=2, limit=1)
+    with pytest.raises(ContractError, match="selected nothing"):
+        build_with(MeanSurrogate(), strategy=strategy).run(writer)
+    assert [r.generation for r in writer.predicted] == [1, 1, 1, 2, 2, 2]
+    assert {r.evaluation_id for r in writer.predicted} == {None}
+
+
+def test_predictions_that_cannot_be_saved_do_not_hide_the_first_error() -> None:
+    class FullDisk(InMemoryRunWriter):
+        def predictions(self, records: object) -> None:
+            raise OutputError(IssueCode.OUTPUT_ERROR, "the disk is full")
+
+    strategy = PredictingStrategy(2, prediction_generations=1)
+    with pytest.raises(ContractError, match="selected nothing") as caught:
+        build_with(MeanSurrogate(), strategy=strategy).run(FullDisk())
+    assert len(caught.value.__notes__) == 1
+    assert "the disk is full" in caught.value.__notes__[0]
