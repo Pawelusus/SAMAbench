@@ -1,4 +1,5 @@
 import hashlib
+import json
 import socket
 import sys
 from pathlib import Path
@@ -8,9 +9,13 @@ from typing import Any
 import numpy as np
 import pytest
 
+from samabench import run_experiment
+from samabench.config.model import parse_config
 from samabench.errors import ComponentError, IssueCode
 from samabench.registry.builtins import surrogates
+from samabench.runner.build import build_components
 from samabench.surrogates import tabpfn as adapter
+from tests.helpers import example
 from tests.unit.contracts.checks import check_surrogate
 
 WEIGHTS = b"the right weights"
@@ -77,6 +82,27 @@ def test_missing_package_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(ComponentError, match="install samabench") as caught:
         create()
     assert caught.value.code is IssueCode.MISSING_OPTIONAL_DEPENDENCY
+
+
+def test_run_without_the_package_ends_before_any_file_is_written(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(sys.modules, "tabpfn", None)
+    with pytest.raises(ComponentError, match="install samabench") as caught:
+        run_experiment(example("sphere_ga_ib_tabpfn", tmp_path / "out"))
+    assert caught.value.code is IssueCode.MISSING_OPTIONAL_DEPENDENCY
+    assert not (tmp_path / "out").exists()
+
+
+def test_run_gives_the_model_its_own_seed(
+    tmp_path: Path, loading: FakeModelLoading
+) -> None:
+    config = parse_config(json.dumps(example("sphere_ga_ib_tabpfn", tmp_path)))
+    parts = build_components(config)
+    assert parts.surrogate is not None
+    model: Any = parts.surrogate.model
+    model.prepare()
+    assert model._regressor.options["random_state"] == parts.streams["surrogate"].seed
 
 
 def test_only_the_cpu_is_accepted() -> None:
