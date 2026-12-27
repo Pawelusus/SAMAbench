@@ -9,6 +9,7 @@ from samabench import RunSummary, cli, run_experiment
 from samabench.core.constants import ObjectiveDirection
 from samabench.core.run_writer import SurrogateFits
 from samabench.errors import ConfigurationError, IssueCode
+from samabench.surrogates.rbf import RBF
 from tests.doubles import FunctionProblem
 from tests.helpers import config, example, make_runner
 
@@ -88,7 +89,9 @@ def test_baseline_run_uses_its_budget(
     )
 
 
-def test_surrogate_run_evaluates_only_some_of_the_candidates(tmp_path: Path) -> None:
+def test_surrogate_run_evaluates_only_some_of_the_candidates(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     run_example(tmp_path / "baseline", "sphere_ga_baseline")
     summary = run_example(tmp_path / "surrogate", "sphere_ga_ib_rbf")
     out = tmp_path / "surrogate" / "out"
@@ -115,6 +118,7 @@ def test_surrogate_run_evaluates_only_some_of_the_candidates(tmp_path: Path) -> 
     assert chosen["training_strategy"] == "every_iteration"
     assert chosen["archive_management"] == "most_recent"
     assert read(out / "provenance.json")["surrogate"]["family"] == "rbf"
+    assert capsys.readouterr().err == ""
 
 
 def test_surrogate_changes_nothing_if_every_candidate_is_evaluated(
@@ -131,6 +135,46 @@ def test_surrogate_changes_nothing_if_every_candidate_is_evaluated(
         for name in ("baseline", "surrogate")
     )
     assert surrogate == baseline
+
+
+def test_skipped_fits_are_reported_everywhere(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The first fit gets 20 measurements, and every later one gets 5 more.
+    monkeypatch.setattr(
+        RBF,
+        "unusable_rows",
+        lambda self, X: "rows on a line" if len(X) in (30, 35, 45) else None,
+    )
+    message = "surrogate not refitted, keeping the previous model: rows on a line"
+    with pytest.warns(UserWarning) as caught:
+        summary = run_example(tmp_path, "sphere_ga_ib_rbf")
+    assert [str(warning.message) for warning in caught] == [
+        f"iteration {iteration}: {message}" for iteration in (4, 5, 7)
+    ]
+    assert capsys.readouterr().err == (
+        "WARNING: the surrogate was NOT refitted in 3 of 16 due fits (longest streak: "
+        "2). Those predictions came from an older model. See surrogate-updates.jsonl.\n"
+    )
+    out = tmp_path / "out"
+    updates = lines(out / "surrogate-updates.jsonl")
+    assert [u["iteration"] for u in updates if u["mode"] == "skipped"] == [4, 5, 7]
+    assert summary.surrogate_fits == SurrogateFits(13, 3, 2)
+    assert read(out / "final.json")["surrogate_fits"] == asdict(summary.surrogate_fits)
+    snapshot = read(out / "snapshots" / "snapshot-000004.json")
+    assert snapshot["surrogate_fits"] == asdict(SurrogateFits(2, 1, 1))
+
+
+def test_run_that_never_uses_its_surrogate_says_so(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    data = example("sphere_ga_ib_rbf", tmp_path / "out")
+    data["experiment"]["evaluation_budget"] = 22
+    assert run_experiment(data).surrogate_fits == SurrogateFits(0, 0, 0)
+    assert capsys.readouterr().err == (
+        "WARNING: the surrogate was never used. The budget (22) ran out after the "
+        "initial design (20).\n"
+    )
 
 
 def test_cli_prints_the_summary_of_the_run(
