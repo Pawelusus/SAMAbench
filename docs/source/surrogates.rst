@@ -92,6 +92,25 @@ The warning and ``surrogate-updates.jsonl`` name the cause. ``rbf`` has three:
 ``the RBF system is singular``
    Some candidates are so close to each other that the equations have no solution.
 
+A run in which fits were skipped ends with one more warning, also if the run fails. It goes
+to standard error, after the last file is written:
+
+.. code-block:: text
+
+   WARNING: the surrogate was NOT refitted in 9 of 50 due fits (longest streak: 6). Those
+   predictions came from an older model. See surrogate-updates.jsonl.
+
+The same numbers are in ``surrogate_fits``, in the snapshots, in ``final.json`` or
+``failed.json``, and in what ``run_experiment`` returns.
+
+There is also a warning if the budget ran out right after the initial design, because then
+the surrogate was never used:
+
+.. code-block:: text
+
+   WARNING: the surrogate was never used. The budget (22) ran out after the initial
+   design (20).
+
 
 Scaling
 -------
