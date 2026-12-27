@@ -136,7 +136,9 @@ class ManagedAlgorithm:
             self._problem, candidates, 1, self._archive, writer
         )
         records.sort(key=lambda record: (record.fitness, record.evaluation_id))
-        self._complete_iteration(records[: self._declarations.batch_size], writer)
+        best = records[: self._declarations.batch_size]
+        candidates = read_only(np.array([record.candidate for record in best]))
+        self._complete_iteration(candidates, _fitness(best), writer)
 
     def _run_iteration(self, writer: RunWriter) -> bool:
         """Do one later iteration, if the budget allows it.
@@ -162,22 +164,31 @@ class ManagedAlgorithm:
             return False
         rows = self._ask()
         self._update_surrogate(archive_view, rows, writer)
+        predictions = self._predict(rows)
         view = GenerationView(
             iteration=iteration,
             generation=1,
             rows=rows,
-            predictions=self._predict(rows),
+            predictions=predictions,
             groups=self._groups(len(rows)),
             remaining_budget=remaining,
             archive_view=archive_view,
         )
         with component_errors("the strategy's select"):
             selection = self._strategy.select(view)
-        selected = _selected_rows(selection, len(rows), required)
+        selected = _selected_rows(
+            selection, len(rows), required, predicted=predictions is not None
+        )
         records = evaluate_candidates(
             self._problem, read_only(rows[selected]), iteration, self._archive, writer
         )
-        self._complete_iteration(records, writer)
+        fitness = _fitness(records)
+        if predictions is not None and selection.tell is TellRule.ALL_ROWS:
+            told = predictions.copy()
+            told[selected] = fitness
+            self._complete_iteration(rows, read_only(told), writer)
+        else:
+            self._complete_iteration(read_only(rows[selected]), fitness, writer)
         return True
 
     def _ask(self) -> FloatMatrix:
@@ -270,16 +281,15 @@ class ManagedAlgorithm:
         return candidates
 
     def _complete_iteration(
-        self, told: Sequence[MeasurementRecord], writer: RunWriter
+        self, candidates: FloatMatrix, fitness: FloatVector, writer: RunWriter
     ) -> None:
-        """Tell the optimizer about measurements and count the iteration.
+        """Tell the optimizer about candidates and count the iteration.
 
         Args:
-            told: The measurements the optimizer learns about.
+            candidates: The candidates the optimizer learns about, read-only.
+            fitness: The measured or predicted fitness of each, read-only.
             writer: Receives the status.
         """
-        candidates = read_only(np.array([record.candidate for record in told]))
-        fitness = read_only(np.array([record.fitness for record in told]))
         with component_errors("the optimizer's tell"):
             self._optimizer.tell(candidates, fitness)
         self._completed_iterations += 1
@@ -288,13 +298,25 @@ class ManagedAlgorithm:
         writer.iteration_completed(self.status)
 
 
-def _selected_rows(selection: Selection, count: int, required: int) -> IntVector:
+def _fitness(records: Sequence[MeasurementRecord]) -> FloatVector:
+    """Collect the fitness of measurements in a read-only vector.
+
+    Args:
+        records: The measurements.
+    """
+    return read_only(np.array([record.fitness for record in records]))
+
+
+def _selected_rows(
+    selection: Selection, count: int, required: int, *, predicted: bool
+) -> IntVector:
     """Check which rows of a generation a strategy selected.
 
     Args:
         selection: What the strategy decided.
         count: The number of rows in the generation.
         required: The number of evaluations the strategy asked for.
+        predicted: Whether the rows have predictions.
 
     Returns:
         The positions of the selected rows, in ascending order.
@@ -302,7 +324,7 @@ def _selected_rows(selection: Selection, count: int, required: int) -> IntVector
     Raises:
         ContractError: If a position is not in the generation or is repeated, their
             number is not the required one, or the optimizer would be told about a row
-            that is not evaluated.
+            that has neither a measurement nor a prediction.
     """
     rows = np.unique(int_vector(selection.evaluate, "the strategy's selection"))
     if len(rows) != len(selection.evaluate) or np.any((rows < 0) | (rows >= count)):
@@ -314,7 +336,7 @@ def _selected_rows(selection: Selection, count: int, required: int) -> IntVector
         raise _contract_error(
             f"the strategy selected {len(rows)} rows after requiring {required}"
         )
-    if selection.tell is TellRule.ALL_ROWS and len(rows) != count:
+    if selection.tell is TellRule.ALL_ROWS and not predicted and len(rows) != count:
         raise _contract_error(
             "the strategy wants the optimizer to be told about rows that have neither a "
             "measurement nor a prediction"

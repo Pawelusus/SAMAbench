@@ -352,6 +352,32 @@ def test_strategy_selects_by_the_predicted_fitness() -> None:
     assert [list(r.candidate) for r in writer.measurements[5:]] == [[1.0], [2.0]]
 
 
+@pytest.mark.parametrize(
+    "tell,candidates,fitness",
+    [
+        # The rows 1 and 2 are evaluated; row 0 has only a prediction.
+        (TellRule.ALL_ROWS, [[0.0], [1.0], [2.0]], [0.0, 11.0, 12.0]),
+        (TellRule.EVALUATED_ONLY, [[1.0], [2.0]], [11.0, 12.0]),
+    ],
+)
+def test_tell_rule_decides_about_rows_with_only_a_prediction(
+    tell: TellRule, candidates: list[list[float]], fitness: list[float]
+) -> None:
+    optimizer = RecordingOptimizer(batch_size=3)
+    build_with(
+        NegatingSurrogate(),
+        problem=FunctionProblem(lambda candidate: 10 + candidate[0]),
+        optimizer=optimizer,
+        strategy=PredictingStrategy(2, tell),
+        evaluation_budget=7,
+    ).run(InMemoryRunWriter())
+    told_candidates, told_fitness = optimizer.told[1]
+    assert told_candidates.tolist() == candidates
+    assert told_fitness.tolist() == fitness
+    assert not told_candidates.flags.writeable
+    assert not told_fitness.flags.writeable
+
+
 def test_surrogate_is_fitted_to_all_measurements_before_it_predicts() -> None:
     model = MeanSurrogate()
     strategy = PredictingStrategy(3, TellRule.EVALUATED_ONLY)
