@@ -84,10 +84,33 @@ The run writes these files to the config's `output_dir`:
 
 A folder with neither `final.json` nor `failed.json` belongs to a run that is still going or was killed. A run cannot be resumed.
 
+## Optional: TabPFN
+
+The surrogate `tabpfn` uses [TabPFN 3.5](https://github.com/PriorLabs/TabPFN), a trained neural network. No config can choose a surrogate yet, but you can already install it.
+
+**Read the [licence of its weights](https://huggingface.co/Prior-Labs/tabpfn_3_5/blob/main/LICENSE) first.** It allows only non-commercial use outside of production, also for the predictions. It is not available to consumers, as German law defines them, and by accepting it you confirm that you act for professional purposes.
+
+```bash
+uv sync --extra surrogates
+uv run python -c "from samabench.surrogates.tabpfn import ensure_weights; ensure_weights()"
+```
+
+The first command installs the packages, a download of about 3 GB on Linux. A later `uv sync` without `--extra surrogates` removes them again.
+
+The second one downloads the weights, a file of 876 MB. It opens a browser, where you log in to Prior Labs and accept the licence. On a machine without a browser, set `TABPFN_TOKEN` to the API key of a Prior Labs account that has accepted the licence, or copy the file from another machine. If the file is missing, the error message says where it belongs.
+
+The model runs on your own computer. After the download, it needs no internet connection, and there is no limit on how often you use it.
+
 ## Test
 
 ```bash
 uv run pytest
+```
+
+This leaves out the slow test, which uses the real TabPFN model. It needs the model's packages and weights, and runs only if you ask for it:
+
+```bash
+uv run pytest -m slow
 ```
 
 ## Documentation
