@@ -7,9 +7,11 @@ from typing import Any
 import numpy as np
 import pytest
 
+from samabench import run_experiment
 from samabench.errors import ComponentError, IssueCode
 from samabench.registry.builtins import surrogates
 from samabench.surrogates import tabicl as adapter
+from tests.helpers import example
 
 WEIGHTS = b"the right weights"
 
@@ -59,6 +61,15 @@ def hub(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakeHub:
 
 def create(seed: int = 1) -> Any:
     return surrogates.create("tabicl", {}, seed=seed)
+
+
+def test_run_without_the_package_says_what_to_install(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(sys.modules, "tabicl", None)
+    with pytest.raises(ComponentError, match="install samabench") as caught:
+        run_experiment(example("sphere_ga_ib_tabicl", tmp_path / "out"))
+    assert caught.value.code is IssueCode.MISSING_OPTIONAL_DEPENDENCY
 
 
 def test_model_is_built_from_one_exact_weight_file(hub: FakeHub) -> None:
