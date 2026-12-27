@@ -112,11 +112,22 @@ class FixedStrategy:
 
 
 class PredictingStrategy:
-    """Selects the rows with the lowest predicted fitness."""
+    """Selects the rows with the lowest predicted fitness.
 
-    def __init__(self, required: int, tell: TellRule) -> None:
+    Before that, some generations of each iteration receive only predictions.
+    """
+
+    def __init__(
+        self,
+        required: int,
+        tell: TellRule = TellRule.EVALUATED_ONLY,
+        prediction_generations: int = 0,
+        limit: int = 0,
+    ) -> None:
         self.required = required
         self.tell = tell
+        self.prediction_generations = prediction_generations
+        self.max_prediction_generations = limit
         self.views: list[GenerationView] = []
 
     def required_evaluations(self, state: RunState) -> int:
@@ -125,6 +136,8 @@ class PredictingStrategy:
     def select(self, view: GenerationView) -> Selection:
         self.views.append(view)
         assert view.predictions is not None
+        if view.generation <= self.prediction_generations:
+            return Selection(np.empty(0, dtype=np.int64), TellRule.ALL_ROWS)
         order = np.argsort(view.predictions, kind="stable")
         return Selection(order[: self.required], self.tell)
 
