@@ -1,6 +1,6 @@
 # SAMAbench
 
-A benchmark library for metaheuristic optimizers assisted by surrogate models. It currently runs experiments without a surrogate: random search or a genetic algorithm on the Sphere problem.
+A benchmark library for metaheuristic optimizers assisted by surrogate models. It currently runs random search or a genetic algorithm on the Sphere problem, with or without a surrogate.
 
 ## Install
 
@@ -41,6 +41,8 @@ uv run samabench examples/sphere_random_search.json
 
 The command prints a summary. If the run fails, it prints an issue code and a message instead, and exits with code 2.
 
+The folder `examples/` has more configs. `sphere_ga_baseline.json` uses a genetic algorithm, and `sphere_ga_ib_rbf.json` adds a surrogate to it, so that only the most promising candidates are evaluated.
+
 Two runs of the same config write identical `evaluations.jsonl` files on the same machine with the same software.
 
 ### From Python
@@ -76,6 +78,8 @@ The run writes these files to the config's `output_dir`:
 | `resolved-config.json` | The config the run used |
 | `provenance.json` | Random seeds, software versions, hardware and thread settings, start and end time |
 | `evaluations.jsonl` | One line per objective evaluation |
+| `predictions.jsonl` | One line per prediction, only with a surrogate |
+| `surrogate-updates.jsonl` | One line per surrogate fit, only with a surrogate |
 | `snapshots/` | Progress after every `snapshot_interval` iterations; `null` switches snapshots off |
 | `final.json` | The result of a completed run |
 | `failed.json` | The reason a run failed |
@@ -86,7 +90,7 @@ A folder with neither `final.json` nor `failed.json` belongs to a run that is st
 
 ## Optional: TabPFN
 
-The surrogate `tabpfn` uses [TabPFN 3.5](https://github.com/PriorLabs/TabPFN), a trained neural network. No config can choose a surrogate yet, but you can already install it.
+The surrogate `tabpfn` uses [TabPFN 3.5](https://github.com/PriorLabs/TabPFN), a trained neural network. It needs extra packages and a file with its weights.
 
 **Read the [licence of its weights](https://huggingface.co/Prior-Labs/tabpfn_3_5/blob/main/LICENSE) first.** It allows only non-commercial use outside of production, also for the predictions. It is not available to consumers, as German law defines them, and by accepting it you confirm that you act for professional purposes.
 
@@ -99,7 +103,11 @@ The first command installs the packages, a download of about 3 GB on Linux. A la
 
 The second one downloads the weights, a file of 876 MB. It opens a browser, where you log in to Prior Labs and accept the licence. On a machine without a browser, set `TABPFN_TOKEN` to the API key of a Prior Labs account that has accepted the licence, or copy the file from another machine. If the file is missing, the error message says where it belongs.
 
-The model runs on your own computer. After the download, it needs no internet connection, and there is no limit on how often you use it.
+The model runs on your own computer. After the download, it needs no internet connection, and there is no limit on how often you use it. This example takes about half a minute:
+
+```bash
+uv run samabench examples/sphere_ga_ib_tabpfn.json
+```
 
 ## Test
 

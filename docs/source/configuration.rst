@@ -53,8 +53,47 @@ Without a ``space`` section, the run uses the space that the problem supplies. F
      "parameters": {"lower": [-100, -100], "upper": [100, 100]}
    }
 
+Some strategies use a surrogate, a model that predicts how good a candidate is. They need
+four more sections, which the next part describes.
+
 A parameter that has a default can be left out. ``resolved-config.json`` in the output
 folder holds the complete config, with the space and all defaults filled in.
+
+
+A run with a surrogate
+----------------------
+
+This config uses the same problem, initial design and optimizer as
+``sphere_ga_baseline.json``. The surrogate predicts the fitness of the 10 candidates of each
+generation, and only the 5 best ones are evaluated:
+
+.. literalinclude:: ../../examples/sphere_ga_ib_rbf.json
+   :language: json
+
+====================== ==================================================================
+Section                What it chooses
+====================== ==================================================================
+``surrogate``          The model that predicts.
+``normalization``      What is scaled for the model.
+``training_strategy``  When the model is fitted again.
+``archive_management`` Which measurements each fit uses.
+====================== ==================================================================
+
+``normalization`` is not a component. It has two settings of its own, and both have to be
+there:
+
+``features``
+   ``unit_cube`` scales every variable to the range from 0 to 1. ``identity`` leaves the
+   candidates as they are.
+``targets``
+   ``standard`` scales the fitness values to a mean of 0 and a standard deviation of 1.
+   ``identity`` leaves them as they are.
+
+:doc:`surrogates` explains what a run does with all of this.
+
+If the strategy uses a surrogate, all four sections have to be there. If it does not, as
+with ``baseline``, none of them may be. Otherwise a run could look as if it had used a
+surrogate when it had not.
 
 
 When a config is refused
@@ -63,8 +102,8 @@ When a config is refused
 A config is checked before anything is evaluated or written. Nothing is guessed or
 converted: a misspelled key is an error, and so is ``"10"`` or ``true`` in place of a
 number. The components also have to fit together. The run refuses, for example, an initial
-design that is larger than the budget, or a space with another number of variables than
-the problem.
+design that is larger than the budget, a space with another number of variables than the
+problem, or a surrogate that needs more measurements than the initial design has.
 
 The error starts with a code that names its kind:
 

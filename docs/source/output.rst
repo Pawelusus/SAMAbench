@@ -34,10 +34,6 @@ File                        One line per                         Written
 ``surrogate-updates.jsonl`` surrogate fit, done or skipped       with a surrogate only
 =========================== ==================================== =====================
 
-.. note::
-
-   Surrogates cannot be configured yet, so runs write only ``evaluations.jsonl`` for now.
-
 The examples below are wrapped and list the fields in reading order. In the files, a
 record is always a single line, with its fields in alphabetical order and no spaces
 between them.
