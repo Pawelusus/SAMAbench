@@ -151,6 +151,21 @@ def test_a_third_of_the_proposed_candidates_is_evaluated(
     assert predicted == [i for i in later_iterations for _ in range(30)]
 
 
+def test_every_evaluated_child_competes_with_its_own_parent(tmp_path: Path) -> None:
+    run_example(tmp_path, "sphere_de_ps_rbf")
+    out = tmp_path / "out"
+    fitness = [record["fitness"] for record in measurements(out)]
+    # The best 10 of the 20 initial candidates are the first parents. After that, the
+    # best child of each parent is evaluated, in the order of the parents.
+    parents = sorted(fitness[:20])[:10]
+    for start in range(20, 100, 10):
+        children = fitness[start : start + 10]
+        parents = [min(pair) for pair in zip(parents, children, strict=True)]
+    final = read(out / "final.json")["optimizer_diagnostics"]
+    assert final["best_told_fitness"] == min(parents)
+    assert final["mean_told_fitness"] == pytest.approx(sum(parents) / 10)
+
+
 def test_candidates_with_the_highest_scores_are_evaluated(tmp_path: Path) -> None:
     run_example(tmp_path, "sphere_ga_ps_svc")
     predictions = lines(tmp_path / "out" / "predictions.jsonl")
