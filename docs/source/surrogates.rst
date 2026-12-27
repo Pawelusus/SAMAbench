@@ -17,12 +17,15 @@ loads its weights. Each iteration after the initial design then has these steps:
 #. The optimizer is told the results.
 
 
+.. _prediction-generations:
+
 Generations with predictions only
 ---------------------------------
 
-A strategy can also select nothing. The optimizer is then told the predicted fitness of all
-candidates and proposes the next generation. This repeats until the strategy selects
-something. The optimizer can improve its candidates this way without using the budget.
+A strategy can also select nothing, as ``generation_based`` does. The optimizer is then told
+the predicted fitness of all candidates and proposes the next generation. This repeats until
+the strategy selects something. The optimizer can improve its candidates this way without
+using the budget.
 
 There are no new measurements in the meantime, so the surrogate is fitted only once in an
 iteration, before the first prediction.
