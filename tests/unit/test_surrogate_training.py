@@ -14,7 +14,7 @@ from samabench.core.constants import (
 )
 from samabench.core.records import SurrogateUpdateRecord
 from samabench.core.run_writer import SurrogateFits
-from samabench.core.surrogate import SurrogateModel
+from samabench.core.surrogate import BaseSurrogate
 from samabench.core.training import UpdateDecision
 from samabench.errors import ComponentError, ContractError
 from samabench.managed.normalization import Normalization
@@ -25,7 +25,7 @@ from samabench.registry.builtins import (
     spaces,
     training_strategies,
 )
-from tests.doubles import MeanICL, MeanSurrogate, RefusingSurrogate
+from tests.doubles import MeanICL, MeanSurrogate, RefusingSurrogate, ScoringSurrogate
 
 NOTHING = Normalization(FeatureNormalization.IDENTITY, TargetNormalization.IDENTITY)
 BOTH = Normalization(FeatureNormalization.UNIT_CUBE, TargetNormalization.STANDARD)
@@ -33,7 +33,7 @@ CANDIDATES = np.array([[50.0]])
 
 
 def controller(
-    model: SurrogateModel,
+    model: BaseSurrogate,
     training: Any = "every_iteration",
     selection: Any = "all_measurements",
     normalization: Normalization = NOTHING,
@@ -150,6 +150,29 @@ def test_surrogate_works_on_the_scaled_values(monkeypatch: pytest.MonkeyPatch) -
     assert record.targets == {"kind": "standard", "mean": 20, "std": std}
     # The candidate 50 is seen as 0.5, and 0.5 is the prediction to scale back.
     assert control.predict(CANDIDATES) == pytest.approx([0.5 * std + 20])
+
+
+def test_classification_surrogate_learns_which_measurements_are_good() -> None:
+    model = ScoringSurrogate(good_share=0.4)
+    control = controller(model, selection="most_recent", max_size=5)
+    fitness = np.array([1.0, 1.0, 5.0, 3.0, 9.0, 8.0, 4.0])
+    measured = ArchiveView(np.arange(7.0)[:, None], fitness, np.arange(1, 8))
+    record = control.update_if_due(measured, 1, CANDIDATES)
+    assert record is not None
+    rows, good = model.fits[0]
+    assert rows[good][:, 0].tolist() == [3, 6]
+    assert rows[~good][:, 0].tolist() == [2, 4, 5]
+    assert record.targets == {"kind": "identity", "mean": None, "std": None}
+    assert control.predicts_scores
+    assert control.predict(CANDIDATES).tolist() == [50]
+
+
+def test_classification_surrogate_cannot_learn_from_equal_fitness() -> None:
+    control = controller(ScoringSurrogate())
+    equal = ArchiveView(np.array([[1.0], [2.0]]), np.ones(2), np.array([1, 2]))
+    message = "first fit impossible: all selected measurements have the same fitness"
+    with pytest.raises(ComponentError, match=message):
+        control.update_if_due(equal, 1, CANDIDATES)
 
 
 def test_scaling_stays_the_same_until_the_next_fit() -> None:
