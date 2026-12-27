@@ -18,6 +18,7 @@ from samabench.errors import (
     IssueCode,
     component_errors,
 )
+from samabench.managed.labels import good_measurements
 from samabench.managed.normalization import FitnessScale, Normalization
 from samabench.managed.surrogate_runtime import SurrogateRuntime
 
@@ -27,6 +28,7 @@ class SurrogateTrainingController:
 
     It asks the training strategy when a fit is due and archive management which
     measurements to use, and it scales what goes into the surrogate and what comes out.
+    For a classification surrogate, it decides which measurements are good.
 
     Args:
         runtime: Calls the surrogate.
@@ -62,6 +64,11 @@ class SurrogateTrainingController:
         self._iterations_at_fit = 0
 
     @property
+    def predicts_scores(self) -> bool:
+        """Whether ``predict`` returns scores instead of fitness values."""
+        return self._runtime.good_share is not None
+
+    @property
     def surrogate_fits(self) -> SurrogateFits:
         """How many fits were done and skipped so far."""
         return SurrogateFits(self._fits, self._skips, self._longest_skip_streak)
@@ -77,7 +84,9 @@ class SurrogateTrainingController:
         """Fit the surrogate, if the training strategy asks for it.
 
         If the surrogate cannot use the selected measurements, the fit is skipped with a
-        warning. The previous model stays in use, and the fit stays due.
+        warning. The previous model stays in use, and the fit stays due. This also
+        happens if none of them is better than the others and the surrogate needs good
+        and bad ones.
 
         Args:
             view: All measurements made so far.
@@ -99,6 +108,11 @@ class SurrogateTrainingController:
         data = self._select(view, reference)
         rows = self._normalization.to_features(data.X, self._space)
         skip_cause = self._runtime.unusable_rows(rows)
+        share, good = self._runtime.good_share, None
+        if share is not None and skip_cause is None:
+            good = good_measurements(data.fitness, share)
+            if good is None:
+                skip_cause = "all selected measurements have the same fitness"
         # This describes a skipped fit; a fit that is done changes it below.
         record = SurrogateUpdateRecord(
             update_index=None,
@@ -119,7 +133,10 @@ class SurrogateTrainingController:
             self._skip(record)
             return record
         scale = self._normalization.fitness_scale(data.fitness)
-        seconds = self._runtime.fit(rows, scale.scale(data.fitness))
+        if good is None:
+            seconds = self._runtime.fit(rows, scale.scale(data.fitness))
+        else:
+            seconds = self._runtime.fit_labels(rows, good)
         record = replace(
             record,
             update_index=self._fits,
@@ -135,13 +152,14 @@ class SurrogateTrainingController:
         return record
 
     def predict(self, X: FloatMatrix) -> FloatVector:
-        """Predict the fitness of candidates; this never fits the surrogate.
+        """Predict how good candidates are; this never fits the surrogate.
 
         Args:
             X: One candidate per row, all inside the space.
 
         Returns:
-            The predicted fitness of each candidate; lower is better.
+            The predicted fitness of each candidate, where lower is better. If
+            ``predicts_scores`` is true, it is the score of each, where higher is better.
 
         Raises:
             ComponentError: If the surrogate raises an error.
@@ -151,6 +169,8 @@ class SurrogateTrainingController:
         if self._scale is None:
             raise _contract_error("the surrogate cannot predict before its first fit")
         features = self._normalization.to_features(X, self._space)
+        if self.predicts_scores:
+            return self._runtime.score(features)
         return self._scale.restore(self._runtime.predict(features))
 
     def _reason_to_fit(
