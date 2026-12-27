@@ -11,12 +11,14 @@ from samabench.errors import ConfigurationError, IssueCode
 from tests.doubles import FunctionProblem
 from tests.helpers import config, make_runner
 
-EXAMPLE = Path(__file__).parents[2] / "examples" / "sphere_random_search.json"
+EXAMPLES = Path(__file__).parents[2] / "examples"
 
 
-def run_example(folder: Path, **sections: Any) -> RunSummary:
-    """Run the example config in a folder, with some sections replaced."""
-    data = json.loads(EXAMPLE.read_text()) | sections
+def run_example(
+    folder: Path, name: str = "sphere_random_search", **sections: Any
+) -> RunSummary:
+    """Run an example config in a folder, with some sections replaced."""
+    data = json.loads((EXAMPLES / f"{name}.json").read_text()) | sections
     data["experiment"]["output_dir"] = str(folder / "out")
     return run_experiment(data)
 
@@ -31,8 +33,17 @@ def measurements(out: Path) -> list[Any]:
     ]
 
 
-def test_baseline_run_uses_its_budget(tmp_path: Path) -> None:
-    summary = run_example(tmp_path / "run")
+@pytest.mark.parametrize(
+    "example,optimizer",
+    [
+        ("sphere_random_search", "random_search"),
+        ("sphere_ga_baseline", "genetic_algorithm"),
+    ],
+)
+def test_baseline_run_uses_its_budget(
+    tmp_path: Path, example: str, optimizer: str
+) -> None:
+    summary = run_example(tmp_path / "run", example)
     out = tmp_path / "run" / "out"
     records = measurements(out)
     iterations = [record["iteration"] for record in records]
@@ -49,13 +60,13 @@ def test_baseline_run_uses_its_budget(tmp_path: Path) -> None:
     ]
     final = read(out / "final.json")
     assert final["experiment"] == {
-        "name": "sphere_random_search",
+        "name": example,
         "seed": 12345,
         "objective_direction": "minimize",
         "problem": "sphere",
         "space": "continuous_space",
         "initial_design": "latin_hypercube",
-        "optimizer": "random_search",
+        "optimizer": optimizer,
         "strategy": "baseline",
         "surrogate": None,
         "training_strategy": None,
@@ -90,10 +101,11 @@ def test_cli_prints_the_summary_of_the_run(
     assert printed == summary | {"output_dir": str(tmp_path / "command")}
 
 
-def test_reruns_write_identical_evaluations(tmp_path: Path) -> None:
+@pytest.mark.parametrize("example", ["sphere_random_search", "sphere_ga_baseline"])
+def test_reruns_write_identical_evaluations(tmp_path: Path, example: str) -> None:
     contents = []
     for name in ("a", "b"):
-        run_example(tmp_path / name)
+        run_example(tmp_path / name, example)
         contents.append((tmp_path / name / "out" / "evaluations.jsonl").read_bytes())
     assert contents[0] == contents[1]
 
