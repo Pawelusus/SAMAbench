@@ -18,6 +18,7 @@ documentation for details.
    usage
    configuration
    architecture
+   surrogates
    components
    output
    extending

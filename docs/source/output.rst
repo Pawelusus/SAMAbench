@@ -142,7 +142,8 @@ measurements. The previous model stays in use:
    ``unit_cube`` (each coordinate to the range from 0 to 1).
 ``targets``
    How fitness values were scaled for the surrogate. ``standard`` subtracts ``mean`` and
-   divides by ``std``. ``null`` for a skipped fit.
+   divides by ``std``. ``identity`` does not scale, so both numbers are ``null``. For a
+   skipped fit, the whole field is ``null``.
 ``fit_seconds``
    Duration of the fit, or ``null`` for a skipped one. It differs between reruns.
 

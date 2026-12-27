@@ -59,12 +59,19 @@ Problem               ``Problem`` in ``samabench.core.problem``
 Initial design        ``InitialDesign`` in ``samabench.core.initial_design``
 Optimizer             ``Optimizer`` in ``samabench.core.optimizer``
 Strategy              ``ModelManagementStrategy`` in ``samabench.core.strategy``
+Surrogate             ``SurrogateModel`` in ``samabench.core.surrogate``
 Training strategy     ``TrainingStrategy`` in ``samabench.core.training``
 Archive management    ``ArchiveManagement`` in ``samabench.core.archive_management``
 ===================== =================================================================
 
 An optimizer can inherit from ``OptimizerBase``, which already has the parts that most
 optimizers do not need.
+
+A surrogate has to inherit from ``SurrogateModel``. It needs ``metadata``, ``fit`` and
+``predict``. If it cannot learn from every set of measurements, it also needs
+``unusable_rows``, which says why. A model that stores the measurements and reads them
+again for every prediction, such as TabPFN, inherits from ``InContextSurrogateModel``
+instead, and also says how many measurements it can store.
 
 Candidates are passed around as a NumPy matrix with one candidate per row. Such a matrix is
 read-only, so copy it before you change it.
