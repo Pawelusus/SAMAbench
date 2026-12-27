@@ -18,7 +18,9 @@ FLAT = "rows lie in a lower-dimensional subspace"
 
 
 def rbf(space: SearchSpace = SQUARE, **parameters: Any) -> SurrogateModel:
-    return surrogates.create("rbf", parameters, space=space)
+    model = surrogates.create("rbf", parameters, space=space)
+    assert isinstance(model, SurrogateModel)
+    return model
 
 
 def test_measured_values_are_reproduced() -> None:

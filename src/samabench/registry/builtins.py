@@ -6,7 +6,7 @@ from samabench.core.optimizer import Optimizer
 from samabench.core.problem import Problem
 from samabench.core.search_space import SearchSpace
 from samabench.core.strategy import ModelManagementStrategy
-from samabench.core.surrogate import SurrogateModel
+from samabench.core.surrogate import BaseSurrogate
 from samabench.core.training import TrainingStrategy
 from samabench.errors import IssueCode
 from samabench.registry.core import Registry
@@ -28,6 +28,6 @@ training_strategies: Registry[TrainingStrategy] = Registry(
 archive_managements: Registry[ArchiveManagement] = Registry(
     "samabench.archive_management", IssueCode.UNKNOWN_ARCHIVE_MANAGEMENT
 )
-surrogates: Registry[SurrogateModel] = Registry(
+surrogates: Registry[BaseSurrogate] = Registry(
     "samabench.surrogates", IssueCode.UNKNOWN_SURROGATE
 )

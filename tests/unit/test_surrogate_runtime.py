@@ -4,11 +4,11 @@ from typing import NoReturn
 import numpy as np
 import pytest
 
-from samabench.core.surrogate import SurrogateModel
+from samabench.core.surrogate import BaseSurrogate, SurrogateModel
 from samabench.errors import ComponentError, ContractError
 from samabench.managed import surrogate_runtime
 from samabench.managed.surrogate_runtime import SurrogateRuntime
-from tests.doubles import MeanICL, MeanSurrogate
+from tests.doubles import MeanICL, MeanSurrogate, ScoringSurrogate
 
 X = np.array([[0.0], [1.0], [2.0]])
 Y = np.array([1.0, 3.0, 5.0])
@@ -19,6 +19,30 @@ def test_fit_and_predict_reach_the_surrogate(model: SurrogateModel) -> None:
     runtime = SurrogateRuntime(model)
     runtime.fit(X, Y)
     assert runtime.predict(np.zeros((2, 1))).tolist() == [3, 3]
+
+
+def test_labels_reach_the_surrogate_and_its_scores_come_back() -> None:
+    model = ScoringSurrogate(good_share=0.4)
+    runtime = SurrogateRuntime(model)
+    good = np.array([True, False, False])
+    runtime.fit_labels(X, good)
+    assert model.fits[0][1] is good
+    assert runtime.score(X).tolist() == [0, 1, 2]
+    assert runtime.good_share == 0.4
+
+
+@pytest.mark.parametrize("share", [0.0, 1.0, np.nan])
+def test_share_of_good_measurements_lies_between_0_and_1(share: float) -> None:
+    with pytest.raises(ValueError, match="greater than 0 and less than 1"):
+        ScoringSurrogate(share)
+
+
+def test_surrogate_has_to_be_of_one_of_the_two_kinds() -> None:
+    class Neither(BaseSurrogate):
+        metadata = MeanSurrogate().metadata
+
+    with pytest.raises(ContractError, match="Neither has to be a SurrogateModel or"):
+        SurrogateRuntime(Neither())
 
 
 def test_only_a_surrogate_that_learns_in_context_has_a_context() -> None:
