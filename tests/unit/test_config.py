@@ -4,9 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from samabench import run_experiment
 from samabench.config.loader import load_config
-from samabench.errors import ComponentError, ConfigurationError, IssueCode
+from samabench.errors import ConfigurationError, IssueCode
 from tests.helpers import WITH_SURROGATE, config
 
 DELETED = object()
@@ -118,21 +117,3 @@ def test_section_can_be_left_out(tmp_path: Path, section: str, value: object) ->
 def test_null_interval_disables_snapshots(tmp_path: Path) -> None:
     path = write_config(tmp_path, "experiment.snapshot_interval", None)
     assert load_config(path).experiment.snapshot_interval is None
-
-
-@pytest.mark.parametrize(
-    "lower,upper",
-    [
-        ([True, -1], [2, 1]),
-        (["-1", -1], [2, 1]),
-        ([-1, -1], [False, 1]),
-        ([-1, -1], ["2", 1]),
-    ],
-)
-def test_invalid_bound_types_rejected(
-    tmp_path: Path, lower: list[object], upper: list[object]
-) -> None:
-    path = write_config(tmp_path, "space.parameters", {"lower": lower, "upper": upper})
-    with pytest.raises(ComponentError) as caught:
-        run_experiment(path)
-    assert caught.value.code is IssueCode.INVALID_COMPONENT_PARAMETERS

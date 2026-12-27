@@ -18,6 +18,7 @@ def test_default_space_has_the_same_bounds_in_every_dimension() -> None:
 
 
 def test_dimension_has_to_be_positive() -> None:
+    assert problems.create("sphere", {"dimension": 1}).dimension == 1
     with pytest.raises(ComponentError) as caught:
         problems.create("sphere", {"dimension": 0})
     assert caught.value.code is IssueCode.INVALID_COMPONENT_PARAMETERS

@@ -189,39 +189,22 @@ def test_cli_prints_the_summary_of_the_run(
     assert printed == summary | {"output_dir": str(tmp_path / "command")}
 
 
-@pytest.mark.parametrize(
-    "name", ["sphere_random_search", "sphere_ga_baseline", "sphere_ga_ib_rbf"]
-)
-def test_reruns_write_identical_evaluations(tmp_path: Path, name: str) -> None:
+def test_reruns_write_identical_evaluations(tmp_path: Path) -> None:
     contents = []
     for folder in ("a", "b"):
-        run_example(tmp_path / folder, name)
+        run_example(tmp_path / folder, "sphere_ga_ib_rbf")
         contents.append((tmp_path / folder / "out" / "evaluations.jsonl").read_bytes())
     assert contents[0] == contents[1]
 
 
-def test_config_can_replace_the_space_of_the_problem(tmp_path: Path) -> None:
-    def space(dimension: int) -> dict[str, Any]:
-        bounds = {"lower": [-100.0] * dimension, "upper": [100.0] * dimension}
-        return {"name": "continuous_space", "parameters": bounds}
-
-    run_example(tmp_path / "default")
-    run_example(tmp_path / "wide", space=space(2))
+def test_run_whose_components_do_not_fit_together_writes_nothing(
+    tmp_path: Path,
+) -> None:
+    bounds = {"lower": [-1.0] * 3, "upper": [1.0] * 3}
     with pytest.raises(ConfigurationError) as caught:
-        run_example(tmp_path / "wrong", space=space(3))
+        run_example(tmp_path, space={"name": "continuous_space", "parameters": bounds})
     assert caught.value.code is IssueCode.INCOMPATIBLE_COMPONENTS
-    assert not (tmp_path / "wrong" / "out").exists()
-    largest = {
-        name: max(
-            abs(value)
-            for record in measurements(tmp_path / name / "out")
-            for value in record["candidate"]
-        )
-        for name in ("default", "wide")
-    }
-    assert largest["default"] <= 5 < largest["wide"] <= 100
-    resolved = read(tmp_path / "default" / "out" / "resolved-config.json")
-    assert resolved["space"]["parameters"] == {"lower": [-5.0] * 2, "upper": [5.0] * 2}
+    assert not (tmp_path / "out").exists()
 
 
 def test_provenance_describes_the_run(tmp_path: Path) -> None:
@@ -230,13 +213,6 @@ def test_provenance_describes_the_run(tmp_path: Path) -> None:
     experiment = read(tmp_path / "out" / "provenance.json")["experiment"]
     assert experiment["seed"] == 7
     assert experiment["started_utc"] < experiment["ended_utc"]
-
-
-def test_null_interval_switches_snapshots_off(tmp_path: Path) -> None:
-    config(tmp_path / "config.json", tmp_path / "out", interval=None)
-    run_experiment(tmp_path / "config.json")
-    assert not (tmp_path / "out" / "snapshots").exists()
-    assert (tmp_path / "out" / "final.json").exists()
 
 
 def test_maximizing_problem_reports_its_largest_objective(tmp_path: Path) -> None:

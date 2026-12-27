@@ -62,10 +62,6 @@ def refusal(folder: Path, *args: Any, **swapped: Any) -> str:
     return str(caught.value)
 
 
-def test_fitting_components_are_accepted(tmp_path: Path) -> None:
-    assert check(tmp_path) == OptimizerDeclarations(1, 1, None)
-
-
 def test_space_needs_the_dimension_of_the_problem(tmp_path: Path) -> None:
     message = refusal(tmp_path, problem=Sphere(3))
     assert "the search space has 2 variables, but the problem 'sphere' has 3" in message

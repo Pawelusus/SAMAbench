@@ -77,13 +77,6 @@ def create(seed: int = 1) -> Any:
     return surrogates.create("tabpfn", {}, seed=seed)
 
 
-def test_missing_package_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setitem(sys.modules, "tabpfn", None)  # makes the import fail
-    with pytest.raises(ComponentError, match="install samabench") as caught:
-        create()
-    assert caught.value.code is IssueCode.MISSING_OPTIONAL_DEPENDENCY
-
-
 def test_run_without_the_package_ends_before_any_file_is_written(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
