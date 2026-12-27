@@ -7,11 +7,13 @@ import pytest
 
 from samabench.config.model import parse_config
 from samabench.core.strategy import OptimizerDeclarations
+from samabench.core.surrogate import SurrogateModel
 from samabench.errors import ConfigurationError, IssueCode
 from samabench.problems.sphere import Sphere
 from samabench.runner.build import RunComponents, build_components
 from samabench.runner.preflight import check_components
 from samabench.strategies.baseline import Baseline
+from tests.doubles import MeanICL
 from tests.helpers import WITH_SURROGATE, config
 
 
@@ -38,12 +40,18 @@ class Picky(Baseline):
 
 
 def check(
-    folder: Path, sections: dict[str, Any] | None = None, **swapped: Any
+    folder: Path,
+    sections: dict[str, Any] | None = None,
+    model: SurrogateModel | None = None,
+    **swapped: Any,
 ) -> OptimizerDeclarations:
     """Check a config with a budget of 5, with some sections or components replaced."""
     data = config(folder / "config.json", folder / "out") | (sections or {})
     conf = parse_config(json.dumps(data))
     parts: RunComponents = replace(build_components(conf), **swapped)
+    if model is not None:
+        assert parts.surrogate is not None
+        parts = replace(parts, surrogate=replace(parts.surrogate, model=model))
     return check_components(conf, parts)
 
 
@@ -109,6 +117,36 @@ def test_initial_design_suits_the_optimizer_and_the_budget(
         check(tmp_path, design)
     else:
         assert f"the initial design has {size} candidates" in refusal(tmp_path, design)
+
+
+def with_surrogate(size: int, rule: str, **parameters: int) -> dict[str, Any]:
+    """Describe a run with a surrogate, an initial design and archive management."""
+    return WITH_SURROGATE | {
+        "initial_design": {"name": "uniform", "parameters": {"size": size}},
+        "archive_management": {"name": rule, "parameters": parameters},
+    }
+
+
+def test_surrogate_needs_a_large_enough_initial_design(tmp_path: Path) -> None:
+    check(tmp_path, with_surrogate(3, "all_measurements"))
+    message = refusal(tmp_path, with_surrogate(2, "all_measurements"))
+    assert "has 2 candidates, but the surrogate 'rbf' needs at least 3" in message
+
+
+def test_archive_management_selects_enough_for_the_surrogate(tmp_path: Path) -> None:
+    check(tmp_path, with_surrogate(5, "most_recent", max_size=3))
+    message = refusal(tmp_path, with_surrogate(5, "most_recent", max_size=2))
+    assert "at most 2 measurements, but the surrogate 'rbf' needs at least 3" in message
+
+
+def test_archive_management_does_not_select_more_than_the_context_holds(
+    tmp_path: Path,
+) -> None:
+    sections = with_surrogate(5, "all_measurements")
+    check(tmp_path, sections, model=MeanICL(capacity=5))
+    message = refusal(tmp_path, sections, model=MeanICL(capacity=4))
+    assert "can select 5 measurements, but the surrogate" in message
+    assert "takes at most 4" in message
 
 
 def test_strategy_gets_the_number_of_candidates_it_wants(tmp_path: Path) -> None:

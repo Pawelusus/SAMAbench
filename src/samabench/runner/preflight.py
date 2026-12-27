@@ -2,6 +2,7 @@
 
 from samabench.config.model import AppConfig
 from samabench.core.strategy import OptimizerDeclarations
+from samabench.core.surrogate import InContextSurrogateModel
 from samabench.errors import ConfigurationError, IssueCode
 from samabench.runner.build import RunComponents
 
@@ -23,6 +24,7 @@ def check_components(config: AppConfig, parts: RunComponents) -> OptimizerDeclar
     _check_space(config, parts)
     _check_surrogate_sections(config, parts)
     _check_initial_design(config, parts)
+    _check_measurements(config, parts)
     optimizer = parts.optimizer
     declarations = OptimizerDeclarations(
         batch_size=optimizer.batch_size,
@@ -104,6 +106,39 @@ def _check_initial_design(config: AppConfig, parts: RunComponents) -> None:
         raise _incompatible(
             f"the initial design has {size} candidates, but the evaluation budget is "
             f"only {budget}"
+        )
+
+
+def _check_measurements(config: AppConfig, parts: RunComponents) -> None:
+    """Check that every fit can get a number of measurements the surrogate can use.
+
+    Args:
+        config: The validated config.
+        parts: The components built from it.
+    """
+    surrogate = parts.surrogate
+    if surrogate is None or config.surrogate is None:
+        return
+    name, model = config.surrogate.name, surrogate.model
+    minimum, size = model.minimum_training_samples, parts.initial_design.size
+    if size < minimum:
+        raise _incompatible(
+            f"the initial design has {size} candidates, but the surrogate {name!r} "
+            f"needs at least {minimum} measurements"
+        )
+    most = surrogate.archive_management.maximum_rows(
+        config.experiment.evaluation_budget
+    )
+    if most < minimum:
+        raise _incompatible(
+            f"archive management selects at most {most} measurements, but the "
+            f"surrogate {name!r} needs at least {minimum}"
+        )
+    if isinstance(model, InContextSurrogateModel) and most > model.maximum_context_size:
+        raise _incompatible(
+            f"archive management can select {most} measurements, but the surrogate "
+            f"{name!r} takes at most {model.maximum_context_size}; choose a rule "
+            "with a lower max_size"
         )
 
 
