@@ -3,7 +3,7 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
-from samabench.core.arrays import FloatMatrix, FloatVector
+from samabench.core.arrays import BoolVector, FloatMatrix, FloatVector
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,10 +31,11 @@ class SurrogateMetadata:
     uses_in_context_learning: bool
 
 
-class SurrogateModel(ABC):
-    """The base class of every surrogate.
+class BaseSurrogate(ABC):
+    """What all surrogates have in common.
 
-    A surrogate learns the fitness of measured candidates and predicts it for others.
+    A surrogate inherits from one of its two kinds, ``SurrogateModel`` or
+    ``ClassificationSurrogateModel``.
     """
 
     @property
@@ -65,6 +66,14 @@ class SurrogateModel(ABC):
         """
         return None
 
+
+class SurrogateModel(BaseSurrogate):
+    """The base class of surrogates that predict fitness.
+
+    Such a surrogate learns the fitness of measured candidates and predicts it for
+    others.
+    """
+
     @abstractmethod
     def fit(self, X: FloatMatrix, y: FloatVector) -> None:
         """Learn from measurements and forget all earlier ones.
@@ -86,11 +95,63 @@ class SurrogateModel(ABC):
         """
 
 
-class InContextSurrogateModel(SurrogateModel):
-    """The base class of surrogates that learn in context.
+class ClassificationSurrogateModel(BaseSurrogate):
+    """The base class of surrogates that only tell good candidates from bad ones.
+
+    Such a surrogate learns which measured candidates are good and gives others a score.
+    The run decides which ones are good, anew for every fit.
+
+    Args:
+        good_share: The share of the measurements that count as good in a fit, greater
+            than 0 and less than 1.
+
+    Raises:
+        ValueError: If the share is not between 0 and 1.
+    """
+
+    def __init__(self, good_share: float) -> None:
+        if not 0 < good_share < 1:
+            raise ValueError("good_share must be greater than 0 and less than 1")
+        self._good_share = good_share
+
+    @property
+    def good_share(self) -> float:
+        """The share of the measurements that count as good in a fit."""
+        return self._good_share
+
+    @property
+    def minimum_training_samples(self) -> int:
+        """The fewest measurements it can be fitted to: a good one and a bad one."""
+        return 2
+
+    @abstractmethod
+    def fit(self, X: FloatMatrix, good: BoolVector) -> None:
+        """Learn from measurements and forget all earlier ones.
+
+        Args:
+            X: The features of the candidates, one row per candidate.
+            good: Whether each candidate is good. There is at least one of each kind.
+        """
+
+    @abstractmethod
+    def score(self, X: FloatMatrix) -> FloatVector:
+        """Say how likely other candidates are to be good.
+
+        Args:
+            X: Their features, one row per candidate.
+
+        Returns:
+            One finite score per row; higher is better. Only the order of the scores
+            counts, so they can have any scale.
+        """
+
+
+class InContextSurrogateModel(BaseSurrogate):
+    """What surrogates that learn in context have in addition.
 
     Such a model is already trained. ``fit`` only stores the measurements, and the model
-    reads them again for every prediction.
+    reads them again for every prediction. A surrogate inherits from this class and from
+    one of the two kinds of surrogates.
     """
 
     @property

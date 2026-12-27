@@ -61,6 +61,12 @@ def check_surrogate(name: str) -> None:
     for measured in (model.minimum_training_samples, 20):
         rows = space.to_features(space.sample(rng, measured))
         assert runtime.unusable_rows(rows) is None
-        runtime.fit(rows, rng.normal(size=measured))
+        fitness = rng.normal(size=measured)
         # The runtime refuses predictions that are not one finite number per row.
-        assert len(runtime.predict(candidates)) == len(candidates)
+        if runtime.good_share is None:
+            runtime.fit(rows, fitness)
+            predictions = runtime.predict(candidates)
+        else:
+            runtime.fit_labels(rows, fitness < np.median(fitness))
+            predictions = runtime.score(candidates)
+        assert len(predictions) == len(candidates)

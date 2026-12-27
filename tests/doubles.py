@@ -4,7 +4,7 @@ from collections.abc import Callable, Sequence
 
 import numpy as np
 
-from samabench.core.arrays import FloatMatrix, FloatVector
+from samabench.core.arrays import BoolVector, FloatMatrix, FloatVector
 from samabench.core.constants import ObjectiveDirection, TellRule
 from samabench.core.optimizer import OptimizerBase
 from samabench.core.records import (
@@ -16,6 +16,7 @@ from samabench.core.run_writer import RunStatus
 from samabench.core.search_space import SearchSpace
 from samabench.core.strategy import GenerationView, RunState, Selection
 from samabench.core.surrogate import (
+    ClassificationSurrogateModel,
     InContextSurrogateModel,
     SurrogateMetadata,
     SurrogateModel,
@@ -184,7 +185,25 @@ class RefusingSurrogate(MeanSurrogate):
         return "rows on a line" if len(self.offered) in self.refused else None
 
 
-class MeanICL(InContextSurrogateModel):
+class ScoringSurrogate(ClassificationSurrogateModel):
+    """Returns the first variable as the score, and remembers all fits."""
+
+    def __init__(self, good_share: float = 0.4) -> None:
+        super().__init__(good_share)
+        self.fits: list[tuple[FloatMatrix, BoolVector]] = []
+
+    @property
+    def metadata(self) -> SurrogateMetadata:
+        return SurrogateMetadata("score", "x", "1", "numpy", "cpu", "float64", False)
+
+    def fit(self, X: FloatMatrix, good: BoolVector) -> None:
+        self.fits.append((X, good))
+
+    def score(self, X: FloatMatrix) -> FloatVector:
+        return X[:, 0]
+
+
+class MeanICL(InContextSurrogateModel, SurrogateModel):
     """Does the same as ``MeanSurrogate``, but learns in context."""
 
     def __init__(self, capacity: int = 3) -> None:

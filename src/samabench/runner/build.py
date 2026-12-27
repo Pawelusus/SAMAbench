@@ -12,7 +12,7 @@ from samabench.core.optimizer import Optimizer
 from samabench.core.problem import Problem
 from samabench.core.search_space import SearchSpace
 from samabench.core.strategy import ModelManagementStrategy
-from samabench.core.surrogate import SurrogateModel
+from samabench.core.surrogate import BaseSurrogate
 from samabench.core.training import TrainingStrategy
 from samabench.managed.normalization import Normalization
 from samabench.registry.builtins import (
@@ -36,13 +36,13 @@ class SurrogateComponents:
     """The surrogate of a run and everything that decides how it is used.
 
     Args:
-        model: Predicts the fitness of candidates.
+        model: Predicts the fitness of candidates, or gives them scores.
         normalization: What is scaled for the model.
         training_strategy: Decides when the model is fitted.
         archive_management: Selects the measurements for each fit.
     """
 
-    model: SurrogateModel
+    model: BaseSurrogate
     normalization: Normalization
     training_strategy: TrainingStrategy
     archive_management: ArchiveManagement

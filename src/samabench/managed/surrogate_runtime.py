@@ -1,12 +1,24 @@
 """Checks and times every call to a surrogate."""
 
+from collections.abc import Callable
 from time import perf_counter
 
 import numpy as np
 
-from samabench.core.arrays import FloatMatrix, FloatVector, float_matrix, float_vector
+from samabench.core.arrays import (
+    BoolVector,
+    FloatMatrix,
+    FloatVector,
+    float_matrix,
+    float_vector,
+)
 from samabench.core.run_writer import SurrogateSeconds
-from samabench.core.surrogate import InContextSurrogateModel, SurrogateModel
+from samabench.core.surrogate import (
+    BaseSurrogate,
+    ClassificationSurrogateModel,
+    InContextSurrogateModel,
+    SurrogateModel,
+)
 from samabench.errors import ContractError, IssueCode, component_errors
 
 
@@ -17,11 +29,16 @@ class SurrogateRuntime:
         model: The surrogate.
 
     Raises:
-        ContractError: If its metadata and its base class disagree about whether it
-            learns in context.
+        ContractError: If it is of neither of the two kinds, or its metadata and its base
+            class disagree about whether it learns in context.
     """
 
-    def __init__(self, model: SurrogateModel) -> None:
+    def __init__(self, model: BaseSurrogate) -> None:
+        if not isinstance(model, SurrogateModel | ClassificationSurrogateModel):
+            raise _contract_error(
+                f"{type(model).__name__} has to be a SurrogateModel or a "
+                "ClassificationSurrogateModel"
+            )
         with component_errors("the surrogate's metadata"):
             in_context = model.metadata.uses_in_context_learning
         if in_context != isinstance(model, InContextSurrogateModel):
@@ -29,7 +46,7 @@ class SurrogateRuntime:
                 f"{type(model).__name__} has to say that it uses in-context learning "
                 "exactly if it is an InContextSurrogateModel"
             )
-        self._model = model
+        self._model: SurrogateModel | ClassificationSurrogateModel = model
         self._fit_seconds = 0.0
         self._predict_seconds = 0.0
 
@@ -37,6 +54,17 @@ class SurrogateRuntime:
     def learns_in_context(self) -> bool:
         """Whether the surrogate stores the measurements instead of training on them."""
         return isinstance(self._model, InContextSurrogateModel)
+
+    @property
+    def good_share(self) -> float | None:
+        """The share of good measurements in a fit, for a classification surrogate.
+
+        It is ``None`` for a surrogate that predicts fitness.
+        """
+        if not isinstance(self._model, ClassificationSurrogateModel):
+            return None
+        with component_errors("the surrogate's good_share"):
+            return self._model.good_share
 
     @property
     def context_size(self) -> int:
@@ -70,7 +98,7 @@ class SurrogateRuntime:
             return self._model.unusable_rows(rows)
 
     def fit(self, X: FloatMatrix, y: FloatVector) -> float:
-        """Fit the surrogate.
+        """Fit a surrogate that predicts fitness.
 
         Args:
             X: The features of the measured candidates, one row per candidate.
@@ -84,18 +112,35 @@ class SurrogateRuntime:
             ContractError: If the data is not finite, or there are fewer or more rows
                 than the surrogate can use.
         """
+        assert isinstance(self._model, SurrogateModel)  # callers check good_share
+        model = self._model
         rows = self._training_rows(X)
         values = float_vector(y, "the training values", size=len(rows))
         _check_finite(values, "the training values")
-        with component_errors("the surrogate's fit"):
-            start = perf_counter()
-            self._model.fit(rows, values)
-            seconds = perf_counter() - start
-        self._fit_seconds += seconds
-        return seconds
+        return self._timed_fit(lambda: model.fit(rows, values))
+
+    def fit_labels(self, X: FloatMatrix, good: BoolVector) -> float:
+        """Fit a classification surrogate.
+
+        Args:
+            X: The features of the measured candidates, one row per candidate.
+            good: Whether each candidate is good.
+
+        Returns:
+            How long the fit took, in seconds.
+
+        Raises:
+            ComponentError: If the surrogate raises an error.
+            ContractError: If the features are not finite, or there are fewer or more
+                rows than the surrogate can use.
+        """
+        assert isinstance(self._model, ClassificationSurrogateModel)
+        model = self._model
+        rows = self._training_rows(X)
+        return self._timed_fit(lambda: model.fit(rows, good))
 
     def predict(self, X: FloatMatrix) -> FloatVector:
-        """Predict the values of candidates.
+        """Predict the values of candidates with a surrogate that predicts fitness.
 
         Args:
             X: Their features, one row per candidate.
@@ -107,9 +152,57 @@ class SurrogateRuntime:
             ComponentError: If the surrogate raises an error.
             ContractError: If it does not return one finite number per row.
         """
-        with component_errors("the surrogate's predict"):
+        assert isinstance(self._model, SurrogateModel)  # callers check good_share
+        return self._timed_prediction("predict", self._model.predict, X)
+
+    def score(self, X: FloatMatrix) -> FloatVector:
+        """Let a classification surrogate give candidates scores.
+
+        Args:
+            X: Their features, one row per candidate.
+
+        Returns:
+            One score per row; higher is better.
+
+        Raises:
+            ComponentError: If the surrogate raises an error.
+            ContractError: If it does not return one finite number per row.
+        """
+        assert isinstance(self._model, ClassificationSurrogateModel)
+        return self._timed_prediction("score", self._model.score, X)
+
+    def _timed_fit(self, fit: Callable[[], None]) -> float:
+        """Fit the surrogate and add up the time.
+
+        Args:
+            fit: Fits the surrogate to data that is already checked.
+
+        Returns:
+            How long it took, in seconds.
+        """
+        with component_errors("the surrogate's fit"):
             start = perf_counter()
-            predicted = self._model.predict(X)
+            fit()
+            seconds = perf_counter() - start
+        self._fit_seconds += seconds
+        return seconds
+
+    def _timed_prediction(
+        self, name: str, predict: Callable[[FloatMatrix], FloatVector], X: FloatMatrix
+    ) -> FloatVector:
+        """Let the surrogate predict, add up the time and check the result.
+
+        Args:
+            name: The name of the method to call, for the error message.
+            predict: The method itself.
+            X: The features of the candidates, one row per candidate.
+
+        Returns:
+            One finite number per row, read-only.
+        """
+        with component_errors(f"the surrogate's {name}"):
+            start = perf_counter()
+            predicted = predict(X)
             self._predict_seconds += perf_counter() - start
         values = float_vector(predicted, "the surrogate's predictions", size=len(X))
         _check_finite(values, "the surrogate's predictions")

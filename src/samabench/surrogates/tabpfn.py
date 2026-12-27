@@ -8,7 +8,11 @@ from typing import Any, Literal
 import numpy as np
 
 from samabench.core.arrays import FloatMatrix, FloatVector
-from samabench.core.surrogate import InContextSurrogateModel, SurrogateMetadata
+from samabench.core.surrogate import (
+    InContextSurrogateModel,
+    SurrogateMetadata,
+    SurrogateModel,
+)
 from samabench.errors import ComponentError, IssueCode
 from samabench.registry.builtins import surrogates
 
@@ -45,7 +49,7 @@ WEIGHTS: dict[ModelName, Weights] = {
 }
 
 
-class TabPFN(InContextSurrogateModel):
+class TabPFN(InContextSurrogateModel, SurrogateModel):
     """Predicts with TabPFN 3.5, a neural network that was trained on many other tables.
 
     It is not trained any further. For every prediction, it reads the measurements again.

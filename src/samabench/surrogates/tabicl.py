@@ -7,7 +7,11 @@ from typing import Any, Literal
 import numpy as np
 
 from samabench.core.arrays import FloatMatrix, FloatVector
-from samabench.core.surrogate import InContextSurrogateModel, SurrogateMetadata
+from samabench.core.surrogate import (
+    InContextSurrogateModel,
+    SurrogateMetadata,
+    SurrogateModel,
+)
 from samabench.errors import ComponentError, IssueCode
 from samabench.registry.builtins import surrogates
 
@@ -20,7 +24,7 @@ WEIGHTS_REPOSITORY = "jingang/TabICL"
 WEIGHTS_COMMIT = "4dcd344ece2c00be9e831fdd35bed57b5ad83e19"
 
 
-class TabICL(InContextSurrogateModel):
+class TabICL(InContextSurrogateModel, SurrogateModel):
     """Predicts with TabICL 2, a neural network that was trained on many other tables.
 
     It is not trained any further. For every prediction, it reads the measurements again.
