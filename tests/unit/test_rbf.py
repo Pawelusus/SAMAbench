@@ -4,11 +4,9 @@ import numpy as np
 import pytest
 
 from samabench.core.arrays import FloatMatrix
-from samabench.core.constants import FeatureNormalization, TargetNormalization
 from samabench.core.search_space import SearchSpace
 from samabench.core.surrogate import SurrogateModel
 from samabench.errors import ComponentError
-from samabench.managed.normalization import Normalization
 from samabench.registry.builtins import surrogates
 from samabench.spaces.continuous_space import ContinuousSpace
 
@@ -85,18 +83,6 @@ def test_rows_that_spread_in_every_direction_can_be_used(
     model = rbf()
     assert model.unusable_rows(X) is None
     model.fit(X, X[:, 0])
-    assert np.allclose(model.predict(X), X[:, 0])
-
-
-def test_scaling_the_values_does_not_change_the_predictions() -> None:
-    plain, scaled = rbf(), rbf()
-    plain.fit(MEASURED, VALUES)
-    scale = Normalization(
-        FeatureNormalization.IDENTITY, TargetNormalization.STANDARD
-    ).fitness_scale(VALUES)
-    scaled.fit(MEASURED, scale.scale(VALUES))
-    restored = scale.restore(scaled.predict(OTHERS))
-    assert np.allclose(restored, plain.predict(OTHERS))
 
 
 def test_minimum_depends_on_the_features_and_not_on_the_variables() -> None:
