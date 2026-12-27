@@ -120,6 +120,40 @@ def test_mutation_gives_a_share_of_the_variables_a_new_value() -> None:
     assert children[:, 1][new[:, 1]].max() > 95
 
 
+def test_several_times_as_many_children_form_groups_with_the_same_parents() -> None:
+    optimizer, population = started(
+        6, crossover_fraction=0.6, blend_gamma=0.0, gene_mutation_rate=0.0
+    )
+    children = optimizer.ask(18)
+    groups, quotas = optimizer.candidate_groups()
+    assert groups.tolist() == [0] * 6 + [1] * 6 + [2] * 3 + [3] * 3
+    assert quotas.tolist() == [2, 2, 1, 1]
+    assert quotas.sum() == optimizer.group_quota_total
+    copied = [np.unique(children[groups == group], axis=0) for group in (2, 3)]
+    assert [len(rows) for rows in copied] == [1, 1]
+    # Two children with opposite mixes add up to their parents.
+    parents = children[0:12:2] + children[1:12:2]
+    first, second = parents[:3], parents[3:]
+    assert np.allclose(first, first[0]) and np.allclose(second, second[0])
+    # Every member of the population is a parent in one group only.
+    used = first[0] + second[0] + copied[0][0] + copied[1][0]
+    assert np.allclose(used, population.sum(axis=0))
+
+
+def test_children_of_a_usual_generation_are_groups_of_their_own() -> None:
+    optimizer, _ = started(6, crossover_fraction=0.6)
+    for count in (18, None):
+        optimizer.ask(count)
+    groups, quotas = optimizer.candidate_groups()
+    assert groups.tolist() == [0, 1, 2, 3, 4, 5]
+    assert quotas.tolist() == [1] * 6
+
+
+def test_only_multiples_of_the_population_can_be_asked_for() -> None:
+    accepted = [n for n in range(13) if genetic_algorithm(4).accepts_ask_count(n)]
+    assert accepted == [4, 8, 12]
+
+
 def test_every_child_is_repaired() -> None:
     class WholeNumbers(ContinuousSpace):
         """Repairs a candidate by rounding it."""
