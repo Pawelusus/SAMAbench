@@ -63,7 +63,7 @@ class TabPFN(InContextSurrogateModel, SurrogateModel):
     def __init__(self, seed: int, device: Literal["cpu"], model: ModelName) -> None:
         self._seed = seed
         self._device = device
-        self._model = model
+        self._model: ModelName = model
         self._regressor: Any = None
         self._context_size = 0
 
