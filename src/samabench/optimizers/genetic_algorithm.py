@@ -4,7 +4,7 @@ import math
 
 import numpy as np
 
-from samabench.core.arrays import FloatMatrix, FloatVector
+from samabench.core.arrays import FloatMatrix, FloatVector, IntVector
 from samabench.core.optimizer import OptimizerBase
 from samabench.core.search_space import SearchSpace
 from samabench.registry.builtins import optimizers
@@ -18,6 +18,10 @@ class GeneticAlgorithm(OptimizerBase):
     child: a copy in which some variables have new random values. The best of the old
     population and the told candidates then form the next population.
 
+    A strategy can ask for several times as many children. Every pair and every mutated
+    parent then has that many times as many, and these children form a group. The
+    strategy can select as many from each group as there would normally be.
+
     A mutated child can be an unchanged copy of its parent. It is evaluated all the same,
     so it uses up one evaluation of the budget.
 
@@ -29,7 +33,7 @@ class GeneticAlgorithm(OptimizerBase):
         space: The search space of the candidates.
         rng: The source of random numbers.
         population_size: The number of candidates in the population, at least 2, and in
-            each generation.
+            each generation of the usual size.
         crossover_fraction: The share of the parents that form pairs, from 0 to 1.
         blend_gamma: How far children of a pair may lie outside the range between their
             parents, as a share of that range, at least 0.
@@ -50,6 +54,7 @@ class GeneticAlgorithm(OptimizerBase):
     ) -> None:
         self.space = space
         self.batch_size = self.minimum_initial_points = population_size
+        self.group_quota_total = population_size
         self._rng = rng
         self._paired = _paired_parents(population_size, crossover_fraction)
         self._blend_gamma = blend_gamma
@@ -57,13 +62,22 @@ class GeneticAlgorithm(OptimizerBase):
         self._population: FloatMatrix = np.empty((0, space.dimension))
         self._fitness: FloatVector = np.empty(0)
         self._generations = 0
+        self._multiple = 1
+
+    def accepts_ask_count(self, count: int) -> bool:
+        """Accept every multiple of ``batch_size``.
+
+        Args:
+            count: The number of candidates, at least 1.
+        """
+        return count >= 1 and count % self.batch_size == 0
 
     def ask(self, count: int | None = None) -> FloatMatrix:
         """Propose the children of the current population.
 
         Args:
-            count: The number of children, or ``None`` for ``batch_size``. No other
-                number is possible.
+            count: The number of children, a multiple of ``batch_size``, or ``None``
+                for ``batch_size`` itself.
 
         Returns:
             One child per row: first those of the pairs, then the mutated ones.
@@ -76,11 +90,33 @@ class GeneticAlgorithm(OptimizerBase):
                 f"the population needs {self.batch_size} told candidates, but has "
                 f"{len(self._population)}"
             )
+        self._multiple = 1 if count is None else count // self.batch_size
+        self._generations += 1
         parents = self._population[self._rng.permutation(self.batch_size)]
         paired, others = parents[: self._paired], parents[self._paired :]
-        children = [self._cross(paired[::2], paired[1::2]), self._mutate(others)]
-        self._generations += 1
+        first, second, mutated = (
+            np.repeat(rows, self._multiple, axis=0)
+            for rows in (paired[::2], paired[1::2], others)
+        )
+        children = [self._cross(first, second), self._mutate(mutated)]
         return self.space.repair(np.vstack(children))
+
+    def candidate_groups(self) -> tuple[IntVector, IntVector]:
+        """Tell which of the children proposed last have the same parents.
+
+        In a generation of the usual size, every child is its own group, because there
+        is nothing to select.
+
+        Returns:
+            The group number of each child, and how many children to select from each
+            group: two for a pair of parents, and one for a mutated parent.
+        """
+        pairs, others = self._paired // 2, self.batch_size - self._paired
+        quotas = np.repeat(np.array([2, 1], dtype=np.int64), [pairs, others])
+        if self._multiple == 1:
+            quotas = np.ones(self.batch_size, dtype=np.int64)
+        numbers = np.arange(len(quotas), dtype=np.int64)
+        return np.repeat(numbers, quotas * self._multiple), quotas
 
     def tell(self, candidates: FloatMatrix, fitness: FloatVector) -> None:
         """Keep the best of the population and the told candidates.
