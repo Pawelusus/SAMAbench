@@ -139,6 +139,9 @@ testpaths = ["tests"]
 addopts = [
     "-ra",
     "--strict-markers",
+    # Slow tests run only if they are asked for with "-m slow".
+    "-m",
+    "not slow",
     "--cov=samabench",
     "--cov-report=term-missing",
 ]

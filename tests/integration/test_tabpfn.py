@@ -1,4 +1,5 @@
 import hashlib
+import socket
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -10,6 +11,7 @@ import pytest
 from samabench.errors import ComponentError, IssueCode
 from samabench.registry.builtins import surrogates
 from samabench.surrogates import tabpfn as adapter
+from tests.unit.contracts.checks import check_surrogate
 
 WEIGHTS = b"the right weights"
 
@@ -144,3 +146,23 @@ def test_measurements_become_the_context(loading: FakeModelLoading) -> None:
 def test_fit_before_the_preparation_is_refused(loading: FakeModelLoading) -> None:
     with pytest.raises(RuntimeError, match="prepare"):
         create().fit(np.zeros((3, 2)), np.zeros(3))
+
+
+@pytest.fixture
+def real_tabpfn(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Skip a test without the real model, and let no test use the network."""
+    pytest.importorskip("tabpfn", reason="needs samabench[surrogates]")
+    from tabpfn.model_loading import get_cache_dir
+
+    if not (Path(get_cache_dir()) / adapter.WEIGHTS_FILE).exists():
+        pytest.skip("needs TabPFN's weight file, see the README")
+
+    def refuse(*args: object) -> None:
+        raise AssertionError("a test tried to use the network")
+
+    monkeypatch.setattr(socket.socket, "connect", refuse)
+
+
+@pytest.mark.slow
+def test_real_model_can_learn_and_predict(real_tabpfn: None) -> None:
+    check_surrogate("tabpfn")
