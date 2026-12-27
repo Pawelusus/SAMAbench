@@ -1,14 +1,19 @@
 """The TabPFN surrogate, a trained model that learns in context."""
 
+import hashlib
+from pathlib import Path
 from typing import Any, Literal
 
 import numpy as np
 
 from samabench.core.arrays import FloatMatrix, FloatVector
 from samabench.core.surrogate import InContextSurrogateModel, SurrogateMetadata
+from samabench.errors import ComponentError, IssueCode
 from samabench.registry.builtins import surrogates
 
+# The one model this version of SAMAbench uses, and the SHA-256 of its file.
 WEIGHTS_FILE = "tabpfn-v3.5-20260909.safetensors"
+WEIGHTS_SHA256 = "ece4d67eadfea42eb0e610df5189bea60cb7f31073d81e9c7a019b76eacf0be3"
 
 
 class TabPFN(InContextSurrogateModel):
@@ -33,7 +38,7 @@ class TabPFN(InContextSurrogateModel):
         return SurrogateMetadata(
             family="tabpfn",
             model_id=WEIGHTS_FILE,
-            revision="3.5",
+            revision=WEIGHTS_SHA256,
             backend="torch",
             device=self._device,
             precision="float32",
@@ -56,12 +61,20 @@ class TabPFN(InContextSurrogateModel):
         return self._context_size
 
     def prepare(self) -> None:
-        """Build the model. It is loaded at the first fit."""
+        """Check the weight file and build the model.
+
+        Raises:
+            ComponentError: If the right weight file is not there and cannot be
+                downloaded.
+        """
         from tabpfn import TabPFNRegressor
         from tabpfn.constants import ModelVersion
 
         self._regressor = TabPFNRegressor.create_default_for_version(
-            ModelVersion.V3_5, device=self._device, random_state=self._seed
+            ModelVersion.V3_5,
+            model_path=ensure_weights(),
+            device=self._device,
+            random_state=self._seed,
         )
 
     def fit(self, X: FloatMatrix, y: FloatVector) -> None:
@@ -91,6 +104,48 @@ class TabPFN(InContextSurrogateModel):
         """
         means = self._regressor.predict(X, output_type="mean")
         return np.asarray(means, dtype=np.float64)
+
+
+def ensure_weights() -> Path:
+    """Find the weight file, or download it, and check that it is the right one.
+
+    TabPFN downloads it to its own cache folder. The first time, this opens a browser to
+    log in to Prior Labs and to accept the licence.
+
+    Returns:
+        Where the file is.
+
+    Raises:
+        ComponentError: If the download fails, or the file is not the expected one.
+    """
+    from tabpfn.constants import ModelVersion
+    from tabpfn.model_loading import download_model, get_cache_dir
+
+    path = Path(get_cache_dir()) / WEIGHTS_FILE
+    if not path.exists():
+        # It returns the errors instead of raising them.
+        result = download_model(
+            path,
+            version=ModelVersion.V3_5,
+            which="regressor",
+            model_name=WEIGHTS_FILE,
+        )
+        if result != "ok":
+            raise ComponentError(
+                IssueCode.COMPONENT_ERROR,
+                "TabPFN's weight file could not be downloaded: "
+                f"{'; '.join(map(str, result))}\nStart the download in a terminal, "
+                f"set TABPFN_TOKEN, or copy the file to {path}",
+            )
+    with path.open("rb") as file:
+        fingerprint = hashlib.file_digest(file, "sha256").hexdigest()
+    if fingerprint != WEIGHTS_SHA256:
+        raise ComponentError(
+            IssueCode.COMPONENT_ERROR,
+            f"{path} is not the expected weight file: its SHA-256 is {fingerprint}, not "
+            f"{WEIGHTS_SHA256}; delete it to download it again",
+        )
+    return path
 
 
 @surrogates.register("tabpfn", example={"device": "cpu"}, extra="surrogates")
