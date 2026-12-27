@@ -1,5 +1,6 @@
 """The TabICL surrogate, a trained model that learns in context."""
 
+import hashlib
 from pathlib import Path
 from typing import Any, Literal
 
@@ -7,6 +8,7 @@ import numpy as np
 
 from samabench.core.arrays import FloatMatrix, FloatVector
 from samabench.core.surrogate import InContextSurrogateModel, SurrogateMetadata
+from samabench.errors import ComponentError, IssueCode
 from samabench.registry.builtins import surrogates
 
 # The one model this version of SAMAbench uses, and the SHA-256 of its file.
@@ -69,7 +71,11 @@ class TabICL(InContextSurrogateModel):
         return self._context_size
 
     def prepare(self) -> None:
-        """Find the weight file, or download it, and build the model."""
+        """Check the weight file and build the model.
+
+        Raises:
+            ComponentError: If the weight file is not the expected one.
+        """
         from tabicl import TabICLRegressor
 
         self._regressor = TabICLRegressor(
@@ -109,16 +115,31 @@ class TabICL(InContextSurrogateModel):
 
 
 def ensure_weights() -> Path:
-    """Find the weight file, or download it to the cache folder of Hugging Face.
+    """Find the weight file, or download it, and check that it is the right one.
+
+    It is downloaded to the cache folder of Hugging Face.
 
     Returns:
         Where the file is.
+
+    Raises:
+        ComponentError: If the file is not the expected one.
     """
     from huggingface_hub import hf_hub_download
 
-    return Path(
+    path = Path(
         hf_hub_download(WEIGHTS_REPOSITORY, WEIGHTS_FILE, revision=WEIGHTS_COMMIT)
     )
+    with path.open("rb") as file:
+        fingerprint = hashlib.file_digest(file, "sha256").hexdigest()
+    if fingerprint != WEIGHTS_SHA256:
+        # The path is a link. Deleting only the link would bring the same file back.
+        raise ComponentError(
+            IssueCode.COMPONENT_ERROR,
+            f"{path.resolve()} is not the expected weight file: its SHA-256 is "
+            f"{fingerprint}, not {WEIGHTS_SHA256}; delete it to download it again",
+        )
+    return path
 
 
 @surrogates.register("tabicl", example={"device": "cpu"}, extra="surrogates")
