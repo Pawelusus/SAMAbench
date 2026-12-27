@@ -7,43 +7,42 @@ import pytest
 
 from samabench import RunSummary, cli, run_experiment
 from samabench.core.constants import ObjectiveDirection
+from samabench.core.run_writer import SurrogateFits
 from samabench.errors import ConfigurationError, IssueCode
 from tests.doubles import FunctionProblem
-from tests.helpers import config, make_runner
-
-EXAMPLES = Path(__file__).parents[2] / "examples"
+from tests.helpers import config, example, make_runner
 
 
 def run_example(
     folder: Path, name: str = "sphere_random_search", **sections: Any
 ) -> RunSummary:
     """Run an example config in a folder, with some sections replaced."""
-    data = json.loads((EXAMPLES / f"{name}.json").read_text()) | sections
-    data["experiment"]["output_dir"] = str(folder / "out")
-    return run_experiment(data)
+    return run_experiment(example(name, folder / "out") | sections)
 
 
 def read(path: Path) -> Any:
     return json.loads(path.read_text())
 
 
+def lines(path: Path) -> list[Any]:
+    return [json.loads(line) for line in path.read_text().splitlines()]
+
+
 def measurements(out: Path) -> list[Any]:
-    return [
-        json.loads(line) for line in (out / "evaluations.jsonl").read_text().split()
-    ]
+    return lines(out / "evaluations.jsonl")
 
 
 @pytest.mark.parametrize(
-    "example,optimizer",
+    "name,optimizer",
     [
         ("sphere_random_search", "random_search"),
         ("sphere_ga_baseline", "genetic_algorithm"),
     ],
 )
 def test_baseline_run_uses_its_budget(
-    tmp_path: Path, example: str, optimizer: str
+    tmp_path: Path, name: str, optimizer: str
 ) -> None:
-    summary = run_example(tmp_path / "run", example)
+    summary = run_example(tmp_path / "run", name)
     out = tmp_path / "run" / "out"
     records = measurements(out)
     iterations = [record["iteration"] for record in records]
@@ -60,7 +59,7 @@ def test_baseline_run_uses_its_budget(
     ]
     final = read(out / "final.json")
     assert final["experiment"] == {
-        "name": example,
+        "name": name,
         "seed": 12345,
         "objective_direction": "minimize",
         "problem": "sphere",
@@ -89,6 +88,50 @@ def test_baseline_run_uses_its_budget(
     )
 
 
+def test_surrogate_run_evaluates_only_some_of_the_candidates(tmp_path: Path) -> None:
+    run_example(tmp_path / "baseline", "sphere_ga_baseline")
+    summary = run_example(tmp_path / "surrogate", "sphere_ga_ib_rbf")
+    out = tmp_path / "surrogate" / "out"
+    records, final = measurements(out), read(out / "final.json")
+    assert records[:20] == measurements(tmp_path / "baseline" / "out")[:20]
+    # Of 10 candidates in each of the 16 later iterations, 5 are evaluated.
+    assert [r["iteration"] for r in records[20:]] == [
+        i for i in range(2, 18) for _ in range(5)
+    ]
+    assert final["progress"]["objective_evaluations"] == len(records) == 100
+    predictions = lines(out / "predictions.jsonl")
+    assert len(predictions) == 160
+    linked = [p for p in predictions if p["evaluation_id"] is not None]
+    assert [p["evaluation_id"] for p in linked] == list(range(21, 101))
+    for prediction in linked:
+        assert (
+            prediction["candidate"]
+            == records[prediction["evaluation_id"] - 1]["candidate"]
+        )
+    assert len(lines(out / "surrogate-updates.jsonl")) == 16
+    assert summary.surrogate_fits == SurrogateFits(16, 0, 0)
+    chosen = final["experiment"]
+    assert (chosen["strategy"], chosen["surrogate"]) == ("individual_based", "rbf")
+    assert chosen["training_strategy"] == "every_iteration"
+    assert chosen["archive_management"] == "most_recent"
+
+
+def test_surrogate_changes_nothing_if_every_candidate_is_evaluated(
+    tmp_path: Path,
+) -> None:
+    everything = {
+        "name": "individual_based",
+        "parameters": {"evaluations_per_iteration": 10},
+    }
+    run_example(tmp_path / "baseline", "sphere_ga_baseline")
+    run_example(tmp_path / "surrogate", "sphere_ga_ib_rbf", strategy=everything)
+    baseline, surrogate = (
+        (tmp_path / name / "out" / "evaluations.jsonl").read_bytes()
+        for name in ("baseline", "surrogate")
+    )
+    assert surrogate == baseline
+
+
 def test_cli_prints_the_summary_of_the_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -101,12 +144,14 @@ def test_cli_prints_the_summary_of_the_run(
     assert printed == summary | {"output_dir": str(tmp_path / "command")}
 
 
-@pytest.mark.parametrize("example", ["sphere_random_search", "sphere_ga_baseline"])
-def test_reruns_write_identical_evaluations(tmp_path: Path, example: str) -> None:
+@pytest.mark.parametrize(
+    "name", ["sphere_random_search", "sphere_ga_baseline", "sphere_ga_ib_rbf"]
+)
+def test_reruns_write_identical_evaluations(tmp_path: Path, name: str) -> None:
     contents = []
-    for name in ("a", "b"):
-        run_example(tmp_path / name, example)
-        contents.append((tmp_path / name / "out" / "evaluations.jsonl").read_bytes())
+    for folder in ("a", "b"):
+        run_example(tmp_path / folder, name)
+        contents.append((tmp_path / folder / "out" / "evaluations.jsonl").read_bytes())
     assert contents[0] == contents[1]
 
 

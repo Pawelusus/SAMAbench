@@ -19,8 +19,9 @@ from samabench.output import writers
 from samabench.output.atomic import atomic_json
 from samabench.runner import experiment
 from samabench.runner.experiment import RUN_FILES
+from samabench.surrogates.rbf import RBF
 from tests.doubles import FunctionProblem
-from tests.helpers import config, make_runner
+from tests.helpers import config, example, make_runner
 
 
 def read(path: Path) -> Any:
@@ -234,6 +235,31 @@ def test_folder_claimed_by_another_run_at_the_same_moment_is_refused(
     assert caught.value.code is IssueCode.INVALID_OUTPUT_CONFIGURATION
     assert [path.name for path in out.iterdir()] == ["evaluations.jsonl"]
     assert (out / "evaluations.jsonl").read_text() == "the other run"
+
+
+def test_surrogate_is_prepared_before_any_file_is_written(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out = tmp_path / "out"
+    folder_existed = []
+    monkeypatch.setattr(
+        RBF, "prepare", lambda self: folder_existed.append(out.exists())
+    )
+    run_experiment(example("sphere_ga_ib_rbf", out))
+    with pytest.raises(ConfigurationError, match="choose another folder"):
+        run_experiment(example("sphere_ga_ib_rbf", out))
+    assert folder_existed == [False]
+
+
+def test_run_whose_surrogate_cannot_be_prepared_writes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(RBF, "prepare", failing(RBF.prepare, 1), raising=False)
+    message = "the surrogate's prepare raised RuntimeError: boom"
+    with pytest.raises(ComponentError, match=message) as caught:
+        run_experiment(example("sphere_ga_ib_rbf", tmp_path / "out"))
+    assert caught.value.code is IssueCode.COMPONENT_ERROR
+    assert not (tmp_path / "out").exists()
 
 
 def test_cli_prints_the_error_and_its_notes(

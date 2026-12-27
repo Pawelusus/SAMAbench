@@ -1,0 +1,21 @@
+{
+  "schema_version": 2,
+  "experiment": {
+    "name": "sphere_ga_ib_rbf",
+    "seed": 12345,
+    "evaluation_budget": 100,
+    "snapshot_interval": 2,
+    "output_dir": "output/sphere_ga_ib_rbf"
+  },
+  "problem": {"name": "sphere", "parameters": {"dimension": 2}},
+  "initial_design": {"name": "latin_hypercube", "parameters": {"size": 20}},
+  "optimizer": {"name": "genetic_algorithm", "parameters": {"population_size": 10}},
+  "strategy": {
+    "name": "individual_based",
+    "parameters": {"evaluations_per_iteration": 5}
+  },
+  "surrogate": {"name": "rbf", "parameters": {}},
+  "normalization": {"features": "unit_cube", "targets": "standard"},
+  "training_strategy": {"name": "every_iteration", "parameters": {}},
+  "archive_management": {"name": "most_recent", "parameters": {"max_size": 50}}
+}
