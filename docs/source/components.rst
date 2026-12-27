@@ -148,7 +148,9 @@ Strategies
 ``preselection``
    The optimizer proposes several times as many candidates as usual. The surrogate predicts
    the fitness of all of them, and only those with the best predictions are evaluated. The
-   optimizer is told only about the evaluated ones, so it never sees a prediction.
+   optimizer is told only about the evaluated ones, so it never sees a prediction. This is
+   the only strategy that also works with
+   :ref:`classification surrogates <classification-surrogates>`.
 
    ``screening_factor``
       How many times as many candidates the optimizer proposes as usual, at least 1. With a

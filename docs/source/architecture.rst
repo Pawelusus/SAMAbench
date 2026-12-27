@@ -53,7 +53,9 @@ and 6 stay unused.
 
 **Fitness** is the objective value oriented so that lower is always better. For a problem
 that is maximized, it is the negated objective value. Optimizers and strategies only see
-fitness, so they never have to know the direction.
+fitness, so they never have to know the direction. There is one exception: with a
+:ref:`classification surrogate <classification-surrogates>`, the strategy sees scores times
+-1. Lower is better there too.
 
 
 When something goes wrong

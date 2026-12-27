@@ -3,6 +3,7 @@ How a run uses a surrogate
 
 A surrogate predicts the fitness of candidates, so that a strategy can choose which of them
 are worth an evaluation. :doc:`configuration` shows a config with a surrogate.
+:ref:`Classification surrogates <classification-surrogates>` predict scores instead.
 
 Before the run writes its first file, the surrogate gets ready. ``tabpfn``, for example,
 loads its weights. Each iteration after the initial design then has these steps:
@@ -75,6 +76,45 @@ does this before the first prediction:
 4. It asks the surrogate whether it can use them, and fits it.
 
 
+.. _classification-surrogates:
+
+Classification surrogates
+-------------------------
+
+A classification surrogate answers a simpler question than the others: is this candidate
+likely to be one of the good ones? It gives every candidate a score, and higher is better.
+Only the order of the scores counts. The library has no such surrogate yet, but
+:doc:`extending/adding_surrogates` shows how to add one.
+
+Before every fit, the controller decides which of the selected measurements are good. The
+surrogate has a setting for this, ``good_share``. With 0.3 and 30 measurements, the 9 with
+the lowest fitness are good. If the result is not a whole number, it is rounded, and halves
+are rounded up. There is always at least one good and one bad measurement. A measurement can
+be good in one fit and bad in a later one, when better ones have been found.
+
+Measurements with the same fitness are either all good or all bad. This can change the
+number of good ones. With a share of 0.4, two of five measurements should be good:
+
+============= =============== ===========================================================
+Fitness       Good            Why
+============= =============== ===========================================================
+1, 2, 3, 4, 5 1, 2            The two lowest values.
+1, 2, 2, 3, 4 1, 2, 2         The second and the third are equal, so both are good.
+1, 2, 2, 2, 2 1               With the value 2, all of them would be good.
+2, 2, 2, 2, 2 none            The fit is :ref:`skipped <skipped-fits>`.
+============= =============== ===========================================================
+
+A score is not a fitness value, so a run with such a surrogate differs in three ways:
+
+- The strategy may only use the order of the predictions, as ``preselection`` does. It sees
+  the scores times -1, so lower is still better. ``individual_based`` and
+  ``generation_based`` also tell the optimizer the predictions, where scores would mix with
+  measured fitness. The run therefore refuses them.
+- The fitness values are not scaled, because the surrogate never sees them. The setting
+  ``targets`` has to be ``identity``.
+- ``predictions.jsonl`` has the scores in a field of their own, ``predicted_score``.
+
+
 .. _skipped-fits:
 
 Skipped fits
@@ -85,7 +125,13 @@ on one line. The fit is then skipped with a warning. The previous model stays in
 the fit is tried again in the next iteration. If this happens in the first fit, there is no
 previous model, and the run ends with a ``ComponentError``.
 
-The warning and ``surrogate-updates.jsonl`` name the cause. ``rbf`` has three:
+The warning and ``surrogate-updates.jsonl`` name the cause. Every classification surrogate
+has this one:
+
+``all selected measurements have the same fitness``
+   None of them is better than the others, so none can count as good.
+
+``rbf`` has three:
 
 ``too few distinct rows``
    Too many of the measured candidates are equal.

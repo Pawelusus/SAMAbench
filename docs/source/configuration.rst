@@ -92,7 +92,8 @@ there:
    candidates as they are.
 ``targets``
    ``standard`` scales the fitness values to a mean of 0 and a standard deviation of 1.
-   ``identity`` leaves them as they are.
+   ``identity`` leaves them as they are. A
+   :ref:`classification surrogate <classification-surrogates>` needs ``identity``.
 
 :doc:`surrogates` explains what a run does with all of this.
 

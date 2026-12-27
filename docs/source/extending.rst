@@ -59,7 +59,8 @@ Problem               ``Problem`` in ``samabench.core.problem``
 Initial design        ``InitialDesign`` in ``samabench.core.initial_design``
 Optimizer             ``Optimizer`` in ``samabench.core.optimizer``
 Strategy              ``ModelManagementStrategy`` in ``samabench.core.strategy``
-Surrogate             ``SurrogateModel`` in ``samabench.core.surrogate``
+Surrogate             ``SurrogateModel`` or ``ClassificationSurrogateModel`` in
+                      ``samabench.core.surrogate``
 Training strategy     ``TrainingStrategy`` in ``samabench.core.training``
 Archive management    ``ArchiveManagement`` in ``samabench.core.archive_management``
 ===================== =================================================================
@@ -71,11 +72,13 @@ A strategy says how many evaluations each iteration needs, and selects the candi
 page :doc:`extending/adding_strategies` has a complete example.
 
 A surrogate has to inherit from ``SurrogateModel``. It needs ``metadata``, ``fit`` and
-``predict``. If it cannot learn from every set of measurements, it also needs
-``unusable_rows``, which says why. A model that stores the measurements and reads them
-again for every prediction, such as TabPFN, inherits from ``InContextSurrogateModel``
-instead, and also says how many measurements it can store. The page
-:doc:`extending/adding_surrogates` has a complete example.
+``predict``. One that only tells good candidates from bad ones inherits from
+``ClassificationSurrogateModel`` instead and has ``score`` in place of ``predict``. If a
+surrogate cannot learn from every set of measurements, it also needs ``unusable_rows``,
+which says why. A model that stores the measurements and reads them again for every
+prediction, such as TabPFN, also inherits from ``InContextSurrogateModel`` and says how many
+measurements it can store. The page :doc:`extending/adding_surrogates` has a complete
+example.
 
 Candidates are passed around as a NumPy matrix with one candidate per row. Such a matrix is
 read-only, so copy it before you change it.

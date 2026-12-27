@@ -72,7 +72,7 @@ maximized.
 
    {"prediction_id": 1, "iteration": 2, "generation": 1, "position": 0,
     "candidate": [0.4, 1.1], "predicted_fitness": 1.37,
-    "surrogate_update_index": 0, "evaluation_id": 21}
+    "predicted_score": null, "surrogate_update_index": 0, "evaluation_id": 21}
 
 ``prediction_id``
    Number of the prediction within the run, from 1.
@@ -83,7 +83,11 @@ maximized.
 ``candidate``
    The predicted point.
 ``predicted_fitness``
-   The surrogate's estimate of the candidate's fitness.
+   The surrogate's estimate of the candidate's fitness. Lower is better. It is ``null`` for
+   a :ref:`classification surrogate <classification-surrogates>`.
+``predicted_score``
+   The score that a classification surrogate gave the candidate. Higher is better. It is
+   ``null`` for every other surrogate.
 ``surrogate_update_index``
    The ``update_index`` of the fit that produced the model used here.
 ``evaluation_id``
