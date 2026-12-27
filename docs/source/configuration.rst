@@ -70,10 +70,11 @@ generation, and only the 5 best ones are evaluated:
 .. literalinclude:: ../../examples/sphere_ga_ib_rbf.json
    :language: json
 
-Two more examples are the same experiment with other strategies. In
+Three more examples are the same experiment with other choices. In
 ``sphere_ga_ps_rbf.json``, the surrogate chooses 10 of 30 candidates. In
-``sphere_ga_gb_rbf.json``, two generations receive only predictions, and every third one is
-evaluated completely.
+``sphere_ga_ps_svc.json``, a :ref:`classification surrogate <classification-surrogates>`
+does this with scores instead of predicted fitness. In ``sphere_ga_gb_rbf.json``, two
+generations receive only predictions, and every third one is evaluated completely.
 
 ====================== ==================================================================
 Section                What it chooses

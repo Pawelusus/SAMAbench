@@ -267,6 +267,55 @@ config with one.
 
    The model needs about 1 GB of memory.
 
+The other three are :ref:`classification surrogates <classification-surrogates>`. They
+learn which measurements are good, and give candidates scores instead of predicting their
+fitness. They work only with the strategy ``preselection``, and the setting ``targets`` has
+to be ``identity``. All three have this parameter, which has no default:
+
+``good_share``
+   The share of the measurements that count as good in a fit, greater than 0 and less than
+   1. With 0.3, the best 30% are good.
+
+``svc``
+   Draws a boundary between the good and the bad measurements with a support vector machine,
+   the ``SVC`` of scikit-learn. The score is a measure of the distance from this boundary,
+   positive on the good side and negative on the bad one. The other parameters have the
+   names and defaults of scikit-learn:
+
+   ``C``
+      How much a measurement on the wrong side of the boundary counts, above 0. The default
+      is 1. The higher the number, the closer the boundary follows the measurements.
+   ``gamma``
+      How quickly the influence of a measurement falls with the distance: a number above 0,
+      or ``scale`` or ``auto``, which calculate one. The default is ``scale``. The kernel
+      ``linear`` does not use it.
+   ``class_weight``
+      With ``balanced``, the good and the bad measurements count equally much, however many
+      there are of each. With ``null``, the default, every measurement counts the same.
+   ``kernel``
+      The shape of the boundary: ``rbf``, which is the default, ``linear``, ``poly`` or
+      ``sigmoid``.
+
+   **Other values of** ``kernel`` **and** ``gamma`` **can make it much worse.** In a small
+   test on four functions with 10 variables, it had to find the 10 best of 90 candidates.
+   With the defaults, it found about 4 of them. With another kernel, or with ``gamma`` set
+   to ``auto``, it found fewer than 2, and picking at random finds about 1.
+
+   It needs at least 2 measurements and no extra packages. With the defaults, a fit to 500
+   measurements takes a small fraction of a second. Some settings need far more steps, such
+   as the kernel ``linear`` with a large ``C``. After 1,000,000 steps, a fit is stopped.
+   scikit-learn then warns, and the unfinished model is used.
+
+``tabicl_classifier``
+   The classifier of TabICL 2. The score is the probability that a candidate is good. It has
+   the parameter ``device``, the limits and the memory use of ``tabicl``, but a file with
+   weights of its own. The README explains how to get it.
+
+``tabpfn_classifier``
+   TabPFN 3.5 as a classifier. The score is the probability that a candidate is good. It has
+   the parameters ``model`` and ``device`` of ``tabpfn``, uses the same files with weights,
+   and has the same limits. It also needs about as much time and memory.
+
 
 .. _training-strategies:
 

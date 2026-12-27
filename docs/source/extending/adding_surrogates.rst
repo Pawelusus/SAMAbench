@@ -164,6 +164,7 @@ prefers candidates that are closer to a good measurement than to a bad one:
 
 The base class checks ``good_share``, and the run decides which measurements are good. There
 is always at least one of each kind. ``fit`` never sees their fitness.
+``src/samabench/surrogates/svc.py`` is a complete example.
 
 
 Testing it

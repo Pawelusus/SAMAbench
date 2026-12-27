@@ -83,8 +83,8 @@ Classification surrogates
 
 A classification surrogate answers a simpler question than the others: is this candidate
 likely to be one of the good ones? It gives every candidate a score, and higher is better.
-Only the order of the scores counts. The library has no such surrogate yet, but
-:doc:`extending/adding_surrogates` shows how to add one.
+Only the order of the scores counts. The library has three of them: ``svc``,
+``tabicl_classifier`` and ``tabpfn_classifier``. :doc:`components` describes them.
 
 Before every fit, the controller decides which of the selected measurements are good. The
 surrogate has a setting for this, ``good_share``. With 0.3 and 30 measurements, the 9 with
