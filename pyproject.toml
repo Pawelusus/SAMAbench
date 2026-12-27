@@ -102,7 +102,7 @@ plugins = ["pydantic.mypy"]
 [[tool.mypy.overrides]]
 #
 module = [
-    "tabpfn.*", "tabicl.*", "cocoex.*", "cocopp.*", "cma.*",
+    "tabpfn.*", "tabicl.*", "huggingface_hub.*", "cocoex.*", "cocopp.*", "cma.*",
     "matplotlib.*", "pyarrow.*", "scipy.*", "sklearn.*", "floris.*", "xgboost.*",
     "threadpoolctl.*", "torch.*",
 ]
