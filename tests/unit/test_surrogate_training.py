@@ -1,0 +1,189 @@
+from dataclasses import replace
+from typing import Any
+
+import numpy as np
+import pytest
+
+from samabench.core.archive_management import TrainingData
+from samabench.core.archive_view import ArchiveView
+from samabench.core.constants import (
+    FeatureNormalization,
+    SurrogateUpdateMode,
+    SurrogateUpdateReason,
+    TargetNormalization,
+)
+from samabench.core.records import SurrogateUpdateRecord
+from samabench.core.surrogate import SurrogateModel
+from samabench.core.training import UpdateDecision
+from samabench.errors import ComponentError, ContractError
+from samabench.managed.normalization import Normalization
+from samabench.managed.surrogate_runtime import SurrogateRuntime
+from samabench.managed.training_controller import SurrogateTrainingController
+from samabench.registry.builtins import (
+    archive_managements,
+    spaces,
+    training_strategies,
+)
+from tests.doubles import MeanICL, MeanSurrogate
+
+NOTHING = Normalization(FeatureNormalization.IDENTITY, TargetNormalization.IDENTITY)
+BOTH = Normalization(FeatureNormalization.UNIT_CUBE, TargetNormalization.STANDARD)
+CANDIDATES = np.array([[50.0]])
+
+
+def controller(
+    model: SurrogateModel,
+    training: Any = "every_iteration",
+    selection: Any = "all_measurements",
+    normalization: Normalization = NOTHING,
+    **parameters: Any,
+) -> SurrogateTrainingController:
+    """Build a controller; a component can be given or named.
+
+    The parameters go to the component that is not the default one.
+    """
+    if isinstance(training, str):
+        settings = {} if training == "every_iteration" else parameters
+        training = training_strategies.create(training, settings)
+    if isinstance(selection, str):
+        settings = {} if selection == "all_measurements" else parameters
+        selection = archive_managements.create(selection, settings)
+    return SurrogateTrainingController(
+        runtime=SurrogateRuntime(model),
+        training_strategy=training,
+        archive_management=selection,
+        space=spaces.create("continuous_space", {"lower": [0], "upper": [100]}),
+        normalization=normalization,
+        evaluation_budget=50,
+    )
+
+
+def view(count: int) -> ArchiveView:
+    """Measure the candidates 1, 2, 3 and so on, with the fitness 10, 20, 30."""
+    values = np.arange(1.0, count + 1)
+    return ArchiveView(values[:, None], 10 * values, np.arange(1, count + 1))
+
+
+def fit(
+    control: SurrogateTrainingController, count: int, completed: int = 1
+) -> SurrogateUpdateRecord:
+    """Let a controller update after this many measurements, and expect a fit."""
+    record = control.update_if_due(view(count), completed, CANDIDATES)
+    assert record is not None
+    return record
+
+
+def test_every_fit_is_recorded() -> None:
+    control = controller(MeanSurrogate())
+    first, second = fit(control, 3, completed=1), fit(control, 5, completed=2)
+    assert first.fit_seconds is not None and second.fit_seconds is not None
+    assert replace(first, data_hash="", fit_seconds=None) == SurrogateUpdateRecord(
+        update_index=0,
+        iteration=2,
+        completed_iterations=1,
+        objective_evaluations=3,
+        mode=SurrogateUpdateMode.INITIAL_FIT,
+        reason=SurrogateUpdateReason.INITIALIZATION,
+        skip_cause=None,
+        selected_rows=3,
+        evaluation_ids=(1, 2, 3),
+        data_hash="",
+        features="identity",
+        targets={"kind": "identity", "mean": None, "std": None},
+        fit_seconds=None,
+    )
+    assert (second.update_index, second.mode, second.reason) == (
+        1,
+        "refit",
+        "every_iteration",
+    )
+    total = first.fit_seconds + second.fit_seconds
+    assert control.surrogate_seconds.fit == pytest.approx(total)
+
+
+@pytest.mark.parametrize(
+    "training,parameters,expected",
+    [
+        ("every_iteration", {}, [1, 2, 3, 4, 5, 6, 7, 8]),
+        ("periodic_evaluations", {"every": 4}, [1, 3, 5, 7]),
+        ("periodic_iterations", {"every": 3}, [1, 4, 7]),
+    ],
+)
+def test_training_strategy_sets_the_schedule(
+    training: str, parameters: dict[str, Any], expected: list[int]
+) -> None:
+    """Every iteration completes with two new measurements."""
+    control = controller(MeanSurrogate(), training, **parameters)
+    fitted = [
+        completed
+        for completed in range(1, 9)
+        if control.update_if_due(view(2 * completed), completed, CANDIDATES)
+    ]
+    assert fitted == expected
+
+
+def test_surrogate_that_learns_in_context_gets_its_own_modes() -> None:
+    control = controller(MeanICL(capacity=2), selection="most_recent", max_size=2)
+    records = [fit(control, 3), fit(control, 4)]
+    assert [record.mode for record in records] == ["context_install", "context_replace"]
+    assert [record.evaluation_ids for record in records] == [(2, 3), (3, 4)]
+
+
+def test_archive_management_sees_the_candidates_to_predict() -> None:
+    control = controller(MeanSurrogate(), selection="nearest_to_candidates", max_size=1)
+    record = control.update_if_due(view(9), 1, np.array([[4.2]]))
+    assert record is not None
+    assert record.evaluation_ids == (4,)
+
+
+def test_surrogate_learns_from_the_scaled_values() -> None:
+    model = MeanSurrogate()
+    control = controller(model, normalization=BOTH)
+    record = fit(control, 3)
+    std = np.std([10, 20, 30])
+    features, values = model.fits[0]
+    assert features[:, 0].tolist() == [0.01, 0.02, 0.03]
+    assert values == pytest.approx([-10 / std, 0, 10 / std])
+    assert record.features == "unit_cube"
+    assert record.targets == {"kind": "standard", "mean": 20, "std": std}
+
+
+def test_hash_identifies_the_measurements() -> None:
+    hashes = [fit(controller(MeanSurrogate()), count).data_hash for count in (3, 3, 4)]
+    assert hashes[0] == hashes[1] != hashes[2]
+    assert hashes[0].startswith("sha256:") and len(hashes[0]) == 7 + 64
+
+
+class Stub:
+    """Training strategy and archive management that give fixed answers."""
+
+    def __init__(self, answer: Any) -> None:
+        self.answer = answer
+
+    def decide(self, state: object) -> Any:
+        return self.answer
+
+    def maximum_rows(self, budget: int) -> int:
+        return budget
+
+    def select(self, view: ArchiveView, **others: object) -> Any:
+        return self.answer
+
+
+ONE_ROW = TrainingData(np.zeros((1, 1)), np.zeros(1), np.array([1]))
+
+
+@pytest.mark.parametrize(
+    "components,error,message",
+    [
+        ({"training": Stub(UpdateDecision(False))}, ContractError, "first fit"),
+        ({"training": Stub(None)}, ComponentError, "the training strategy raised"),
+        ({"selection": Stub(ONE_ROW)}, ContractError, "1 measurements instead of 3"),
+        ({"selection": Stub(None)}, ComponentError, "archive management raised"),
+    ],
+)
+def test_invalid_answers_of_components_are_refused(
+    components: dict[str, Any], error: type[Exception], message: str
+) -> None:
+    with pytest.raises(error, match=message):
+        fit(controller(MeanSurrogate(), **components), 3)
