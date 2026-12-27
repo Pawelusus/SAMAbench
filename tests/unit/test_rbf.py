@@ -16,6 +16,7 @@ SQUARE = ContinuousSpace([0.0, 0.0], [1.0, 1.0])
 MEASURED = np.random.default_rng(1).random((12, 2))
 VALUES = np.sin(5 * MEASURED[:, 0]) + MEASURED[:, 1] ** 2
 OTHERS = np.random.default_rng(2).random((30, 2))
+FLAT = "rows lie in a lower-dimensional subspace"
 
 
 def rbf(space: SearchSpace = SQUARE, **parameters: Any) -> SurrogateModel:
@@ -44,6 +45,47 @@ def test_only_the_first_of_equal_rows_is_used() -> None:
     model.fit(np.vstack([MEASURED, MEASURED[:3]]), np.append(VALUES, [7.0, 8.0, 9.0]))
     expected.fit(MEASURED, VALUES)
     assert np.array_equal(model.predict(OTHERS), expected.predict(OTHERS))
+
+
+@pytest.mark.parametrize(
+    "rows,reason",
+    [
+        ([[0, 0], [1, 0], [1, 0]], "too few distinct rows"),
+        # On a line.
+        ([[0, 0], [0.5, 0.5], [1, 1]], FLAT),
+        # On one face of the search space.
+        ([[0, 1], [0.2, 1], [0.7, 1], [1, 1]], FLAT),
+        # On a line, and the second variable has nearly converged.
+        ([[0, 0], [0.5, 5e-10], [1, 1e-9]], FLAT),
+        # Almost on a line. SciPy would accept these rows.
+        ([[0, 0], [0.2, 0.2], [0.5, 0.5 + 1e-10], [1, 1]], FLAT),
+        # The first two are so close that SciPy's equations for them are the same.
+        ([[0, 0], [0, 1e-200], [1, 0], [0, 1]], "the RBF system is singular"),
+    ],
+)
+def test_reason_is_given_for_rows_that_cannot_be_used(
+    rows: list[list[float]], reason: str
+) -> None:
+    assert rbf().unusable_rows(np.array(rows, dtype=np.float64)) == reason
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        [[0, 0], [1, 0], [0, 1]],
+        [[0, 0], [1, 0], [0, 1], [1, 0], [0, 0]],
+        # The second variable has nearly converged, but the rows are not on a line.
+        [[0, 0], [0.5, 1e-9], [1, 0]],
+    ],
+)
+def test_rows_that_spread_in_every_direction_can_be_used(
+    rows: list[list[float]],
+) -> None:
+    X = np.array(rows, dtype=np.float64)
+    model = rbf()
+    assert model.unusable_rows(X) is None
+    model.fit(X, X[:, 0])
+    assert np.allclose(model.predict(X), X[:, 0])
 
 
 def test_scaling_the_values_does_not_change_the_predictions() -> None:

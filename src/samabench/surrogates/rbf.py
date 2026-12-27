@@ -12,6 +12,9 @@ from samabench.core.surrogate import SurrogateMetadata, SurrogateModel
 from samabench.registry.builtins import surrogates
 
 _KERNEL = "cubic"
+# Rows that nearly lie on a line can give predictions that are wrong by many orders of
+# magnitude. NumPy's own tolerance would accept most of them.
+_RANK_TOLERANCE = 1e-8
 
 Predictor = Callable[[FloatMatrix], FloatVector]
 
@@ -53,6 +56,31 @@ class RBF(SurrogateModel):
     def minimum_training_samples(self) -> int:
         """The fewest measurements that determine the linear function."""
         return self._columns + 1
+
+    def unusable_rows(self, X: FloatMatrix) -> str | None:
+        """Say why it cannot be fitted to these rows.
+
+        The rows have to spread in every direction. In two dimensions, for example, they
+        must not all lie on one line.
+
+        Args:
+            X: The features of the candidates, one row per candidate.
+
+        Returns:
+            The reason, or ``None`` if the rows can be used.
+        """
+        rows = X[_first_copies(X)]
+        needed = rows.shape[1] + 1
+        if len(rows) < needed:
+            return "too few distinct rows"
+        if _rank(rows) < needed:
+            return "rows lie in a lower-dimensional subspace"
+        try:
+            # Whether this works depends only on the rows, not on their values.
+            self._interpolate(rows, np.zeros(len(rows)))
+        except np.linalg.LinAlgError:
+            return "the RBF system is singular"
+        return None
 
     def fit(self, X: FloatMatrix, y: FloatVector) -> None:
         """Learn from measurements and forget all earlier ones.
@@ -125,3 +153,23 @@ def _first_copies(X: FloatMatrix) -> IntVector:
         Their positions, in ascending order.
     """
     return np.sort(np.unique(X, axis=0, return_index=True)[1])
+
+
+def _rank(X: FloatMatrix) -> int:
+    """Count the independent directions in which rows spread, plus one.
+
+    Every column is scaled to its own range, as SciPy does it. A variable that has
+    nearly converged therefore counts as much as the others.
+
+    Args:
+        X: At least one row.
+
+    Returns:
+        The number of columns plus one if the rows spread in every direction, and less
+        if they do not.
+    """
+    lowest, highest = X.min(axis=0), X.max(axis=0)
+    middle, half_width = (highest + lowest) / 2, (highest - lowest) / 2
+    half_width[half_width == 0] = 1
+    scaled = np.column_stack([np.ones(len(X)), (X - middle) / half_width])
+    return int(np.linalg.matrix_rank(scaled, rtol=_RANK_TOLERANCE))
