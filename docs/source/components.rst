@@ -125,6 +125,37 @@ Optimizers
    ever being evaluated. This never affects the best result a run reports, which is always a
    measured one.
 
+``differential_evolution``
+   Keeps a population of good candidates and moves them by the differences between them. It
+   starts with the best candidates of the initial design. In each generation, every member
+   of the population is the parent of one child:
+
+   - Three other random members form a mutant: the first one plus the difference between the
+     second and the third, multiplied by ``scale_factor``.
+   - The child takes some variables from the mutant and the others from its parent.
+   - The child replaces its parent if it is better. It does not compete with the rest of the
+     population.
+
+   This variant is called ``rand/1/bin``. The closer the members of the population are to
+   each other, the smaller the steps get.
+
+   ``population_size``
+      The number of candidates in the population, and in each generation. At least 4, by
+      default 40. The initial design needs at least as many candidates.
+   ``scale_factor``
+      What the difference between two members is multiplied by, often called F. Above 0 and
+      at most 2, by default 0.5. Higher values search more widely.
+   ``crossover_rate``
+      How likely each variable of a child is to come from the mutant, often called CR. From
+      0 to 1, by default 0.9. One random variable always comes from the mutant. Low values
+      suit problems whose variables do not depend on each other.
+
+   If a value of a child is outside the bounds, the child gets the value halfway between its
+   parent and the bound instead.
+
+   Predicted values count as much as measured ones here too, with the same consequence as in
+   ``genetic_algorithm``.
+
 
 Strategies
 ----------
@@ -166,8 +197,10 @@ Strategies
    In ``genetic_algorithm``, a group is the children of the same parents. ``per_group``
    evaluates two children of every pair of parents and one of every other parent, which
    makes ``population_size`` evaluations in each iteration. With a factor of 1 that is every
-   candidate, as with ``baseline``. ``random_search`` has no groups, so it works only with
-   ``global``.
+   candidate, as with ``baseline``. In ``differential_evolution``, a group is the children of
+   one parent. ``per_group`` evaluates one of them for each parent, which also makes
+   ``population_size`` evaluations. With ``global``, a parent stays as it is if none of its
+   children is evaluated. ``random_search`` has no groups, so it works only with ``global``.
 
 ``generation_based``
    The optimizer works with predictions for some generations, and then all candidates of one
