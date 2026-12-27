@@ -104,6 +104,38 @@ measurements. :doc:`surrogates` explains how a run uses it.
    :ref:`archive management <archive-management>` limits their number. Far away from all
    measurements, the predictions can be very large.
 
+``tabpfn``
+   Predicts with TabPFN 3.5, a neural network that was trained on many other tables. It
+   learns in context: it is not trained any further, but reads the measurements again for
+   every prediction. The prediction is the mean of the values it thinks are possible.
+
+   ``device``
+      What the calculations run on. Only ``cpu`` is possible for now, which is the default.
+
+   It needs at least 2 measurements and takes at most 5000. It needs extra packages and a
+   file with the weights of the network. The README explains how to get them, and what the
+   licence of the weights allows.
+
+   On a CPU, predictions are slow, and every generation of a run needs one. As an example,
+   these times were measured for 100 candidates with 2 variables, on a desktop computer
+   with 12 threads:
+
+   ============ ====================
+   Measurements Time of a prediction
+   ============ ====================
+   50           3.5 seconds
+   200          8 seconds
+   500          18 seconds
+   1000         38 seconds
+   ============ ====================
+
+   With 5000 measurements, even 10 candidates took more than 4 minutes. The ``max_size`` of
+   :ref:`archive management <archive-management>` keeps the number low. The model also needs
+   about 3.5 GB of memory, which limits how many runs fit on one computer at the same time.
+
+   SAMAbench uses one exact version of the weights. A different file is refused, so two runs
+   never use different models by accident.
+
 
 .. _training-strategies:
 
