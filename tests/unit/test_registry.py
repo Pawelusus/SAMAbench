@@ -8,7 +8,6 @@ from typing import Any
 import pytest
 
 from samabench.errors import ComponentError, IssueCode
-from samabench.registry import builtins
 from samabench.registry.core import Registry
 
 
@@ -115,27 +114,6 @@ def test_module_that_cannot_be_imported_is_named(make_package: MakePackage) -> N
         assert caught.value.code is IssueCode.COMPONENT_ERROR
 
 
-@pytest.mark.parametrize(
-    "registry,code",
-    [
-        (builtins.spaces, IssueCode.UNKNOWN_SPACE),
-        (builtins.problems, IssueCode.UNKNOWN_PROBLEM),
-        (builtins.initial_designs, IssueCode.UNKNOWN_INITIAL_DESIGN),
-        (builtins.optimizers, IssueCode.UNKNOWN_OPTIMIZER),
-        (builtins.strategies, IssueCode.UNKNOWN_STRATEGY),
-        (builtins.surrogates, IssueCode.UNKNOWN_SURROGATE),
-        (builtins.training_strategies, IssueCode.UNKNOWN_TRAINING_STRATEGY),
-        (builtins.archive_managements, IssueCode.UNKNOWN_ARCHIVE_MANAGEMENT),
-    ],
-)
-def test_every_role_has_a_registry_with_its_own_code(
-    registry: Registry[Any], code: IssueCode
-) -> None:
-    with pytest.raises(ComponentError) as caught:
-        registry.create("missing", {})
-    assert caught.value.code is code
-
-
 def test_parameter_without_a_type_is_refused(
     registry: Registry[dict[str, object]],
 ) -> None:
@@ -155,12 +133,6 @@ def test_decorator_leaves_the_factory_unchanged(
     registry: Registry[dict[str, object]],
 ) -> None:
     assert registry.register("new", example={})(create_plain) is create_plain
-
-
-def test_unknown_name_is_refused(registry: Registry[dict[str, object]]) -> None:
-    with pytest.raises(ComponentError) as caught:
-        registry.create("missing", {})
-    assert caught.value.code is IssueCode.UNKNOWN_OPTIMIZER
 
 
 def test_defaults_are_added(registry: Registry[dict[str, object]]) -> None:

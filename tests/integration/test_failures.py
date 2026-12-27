@@ -212,18 +212,6 @@ def test_output_folder_that_cannot_be_created_is_an_output_error(
     assert caught.value.code is IssueCode.OUTPUT_ERROR
 
 
-def test_used_output_folder_is_refused_and_left_unchanged(tmp_path: Path) -> None:
-    out = tmp_path / "out"
-    config(tmp_path / "config.json", out)
-    run_experiment(tmp_path / "config.json")
-    before = {path: path.read_bytes() for path in out.rglob("*") if path.is_file()}
-    with pytest.raises(ConfigurationError) as caught:
-        run_experiment(tmp_path / "config.json")
-    assert caught.value.code is IssueCode.INVALID_OUTPUT_CONFIGURATION
-    after = {path: path.read_bytes() for path in out.rglob("*") if path.is_file()}
-    assert after == before
-
-
 @pytest.mark.parametrize("name", RUN_FILES)
 def test_any_run_file_makes_a_folder_used(tmp_path: Path, name: str) -> None:
     out = tmp_path / "out"

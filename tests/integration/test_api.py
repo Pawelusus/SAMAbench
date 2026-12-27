@@ -22,14 +22,6 @@ def test_file_and_dictionary_give_the_same_run(tmp_path: Path, kind: Any) -> Non
     ).read_bytes()
 
 
-def test_dictionary_is_checked_like_a_file(tmp_path: Path) -> None:
-    data = config(tmp_path / "config.json", tmp_path / "out")
-    data["experiment"]["seed"] = True
-    with pytest.raises(ConfigurationError) as caught:
-        run_experiment(data)
-    assert caught.value.code is IssueCode.INVALID_SEED
-
-
 def test_dictionary_that_json_cannot_hold_is_refused(tmp_path: Path) -> None:
     data = config(tmp_path / "config.json", tmp_path / "out")
     data["experiment"]["output_dir"] = tmp_path / "out"

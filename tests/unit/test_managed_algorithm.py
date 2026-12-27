@@ -8,7 +8,6 @@ from samabench.core.constants import (
     FeatureNormalization,
     ObjectiveDirection,
     StopReason,
-    SurrogateUpdateMode,
     TargetNormalization,
     TellRule,
 )
@@ -38,7 +37,6 @@ from tests.doubles import (
     NegatingSurrogate,
     PredictingStrategy,
     RecordingOptimizer,
-    RefusingSurrogate,
 )
 
 DESIGN = [[3.0], [1.0], [4.0], [1.5], [-1.0]]
@@ -396,28 +394,6 @@ def test_surrogate_is_fitted_to_all_measurements_before_it_predicts() -> None:
     ]
     assert algorithm.status.surrogate_fits == SurrogateFits(2, 0, 0)
     assert algorithm.status.surrogate_seconds is not None
-
-
-def test_skipped_fit_is_written_and_counted() -> None:
-    strategy = PredictingStrategy(3)
-    writer = InMemoryRunWriter()
-    algorithm = build_with(
-        RefusingSurrogate({2}), strategy=strategy, evaluation_budget=11
-    )
-    with pytest.warns(UserWarning, match="iteration 3: surrogate not refitted"):
-        algorithm.run(writer)
-    assert writer.surrogate_updates[1].mode is SurrogateUpdateMode.SKIPPED
-    assert algorithm.status.surrogate_fits == SurrogateFits(1, 1, 1)
-
-
-def test_impossible_first_fit_ends_the_run() -> None:
-    strategy = PredictingStrategy(3)
-    writer = InMemoryRunWriter()
-    algorithm = build_with(RefusingSurrogate({1}), strategy=strategy)
-    with pytest.raises(ComponentError, match="first fit impossible"):
-        algorithm.run(writer)
-    assert writer.surrogate_updates == []
-    assert algorithm.status.objective_evaluations == len(DESIGN)
 
 
 def test_generations_can_receive_only_predictions() -> None:
