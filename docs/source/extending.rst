@@ -65,7 +65,7 @@ Archive management    ``ArchiveManagement`` in ``samabench.core.archive_manageme
 ===================== =================================================================
 
 An optimizer can inherit from ``OptimizerBase``, which already has the parts that most
-optimizers do not need.
+optimizers do not need. The page :doc:`extending/adding_optimizers` has a complete example.
 
 A surrogate has to inherit from ``SurrogateModel``. It needs ``metadata``, ``fit`` and
 ``predict``. If it cannot learn from every set of measurements, it also needs
@@ -155,4 +155,5 @@ Guides
 .. toctree::
    :maxdepth: 1
 
+   extending/adding_optimizers
    extending/adding_surrogates
