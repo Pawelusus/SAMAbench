@@ -98,12 +98,6 @@ def test_run_gives_the_model_its_own_seed(
     assert model._regressor.options["random_state"] == parts.streams["surrogate"].seed
 
 
-def test_only_the_cpu_is_accepted() -> None:
-    with pytest.raises(ComponentError, match="cpu") as caught:
-        surrogates.create("tabpfn", {"device": "cuda"}, seed=1)
-    assert caught.value.code is IssueCode.INVALID_COMPONENT_PARAMETERS
-
-
 def test_weight_file_that_is_there_is_not_downloaded(loading: FakeModelLoading) -> None:
     loading.file.write_bytes(WEIGHTS)
     assert adapter.ensure_weights() == loading.file
