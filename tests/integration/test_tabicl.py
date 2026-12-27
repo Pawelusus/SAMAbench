@@ -1,3 +1,4 @@
+import hashlib
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -6,20 +7,26 @@ from typing import Any
 import numpy as np
 import pytest
 
+from samabench.errors import ComponentError, IssueCode
 from samabench.registry.builtins import surrogates
 from samabench.surrogates import tabicl as adapter
+
+WEIGHTS = b"the right weights"
 
 
 class FakeHub:
     """Stands in for ``huggingface_hub`` and never uses the network."""
 
     def __init__(self, folder: Path) -> None:
-        self.file = folder / "weights"
+        self.stored = folder / "stored"
+        self.file = folder / "link"
+        self.offered = WEIGHTS
         self.asked_for: list[tuple[str, ...]] = []
 
     def hf_hub_download(self, repo_id: str, filename: str, *, revision: str) -> str:
         self.asked_for.append((repo_id, filename, revision))
-        self.file.write_bytes(b"the right weights")
+        self.stored.write_bytes(self.offered)
+        self.file.symlink_to(self.stored)
         return str(self.file)
 
 
@@ -39,12 +46,14 @@ class FakeRegressor:
 
 @pytest.fixture
 def hub(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakeHub:
-    """Replace TabICL and the download of its weights, installed or not."""
+    """Replace TabICL, installed or not, and expect ``WEIGHTS`` as its weight file."""
     fake = FakeHub(tmp_path)
     modules: Any = sys.modules
     package = SimpleNamespace(TabICLRegressor=FakeRegressor)
     monkeypatch.setitem(modules, "tabicl", package)
     monkeypatch.setitem(modules, "huggingface_hub", fake)
+    fingerprint = hashlib.sha256(WEIGHTS).hexdigest()
+    monkeypatch.setattr(adapter, "WEIGHTS_SHA256", fingerprint)
     return fake
 
 
@@ -64,6 +73,15 @@ def test_model_is_built_from_one_exact_weight_file(hub: FakeHub) -> None:
     assert hub.asked_for == [
         (adapter.WEIGHTS_REPOSITORY, adapter.WEIGHTS_FILE, adapter.WEIGHTS_COMMIT)
     ]
+
+
+def test_wrong_weight_file_is_refused_and_named(hub: FakeHub) -> None:
+    hub.offered = b"other weights"
+    with pytest.raises(ComponentError, match="not the expected weight file") as caught:
+        adapter.ensure_weights()
+    assert caught.value.code is IssueCode.COMPONENT_ERROR
+    # Deleting the link alone would bring the same file back.
+    assert str(hub.stored) in str(caught.value)
 
 
 def test_measurements_become_the_context(hub: FakeHub) -> None:
