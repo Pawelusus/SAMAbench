@@ -6,9 +6,11 @@ import numpy as np
 import pytest
 
 from samabench.config.model import parse_config
+from samabench.core.constants import FeatureNormalization, TargetNormalization
 from samabench.errors import ComponentError, IssueCode
+from samabench.managed.normalization import Normalization
 from samabench.runner.build import RunComponents, build_components
-from tests.helpers import config
+from tests.helpers import WITH_SURROGATE, config
 
 SPHERE_SPACE = {
     "name": "continuous_space",
@@ -49,6 +51,27 @@ def test_resolved_config_is_json_and_includes_the_defaults(tmp_path: Path) -> No
     assert parse_config(json.dumps(resolved)).model_dump(mode="json") == resolved
 
 
+def test_surrogate_is_built_if_the_strategy_uses_one(tmp_path: Path) -> None:
+    parts = build(tmp_path, **WITH_SURROGATE)
+    assert parts.surrogate is not None
+    assert parts.surrogate.model.metadata.family == "rbf"
+    assert parts.surrogate.archive_management.maximum_rows(100) == 20
+    assert parts.surrogate.normalization == Normalization(
+        FeatureNormalization.UNIT_CUBE, TargetNormalization.STANDARD
+    )
+    resolved = parts.resolved_config
+    assert resolved["surrogate"] == {"name": "rbf", "parameters": {"smoothing": 0.0}}
+    assert resolved["normalization"] == WITH_SURROGATE["normalization"]
+    assert parse_config(json.dumps(resolved)).model_dump(mode="json") == resolved
+
+
+def test_surrogate_is_not_built_without_all_its_sections(tmp_path: Path) -> None:
+    incomplete = WITH_SURROGATE | {"training_strategy": None}
+    baseline = WITH_SURROGATE | {"strategy": {"name": "baseline", "parameters": {}}}
+    for sections in ({}, incomplete, baseline):
+        assert build(tmp_path, **sections).surrogate is None
+
+
 @pytest.mark.parametrize("name", ["uniform", "latin_hypercube", "sobol"])
 def test_initial_design_does_not_depend_on_the_optimizer(
     tmp_path: Path, name: str
@@ -71,11 +94,15 @@ def test_initial_design_does_not_depend_on_the_optimizer(
         ("initial_design", IssueCode.UNKNOWN_INITIAL_DESIGN),
         ("optimizer", IssueCode.UNKNOWN_OPTIMIZER),
         ("strategy", IssueCode.UNKNOWN_STRATEGY),
+        ("surrogate", IssueCode.UNKNOWN_SURROGATE),
+        ("training_strategy", IssueCode.UNKNOWN_TRAINING_STRATEGY),
+        ("archive_management", IssueCode.UNKNOWN_ARCHIVE_MANAGEMENT),
     ],
 )
 def test_unknown_component_is_refused(
     tmp_path: Path, role: str, code: IssueCode
 ) -> None:
+    unknown = {role: {"name": "missing", "parameters": {}}}
     with pytest.raises(ComponentError) as caught:
-        build(tmp_path, **{role: {"name": "missing", "parameters": {}}})
+        build(tmp_path, **WITH_SURROGATE | unknown)
     assert caught.value.code is code
