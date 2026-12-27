@@ -7,6 +7,18 @@ from samabench.config.loader import load_config
 from samabench.runner.build import build_components
 from samabench.runner.experiment import Runner
 
+# The sections that turn a config into one with a surrogate.
+WITH_SURROGATE: dict[str, Any] = {
+    "strategy": {
+        "name": "individual_based",
+        "parameters": {"evaluations_per_iteration": 1},
+    },
+    "surrogate": {"name": "rbf", "parameters": {}},
+    "normalization": {"features": "unit_cube", "targets": "standard"},
+    "training_strategy": {"name": "every_iteration", "parameters": {}},
+    "archive_management": {"name": "most_recent", "parameters": {"max_size": 20}},
+}
+
 
 def config(
     path: Path,

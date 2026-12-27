@@ -21,6 +21,7 @@ def check_components(config: AppConfig, parts: RunComponents) -> OptimizerDeclar
             the components and the reason.
     """
     _check_space(config, parts)
+    _check_surrogate_sections(config, parts)
     _check_initial_design(config, parts)
     optimizer = parts.optimizer
     declarations = OptimizerDeclarations(
@@ -54,6 +55,34 @@ def _check_space(config: AppConfig, parts: RunComponents) -> None:
         raise _incompatible(
             f"the optimizer {optimizer.identity!r} does not use the search space of "
             "the run"
+        )
+
+
+def _check_surrogate_sections(config: AppConfig, parts: RunComponents) -> None:
+    """Check that the config describes a surrogate exactly if the strategy uses one.
+
+    Args:
+        config: The validated config.
+        parts: The components built from it.
+    """
+    sections = {
+        "surrogate": config.surrogate,
+        "normalization": config.normalization,
+        "training_strategy": config.training_strategy,
+        "archive_management": config.archive_management,
+    }
+    given = [name for name, section in sections.items() if section is not None]
+    missing = [name for name in sections if name not in given]
+    strategy = parts.strategy
+    if strategy.uses_surrogate and missing:
+        raise _incompatible(
+            f"the strategy {strategy.identity!r} uses a surrogate, so the config also "
+            f"needs these sections: {', '.join(missing)}"
+        )
+    if given and not strategy.uses_surrogate:
+        raise _incompatible(
+            f"the strategy {strategy.identity!r} uses no surrogate; remove these "
+            f"sections from the config: {', '.join(given)}"
         )
 
 

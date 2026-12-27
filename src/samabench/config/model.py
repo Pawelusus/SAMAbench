@@ -20,6 +20,7 @@ from pydantic_core import ErrorDetails
 
 from samabench.core.component_config import ComponentConfig
 from samabench.errors import ConfigurationError, IssueCode
+from samabench.managed.normalization import Normalization
 
 
 def _not_blank(value: object) -> object:
@@ -117,6 +118,11 @@ class AppConfig(_StrictModel):
         initial_design: Chooses the candidates of the first iteration.
         optimizer: Proposes the candidates of all later iterations.
         strategy: Decides which of these candidates are evaluated.
+        surrogate: Predicts the fitness of candidates. This and the sections below are
+            ``None`` for a run without a surrogate.
+        normalization: What is scaled for the surrogate.
+        training_strategy: Decides when the surrogate is fitted.
+        archive_management: Selects the measurements for each fit.
     """
 
     # Not ``Literal[2]``: that accepts ``2.0`` even in strict mode.
@@ -127,6 +133,10 @@ class AppConfig(_StrictModel):
     initial_design: _CheckedComponentConfig
     optimizer: _CheckedComponentConfig
     strategy: _CheckedComponentConfig
+    surrogate: _CheckedComponentConfig | None = None
+    normalization: Normalization | None = None
+    training_strategy: _CheckedComponentConfig | None = None
+    archive_management: _CheckedComponentConfig | None = None
 
 
 # A wrong value at one of these places has a code of its own.
@@ -140,6 +150,9 @@ _ISSUE_CODES: dict[tuple[int | str, ...], IssueCode] = {
     ("initial_design", "parameters"): IssueCode.INVALID_COMPONENT_PARAMETERS,
     ("optimizer", "parameters"): IssueCode.INVALID_COMPONENT_PARAMETERS,
     ("strategy", "parameters"): IssueCode.INVALID_COMPONENT_PARAMETERS,
+    ("surrogate", "parameters"): IssueCode.INVALID_COMPONENT_PARAMETERS,
+    ("training_strategy", "parameters"): IssueCode.INVALID_COMPONENT_PARAMETERS,
+    ("archive_management", "parameters"): IssueCode.INVALID_COMPONENT_PARAMETERS,
 }
 _KEY_ERRORS = {"missing", "extra_forbidden", "unexpected_keyword_argument"}
 

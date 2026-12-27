@@ -12,7 +12,7 @@ from samabench.problems.sphere import Sphere
 from samabench.runner.build import RunComponents, build_components
 from samabench.runner.preflight import check_components
 from samabench.strategies.baseline import Baseline
-from tests.helpers import config
+from tests.helpers import WITH_SURROGATE, config
 
 
 class FixedSpaceSphere(Sphere):
@@ -75,6 +75,24 @@ def test_optimizer_has_to_use_the_space_of_the_run(tmp_path: Path) -> None:
     )
     message = refusal(tmp_path, optimizer=other.optimizer)
     assert "'random_search' does not use the search space of the run" in message
+
+
+def test_strategy_with_a_surrogate_needs_its_sections(tmp_path: Path) -> None:
+    only_strategy = {"strategy": WITH_SURROGATE["strategy"]}
+    message = refusal(tmp_path, only_strategy)
+    assert "'individual_based' uses a surrogate" in message
+    assert message.endswith(
+        ": surrogate, normalization, training_strategy, archive_management"
+    )
+    message = refusal(tmp_path, WITH_SURROGATE | {"normalization": None})
+    assert message.endswith(": normalization")
+
+
+def test_strategy_without_a_surrogate_refuses_its_sections(tmp_path: Path) -> None:
+    left_over = {"normalization": WITH_SURROGATE["normalization"]}
+    message = refusal(tmp_path, left_over)
+    assert "'baseline' uses no surrogate" in message
+    assert message.endswith(": normalization")
 
 
 @pytest.mark.parametrize(
