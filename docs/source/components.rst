@@ -66,6 +66,39 @@ Optimizers
    ``batch_size``
       The number of candidates it proposes at a time, at least 1. The default is 1.
 
+``genetic_algorithm``
+   Keeps a population of good candidates and makes new ones from them. It starts with the
+   best candidates of the initial design. In each generation, every member of the
+   population is a parent once:
+
+   - Most parents form random pairs. Each pair has two children that lie between their
+     parents or a little outside.
+   - Each of the others has one child, a copy in which some variables have new random
+     values.
+
+   The best of the parents and children form the next population.
+
+   ``population_size``
+      The number of candidates in the population, and in each generation. At least 2, by
+      default 40. The initial design needs at least as many candidates.
+   ``crossover_fraction``
+      The share of the parents that form pairs, from 0 to 1. The default is 0.7.
+   ``blend_gamma``
+      How far the children of a pair may lie outside the range between their parents, as a
+      share of that range. At least 0, by default 0.4.
+   ``gene_mutation_rate``
+      How likely each variable of a copy is to get a new value, from 0 to 1. The default is
+      0.3.
+
+   With few variables, many copies do not change at all: with the default rate, 49 % of
+   them for 2 variables, 17 % for 5 and 3 % for 10. They are evaluated all the same, so they
+   use up some of the budget.
+
+   If a strategy tells it predicted values, they count as much as measured ones. A candidate
+   whose prediction is far too good can stay in the population to the end of the run without
+   ever being evaluated. This never affects the best result a run reports, which is always a
+   measured one.
+
 
 Strategies
 ----------
