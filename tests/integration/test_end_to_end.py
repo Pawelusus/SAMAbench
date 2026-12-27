@@ -151,6 +151,18 @@ def test_a_third_of_the_proposed_candidates_is_evaluated(
     assert predicted == [i for i in later_iterations for _ in range(30)]
 
 
+def test_candidates_with_the_highest_scores_are_evaluated(tmp_path: Path) -> None:
+    run_example(tmp_path, "sphere_ga_ps_svc")
+    predictions = lines(tmp_path / "out" / "predictions.jsonl")
+    assert len(measurements(tmp_path / "out")) == 100
+    assert {p["predicted_fitness"] for p in predictions} == {None}
+    for iteration in range(2, 10):
+        generation = [p for p in predictions if p["iteration"] == iteration]
+        scores = sorted(p["predicted_score"] for p in generation)
+        evaluated = [p for p in generation if p["evaluation_id"] is not None]
+        assert sorted(p["predicted_score"] for p in evaluated) == scores[-10:]
+
+
 def test_skipped_fits_are_reported_everywhere(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
