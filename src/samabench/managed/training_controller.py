@@ -1,18 +1,18 @@
-"""Fits the surrogate when it is due."""
+"""Fits the surrogate when it is due, and predicts with it."""
 
 from dataclasses import asdict
 from hashlib import sha256
 
 from samabench.core.archive_management import ArchiveManagement, TrainingData
 from samabench.core.archive_view import ArchiveView
-from samabench.core.arrays import FloatMatrix
+from samabench.core.arrays import FloatMatrix, FloatVector
 from samabench.core.constants import SurrogateUpdateMode, SurrogateUpdateReason
 from samabench.core.records import SurrogateUpdateRecord
 from samabench.core.run_writer import SurrogateSeconds
 from samabench.core.search_space import SearchSpace
 from samabench.core.training import TrainingState, TrainingStrategy
 from samabench.errors import ContractError, IssueCode, component_errors
-from samabench.managed.normalization import Normalization
+from samabench.managed.normalization import FitnessScale, Normalization
 from samabench.managed.surrogate_runtime import SurrogateRuntime
 
 
@@ -20,7 +20,7 @@ class SurrogateTrainingController:
     """Looks after the surrogate of a run.
 
     It asks the training strategy when a fit is due and archive management which
-    measurements to use, and it scales what goes into the surrogate.
+    measurements to use, and it scales what goes into the surrogate and what comes out.
 
     Args:
         runtime: Calls the surrogate.
@@ -48,6 +48,7 @@ class SurrogateTrainingController:
         self._normalization = normalization
         self._evaluation_budget = evaluation_budget
         self._fits = 0
+        self._scale: FitnessScale | None = None
         self._measurements_at_fit = 0
         self._iterations_at_fit = 0
 
@@ -98,10 +99,30 @@ class SurrogateTrainingController:
             targets=asdict(scale),
             fit_seconds=seconds,
         )
+        self._scale = scale
         self._fits += 1
         self._measurements_at_fit = len(view.X)
         self._iterations_at_fit = completed_iterations
         return record
+
+    def predict(self, X: FloatMatrix) -> FloatVector:
+        """Predict the fitness of candidates; this never fits the surrogate.
+
+        Args:
+            X: One candidate per row, all inside the space.
+
+        Returns:
+            The predicted fitness of each candidate; lower is better.
+
+        Raises:
+            ComponentError: If the surrogate raises an error.
+            ContractError: If the surrogate has not been fitted yet, or does not return
+                one finite number per candidate.
+        """
+        if self._scale is None:
+            raise _contract_error("the surrogate cannot predict before its first fit")
+        features = self._normalization.to_features(X, self._space)
+        return self._scale.restore(self._runtime.predict(features))
 
     def _reason_to_fit(
         self, view: ArchiveView, completed_iterations: int
