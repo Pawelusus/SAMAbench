@@ -114,6 +114,7 @@ def test_surrogate_run_evaluates_only_some_of_the_candidates(tmp_path: Path) -> 
     assert (chosen["strategy"], chosen["surrogate"]) == ("individual_based", "rbf")
     assert chosen["training_strategy"] == "every_iteration"
     assert chosen["archive_management"] == "most_recent"
+    assert read(out / "provenance.json")["surrogate"]["family"] == "rbf"
 
 
 def test_surrogate_changes_nothing_if_every_candidate_is_evaluated(

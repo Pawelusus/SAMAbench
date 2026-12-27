@@ -251,11 +251,13 @@ def test_surrogate_is_prepared_before_any_file_is_written(
     assert folder_existed == [False]
 
 
-def test_run_whose_surrogate_cannot_be_prepared_writes_nothing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("name", ["prepare", "metadata"])
+def test_run_whose_surrogate_cannot_get_ready_writes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
 ) -> None:
-    monkeypatch.setattr(RBF, "prepare", failing(RBF.prepare, 1), raising=False)
-    message = "the surrogate's prepare raised RuntimeError: boom"
+    broken = failing(RBF.prepare, 1)
+    monkeypatch.setattr(RBF, name, property(broken) if name == "metadata" else broken)
+    message = f"the surrogate's {name} raised RuntimeError: boom"
     with pytest.raises(ComponentError, match=message) as caught:
         run_experiment(example("sphere_ga_ib_rbf", tmp_path / "out"))
     assert caught.value.code is IssueCode.COMPONENT_ERROR
