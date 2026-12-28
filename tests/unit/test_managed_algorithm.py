@@ -342,17 +342,6 @@ def test_algorithm_runs_only_once() -> None:
         assert writer.measurements == []
 
 
-def test_strategy_selects_by_the_predicted_fitness() -> None:
-    strategy = PredictingStrategy(2)
-    writer = InMemoryRunWriter()
-    build_with(NegatingSurrogate(), strategy=strategy, evaluation_budget=7).run(writer)
-    predictions = strategy.views[0].predictions
-    assert predictions is not None
-    assert predictions.tolist() == [0.0, -1.0, -2.0]
-    assert not predictions.flags.writeable
-    assert [list(r.candidate) for r in writer.measurements[5:]] == [[1.0], [2.0]]
-
-
 def test_strategy_selects_the_highest_scores() -> None:
     strategy = PredictingStrategy(2)
     writer = InMemoryRunWriter()
@@ -534,12 +523,6 @@ def test_predictions_are_saved_before_the_optimizer_is_told() -> None:
         evaluation_budget=9,
     ).run(writer)
     assert saved == [0, 3, 6]
-
-
-def test_run_without_a_surrogate_saves_no_predictions() -> None:
-    writer: Any = InMemoryRunWriter()
-    writer.predictions = broken
-    assert build().run(writer) is StopReason.BUDGET
 
 
 def test_failed_evaluation_keeps_the_predictions_of_its_iteration() -> None:

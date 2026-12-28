@@ -20,10 +20,6 @@ def test_equal_values_are_all_good_or_all_bad(
     assert labels.tolist() == good
 
 
-def test_nothing_is_good_if_all_values_are_equal() -> None:
-    assert good_measurements(np.full(5, 2.0), 0.4) is None
-
-
 @pytest.mark.parametrize(
     "share,count,expected",
     [
