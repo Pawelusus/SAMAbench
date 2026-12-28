@@ -1,6 +1,6 @@
 # SAMAbench
 
-A benchmark library for metaheuristic optimizers assisted by surrogate models. It currently runs random search, a genetic algorithm or differential evolution, with or without a surrogate. The problems are four test functions (Sphere, Rastrigin, Ackley and Rosenbrock) and one from engineering, a simulated cantilever beam.
+A benchmark library for metaheuristic optimizers assisted by surrogate models. It currently runs random search, a genetic algorithm or differential evolution, with or without a surrogate. The problems are four test functions (Sphere, Rastrigin, Ackley and Rosenbrock), one from engineering, a simulated cantilever beam, and optionally the 24 functions of COCO's suite `bbob`.
 
 ## Install
 
@@ -143,6 +143,17 @@ uv run samabench run examples/sphere_ga_ib_tabicl.json
 ```bash
 uv run python -c "from samabench.surrogates.tabicl import ensure_weights; ensure_weights('classifier')"
 ```
+
+## Optional: COCO's test functions
+
+The problem `bbob` gives you the 24 test functions with which [COCO](https://coco-platform.org/) compares optimizers. They need one more extra. Name the others too, because uv removes the packages of every extra that you leave out:
+
+```bash
+uv sync --extra surrogates --extra plots --extra coco
+uv run samabench run examples/bbob_ga_ps_rbf.json
+```
+
+[Components](docs/source/components.rst) explains the functions and their instances.
 
 ## Test
 
