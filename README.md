@@ -68,6 +68,14 @@ uv run samabench run configs/ --seeds 1-10 --at-once 4 --output output/study
 
 Each run writes to a folder of its own, such as `output/study/sphere_ga/seed-1`. Ctrl+C stops all runs, and the same command continues: finished runs are skipped, the others start from the beginning. Without `--seeds`, every config runs once, with the seed written in it. [Many runs with one command](docs/source/usage.rst) explains all options.
 
+### Compare the results
+
+```bash
+uv run samabench compare output/study
+```
+
+For each problem, this prints which setup (surrogate, strategy, optimizer and so on) found the best values, and how often and how fast each one reached a common target. `--where surrogate=rbf` compares only some of the runs, and `--latex tables` also writes the tables for LaTeX. [Comparing runs](docs/source/comparing.rst) explains every number.
+
 ## Output folder
 
 The run writes these files to the config's `output_dir`:
