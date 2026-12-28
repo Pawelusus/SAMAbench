@@ -1,8 +1,10 @@
 """Compares setups by the results of their runs."""
 
+import re
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 
@@ -11,7 +13,7 @@ from samabench.analysis.setups import PARTS, Setup, differing_parts, label_compo
 from samabench.analysis.tables import Table
 from samabench.core.arrays import FloatVector
 from samabench.core.constants import ObjectiveDirection
-from samabench.errors import ComparisonError
+from samabench.errors import ComparisonError, IssueCode, OutputError
 
 TARGET_RULES = ("median", "weakest")
 
@@ -64,6 +66,36 @@ class Comparison:
         if self.notes:
             sections.append("\n\n".join(("NOTES", *self.notes)))
         return "\n\n\n\n".join(sections)
+
+    def write_latex(self, folder: str | Path) -> tuple[Path, ...]:
+        """Write every table to a file of its own, such as ``sphere-results.tex``.
+
+        Args:
+            folder: Where the files go. It is created if it is missing. Files with the
+                same names are replaced.
+
+        Returns:
+            The files.
+
+        Raises:
+            OutputError: If a file cannot be written.
+        """
+        files = {}
+        for one in self.problems:
+            name = re.sub(r"[^\w.-]+", "-", one.problem).strip("-")
+            for table in one.tables:
+                comments = [f"{one.problem}: {table.title}"]
+                comments += [f"{name}: {value}" for name, value in one.head.items()]
+                files[Path(folder, f"{name}-{table.name}.tex")] = table.latex(comments)
+        try:
+            Path(folder).mkdir(parents=True, exist_ok=True)
+            for file, text in files.items():
+                file.write_text(text, encoding="utf-8")
+        except OSError as exc:
+            raise OutputError(
+                IssueCode.OUTPUT_ERROR, f"cannot write the tables to {folder}: {exc}"
+            ) from exc
+        return tuple(files)
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -245,6 +277,7 @@ def _results_table(
             )
         )
     return Table(
+        "results",
         f"Final results ({'lower' if sign == 1 else 'higher'} is better)",
         ("Place", *parts, "Runs", "Median", "Middle half of the runs"),
         f"r{'l' * len(parts)}rrr",
@@ -280,6 +313,7 @@ def _target_table(
             )
         )
     return Table(
+        "target",
         f"How often and how fast was the target reached? (target: {described})",
         (*parts, "Reached", "Average evaluations"),
         f"{'l' * len(parts)}rr",

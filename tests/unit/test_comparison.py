@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 
 from samabench.analysis import Comparison, compare, filter_runs, read_runs
-from samabench.errors import ComparisonError
+from samabench.errors import ComparisonError, OutputError
 from tests.helpers import named, write_run
 
 
@@ -191,3 +191,26 @@ def test_nothing_to_compare_is_an_error(tmp_path: Path) -> None:
         compare(found)
     with pytest.raises(ComparisonError, match="'best'.*: median, weakest"):
         compare(found, target="best")
+
+
+def test_every_table_gets_a_latex_file(tmp_path: Path) -> None:
+    for size in (1, 2):
+        problem, name = named("sphere", dimension=size), named("tabicl_classifier")
+        write_run(tmp_path / "runs" / str(size), problem=problem, surrogate=name)
+    comparison = compare(read_runs(tmp_path / "runs"))
+    files = comparison.write_latex(tmp_path / "new" / "tables")
+    assert files == comparison.write_latex(tmp_path / "new" / "tables")
+    assert [file.name for file in files] == [
+        "sphere-dimension-1-results.tex",
+        "sphere-dimension-1-target.tex",
+        "sphere-dimension-2-results.tex",
+        "sphere-dimension-2-target.tex",
+    ]
+    lines = files[0].read_text().splitlines()
+    assert lines[:2] == [
+        "% sphere(dimension=1): Final results (lower is better)",
+        "% Compared after: 3 evaluations",
+    ]
+    assert r"1 & tabicl\_classifier & 1 & 1.00 & 1.00 to 1.00 \\" in lines
+    with pytest.raises(OutputError, match="cannot write the tables"):
+        comparison.write_latex(files[0])
