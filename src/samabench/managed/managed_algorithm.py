@@ -104,6 +104,7 @@ class ManagedAlgorithm:
         self._started = False
         self._completed_iterations = 0
         self._diagnostics: dict[str, object] | None = None
+        self._evaluation_seconds = 0.0
 
     @property
     def status(self) -> RunStatus:
@@ -115,6 +116,7 @@ class ManagedAlgorithm:
             evaluation_budget=self._evaluation_budget,
             best=self._archive.best,
             optimizer_diagnostics=self._diagnostics,
+            evaluation_seconds=self._evaluation_seconds,
             surrogate_fits=controller.surrogate_fits if controller else None,
             surrogate_seconds=controller.surrogate_seconds if controller else None,
         )
@@ -161,7 +163,7 @@ class ManagedAlgorithm:
             proposed = self._initial_design.generate(self._space)
         candidates = self._checked(proposed, size, "the initial design")
         records = evaluate_candidates(
-            self._problem, candidates, 1, self._archive, writer
+            self._problem, candidates, 1, self._archive, writer, self._add_seconds
         )
         records.sort(key=lambda record: (record.fitness, record.evaluation_id))
         best = records[: self._declarations.batch_size]
@@ -307,13 +309,26 @@ class ManagedAlgorithm:
         before = self._archive.count
         try:
             records = evaluate_candidates(
-                self._problem, candidates, iteration, self._archive, writer
+                self._problem,
+                candidates,
+                iteration,
+                self._archive,
+                writer,
+                self._add_seconds,
             )
         finally:
             # If one evaluation fails, the others still have results.
             made = self._archive.records[before:]
             self._prediction_log.link(selected, made)
         return _fitness(records)
+
+    def _add_seconds(self, seconds: float) -> None:
+        """Add the time of one evaluation to the total.
+
+        Args:
+            seconds: How long it took.
+        """
+        self._evaluation_seconds += seconds
 
     def _save_predictions_after(self, error: Exception, writer: RunWriter) -> None:
         """Save the predictions of an iteration that failed.

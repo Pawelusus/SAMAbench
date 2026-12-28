@@ -49,6 +49,7 @@ def status(completed: int, *, surrogate: bool = False) -> RunStatus:
         evaluation_budget=100,
         best=MEASUREMENT,
         optimizer_diagnostics={"step": 0.5},
+        evaluation_seconds=12.5,
         surrogate_fits=SurrogateFits(4, 1, 1) if surrogate else None,
         surrogate_seconds=SurrogateSeconds(1.5, 0.25) if surrogate else None,
     )
@@ -121,6 +122,7 @@ def test_snapshot_describes_the_progress(tmp_path: Path) -> None:
         "predictions_file": None,
         "surrogate_updates_file": None,
         "optimizer_diagnostics": {"step": 0.5},
+        "evaluation_seconds": 12.5,
         "surrogate_fits": None,
         "surrogate_seconds": None,
     }
@@ -187,6 +189,7 @@ def test_failure_is_described_with_its_notes(tmp_path: Path) -> None:
         "evaluation_budget": 100,
         "last_completed_snapshot": "snapshots/snapshot-000002.json",
         "results_file": "evaluations.jsonl",
+        "evaluation_seconds": 12.5,
         "surrogate_fits": None,
         "surrogate_seconds": None,
     }

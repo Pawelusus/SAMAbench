@@ -51,6 +51,8 @@ class RunStatus:
         best: The measurement with the lowest fitness, or ``None`` before the first one.
         optimizer_diagnostics: What the optimizer last said about its state, or ``None``
             before the first completed iteration.
+        evaluation_seconds: The total time of all objective evaluations, including those
+            that failed.
         surrogate_fits: The number of fits, or ``None`` without a surrogate.
         surrogate_seconds: The time spent, or ``None`` without a surrogate.
     """
@@ -60,6 +62,7 @@ class RunStatus:
     evaluation_budget: int
     best: MeasurementRecord | None
     optimizer_diagnostics: dict[str, object] | None
+    evaluation_seconds: float
     surrogate_fits: SurrogateFits | None
     surrogate_seconds: SurrogateSeconds | None
 

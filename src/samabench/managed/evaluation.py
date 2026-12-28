@@ -1,6 +1,7 @@
 """Evaluates candidates one at a time and saves each result at once."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from time import perf_counter
 
 from samabench.archive.measured import MeasuredArchive, is_finite_number
 from samabench.core.arrays import FloatMatrix
@@ -16,6 +17,7 @@ def evaluate_candidates(
     iteration: int,
     archive: MeasuredArchive,
     writer: RunWriter,
+    add_seconds: Callable[[float], None],
 ) -> list[MeasurementRecord]:
     """Give every candidate an objective evaluation.
 
@@ -28,6 +30,7 @@ def evaluate_candidates(
         iteration: The iteration that evaluates them, from 1.
         archive: Stores the measurements.
         writer: Saves each measurement as soon as it is made.
+        add_seconds: Is told after each evaluation how long it took, even if it failed.
 
     Returns:
         One record per candidate, in the same order.
@@ -39,11 +42,14 @@ def evaluate_candidates(
     records: list[MeasurementRecord] = []
     failures: dict[int, Exception] = {}
     for position, candidate in enumerate(candidates):
+        start = perf_counter()
         try:
             value = _single_value(problem.evaluate_batch(candidate[None, :]))
         except Exception as exc:
             failures[position] = exc
             continue
+        finally:
+            add_seconds(perf_counter() - start)
         record = archive.append(iteration, position, candidate, value)
         writer.measurement(record)
         records.append(record)
