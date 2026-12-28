@@ -184,6 +184,69 @@ def test_different_software_is_named(tmp_path: Path) -> None:
     )
 
 
+def test_times_are_the_median_of_the_runs_for_one_evaluation(tmp_path: Path) -> None:
+    write_setup(tmp_path, "rbf", [1, 1], [1, 1], [1, 1])
+    write_setup(tmp_path, "svc", [2, 2], [2, 2])
+    without: dict[str, Any] = {"strategy": named("baseline"), "normalization": None}
+    without |= {"training_strategy": None, "archive_management": None}
+    write_run(tmp_path / "none", [3, 3], surrogate=None, **without)
+    for seed, seconds in enumerate((0.5, 4.0, 1.0), start=1):
+        final = tmp_path / "rbf" / f"seed-{seed}" / "final.json"
+        update(final, "surrogate_seconds", "fit", value=seconds)
+        update(final, "surrogate_seconds", "predict", value=seconds / 1000)
+        update(final, "evaluation_seconds", value=seconds * 10)
+    # Runs of older versions do not have this time.
+    for name in ("svc/seed-1", "svc/seed-2", "rbf/seed-3"):
+        final = tmp_path / name / "final.json"
+        content = json.loads(final.read_text())
+        del content["evaluation_seconds"]
+        final.write_text(json.dumps(content))
+    # A part of the budget can stay unused, so it is not the number of evaluations.
+    for file in tmp_path.rglob("resolved-config.json"):
+        update(file, "experiment", "evaluation_budget", value=3)
+    found = read_runs(tmp_path)
+    assert len(compare(found).problems[0].tables) == 2
+    comparison = compare(found, times=True)
+    assert comparison.problems[0].tables[2].columns[-3:] == (
+        "Fitting",
+        "Predicting",
+        "Evaluating",
+    )
+    assert [row[-3:] for row in rows(comparison, 2)] == [
+        ("500", "0.500", "11250"),
+        ("300", "450", "not saved"),
+        ("-", "-", "150"),
+    ]
+    assert comparison.problems[0].notes == (
+        "The setups have different numbers of runs, from 1 to 3.",
+    )
+
+
+def test_conditions_that_change_the_times_are_named(tmp_path: Path) -> None:
+    write_setup(tmp_path, "rbf", [1, 1], [1, 1])
+    write_setup(tmp_path, "svc", [2, 2])
+    write_setup(tmp_path, "tabicl", [3] * 10)
+    update(tmp_path / "rbf/seed-1/how-it-ran.json", "runs_at_once", value=12)
+    (tmp_path / "rbf/seed-2/how-it-ran.json").unlink()
+    provenance = tmp_path / "svc/seed-1/provenance.json"
+    update(provenance, "hardware", "cpu_model", value="another processor")
+    update(provenance, "surrogate", "device", value="cuda")
+    found = read_runs(tmp_path)
+    comparison = compare(found, times=True)
+    # All evaluations count, even those after the common budget of 2.
+    assert [row[-1] for row in rows(comparison, 2)] == ["150", "150", "30.0"]
+    assert comparison.problems[0].notes[-1] == (
+        "The times cannot be compared directly, because the runs differ in:\n"
+        "   budget: 2 in 2 setups, 10 in 1 setup\n"
+        "   processor: another processor in 1 setup, some processor in 2 setups\n"
+        "   device: cpu in 2 setups, cuda in 1 setup\n"
+        "   runs at once: 4 in 2 setups, 12 in 1 setup, unknown in 1 setup\n"
+        "   threads: 1 in 3 setups, unknown in 1 setup\n"
+        "   more than one value within 1 setup"
+    )
+    assert "times" not in str(compare(found))
+
+
 def test_nothing_to_compare_is_an_error(tmp_path: Path) -> None:
     (write_run(tmp_path / "run") / "final.json").unlink()
     found = read_runs(tmp_path)

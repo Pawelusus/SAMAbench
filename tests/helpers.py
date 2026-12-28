@@ -98,13 +98,26 @@ def write_run(
         },
         "software": {"packages": {"samabench": "0.2.0", "scipy": "1.18.1"}},
         "surrogate": data["surrogate"]
-        and {"model_id": "some model", "revision": "1.18.1", "backend": "scipy"},
+        and {
+            "model_id": "some model",
+            "revision": "1.18.1",
+            "backend": "scipy",
+            "device": "cpu",
+        },
+        "hardware": {"cpu_model": "some processor"},
     }
     final = {
         "experiment": {"objective_direction": direction},
         "progress": {"objective_evaluations": len(objectives)},
+        "evaluation_seconds": 0.3,
+        "surrogate_seconds": data["surrogate"] and {"fit": 0.6, "predict": 0.9},
     }
-    contents = {path.name: data, "provenance.json": provenance, "final.json": final}
+    contents = {
+        path.name: data,
+        "how-it-ran.json": {"runs_at_once": 4, "threads": 1},
+        "provenance.json": provenance,
+        "final.json": final,
+    }
     for name, content in contents.items():
         (folder / name).write_text(json.dumps(content))
     lines = [json.dumps({"objective": value}) + "\n" for value in objectives]

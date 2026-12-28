@@ -106,6 +106,7 @@ class _Result:
         names: What tells this setup from the others, one text for each differing part.
         curves: The best objective value of each run after every evaluation, up to the
             common budget.
+        runs: The runs.
         left_out: How many runs of the setup cannot be used.
         final: The last value of each curve.
         median: The median of these values.
@@ -113,12 +114,15 @@ class _Result:
 
     names: tuple[str, ...]
     curves: tuple[FloatVector, ...]
+    runs: tuple[Run, ...]
     left_out: int
     final: FloatVector
     median: float
 
 
-def compare(found: FoundRuns, *, target: str = "median") -> Comparison:
+def compare(
+    found: FoundRuns, *, target: str = "median", times: bool = False
+) -> Comparison:
     """Compare setups by the best objective values that their runs found.
 
     On each problem, all runs are compared after the same number of evaluations, the
@@ -129,6 +133,8 @@ def compare(found: FoundRuns, *, target: str = "median") -> Comparison:
         target: How the target is chosen that a run should reach: ``median`` for the
             median of the results of all setups, or ``weakest`` for the worst of them. The
             result of a setup is the median of its runs.
+        times: Whether to add a table that says how long the runs worked on fitting,
+            predicting and evaluating.
 
     Returns:
         The tables for each problem, and notes.
@@ -170,6 +176,7 @@ def compare(found: FoundRuns, *, target: str = "median") -> Comparison:
             (parts, names),
             head,
             target,
+            times,
         )
         for problem, name in sorted(problems.items(), key=lambda item: item[1])
     ]
@@ -186,6 +193,7 @@ def _compare_on_problem(
     naming: tuple[tuple[str, ...], Mapping[Setup, tuple[str, ...]]],
     head: Mapping[str, str],
     rule: str,
+    times: bool,
 ) -> ProblemComparison:
     """Compare all setups on one problem.
 
@@ -196,6 +204,7 @@ def _compare_on_problem(
         naming: The parts that differ, and what each setup has there.
         head: What to say above the tables, if it is not empty.
         rule: How the target is chosen.
+        times: Whether to add the table with the times.
     """
     parts, names = naming
     budget = min(run.budget for run in runs)
@@ -208,7 +217,11 @@ def _compare_on_problem(
         curves = tuple(run.best_objectives[:budget] for run in of_setup)
         final = np.array([curve[-1] for curve in curves])
         median = float(np.median(final))
-        results.append(_Result(names[setup], curves, missing[setup], final, median))
+        results.append(
+            _Result(
+                names[setup], curves, tuple(of_setup), missing[setup], final, median
+            )
+        )
     maximized = runs[0].direction is ObjectiveDirection.MAXIMIZE
     # Turned around for a maximized problem, so that lower is always better.
     sign = -1 if maximized else 1
@@ -239,13 +252,20 @@ def _compare_on_problem(
         "Setups": str(len(results)),
         **{name: value for name, value in head.items() if value},
     }
-    tables = (
+    tables = [
         _results_table(parts, results, sign, digits),
         _target_table(
             parts, results, sign, target, f"{_text(target, digits)}, rule: {rule}"
         ),
-    )
-    return ProblemComparison(problem, head, tables, tuple(notes))
+    ]
+    if times:
+        tables.append(_times_table(parts, results))
+        notes += _list_differences(
+            "The times cannot be compared directly, because the runs differ in:",
+            "value",
+            ((run.setup, {"budget": run.budget, **run.conditions}) for run in runs),
+        )
+    return ProblemComparison(problem, head, tuple(tables), tuple(notes))
 
 
 def _results_table(
@@ -321,6 +341,40 @@ def _target_table(
     )
 
 
+def _times_table(parts: tuple[str, ...], results: Iterable[_Result]) -> Table:
+    """Build the table with the times, each one the median of the runs.
+
+    Args:
+        parts: The headings of the columns that name a setup.
+        results: The setups, the best one first.
+    """
+    rows = []
+    for result in results:
+        fitting, predicting, evaluating = [], [], []
+        for run in result.runs:
+            milliseconds = 1000 / len(run.objectives)
+            if run.surrogate_seconds is not None:
+                fitting.append(run.surrogate_seconds.fit * milliseconds)
+                predicting.append(run.surrogate_seconds.predict * milliseconds)
+            if run.evaluation_seconds is not None:
+                evaluating.append(run.evaluation_seconds * milliseconds)
+        rows.append(
+            (
+                *result.names,
+                _text(float(np.median(fitting)), 3) if fitting else "-",
+                _text(float(np.median(predicting)), 3) if predicting else "-",
+                _text(float(np.median(evaluating)), 3) if evaluating else "not saved",
+            )
+        )
+    return Table(
+        "times",
+        "How long did the runs take? (milliseconds per evaluation, over the whole run)",
+        (*parts, "Fitting", "Predicting", "Evaluating"),
+        f"{'l' * len(parts)}rrr",
+        tuple(rows),
+    )
+
+
 def _list_left_out(runs: Sequence[UnusableRun]) -> str:
     """List the runs that a comparison leaves out, with the reasons.
 
@@ -341,35 +395,54 @@ def _version_notes(runs: Iterable[Run]) -> list[str]:
         One text for each thing that differs. A package that is missing in some runs is
         no difference.
     """
-    users: dict[str, dict[str, set[Setup]]] = defaultdict(lambda: defaultdict(set))
-    uncommitted = 0
-    for run in runs:
-        uncommitted += run.uncommitted_changes
-        for name, version in run.versions.items():
-            users[name][version].add(run.setup)
-    different = {name: found for name, found in users.items() if len(found) > 1}
-    notes = []
-    if different:
-        lines = ["The runs were made with different versions:"]
-        for name, found in different.items():
-            counts = [
-                f"{v} in {_count(len(s), 'setup')}" for v, s in sorted(found.items())
-            ]
-            lines.append(f"   {name}: {', '.join(counts)}")
-        uses = [
-            Counter(s for users in found.values() for s in users)
-            for found in different.values()
-        ]
-        if mixed := {setup for count in uses for setup in count if count[setup] > 1}:
-            lines.append(
-                f"   more than one version within {_count(len(mixed), 'setup')}"
-            )
-        notes.append("\n".join(lines))
-    if uncommitted:
+    runs = list(runs)
+    notes = _list_differences(
+        "The runs were made with different versions:",
+        "version",
+        ((run.setup, run.versions) for run in runs),
+    )
+    if uncommitted := sum(run.uncommitted_changes for run in runs):
         notes.append(
             f"The code of SAMAbench had uncommitted changes in {_count(uncommitted, 'run')}."
         )
     return notes
+
+
+def _list_differences(
+    heading: str, what: str, found: Iterable[tuple[Setup, Mapping[str, str | int]]]
+) -> list[str]:
+    """List what is not the same in all runs, and in how many setups it has which value.
+
+    Args:
+        heading: The first line.
+        what: The word for one value.
+        found: The setup of each run, and its values by name. A name that is missing in
+            some runs is no difference.
+
+    Returns:
+        One text, or nothing if there is no difference.
+    """
+    users: dict[str, dict[str | int, set[Setup]]] = defaultdict(
+        lambda: defaultdict(set)
+    )
+    for setup, values in found:
+        for name, value in values.items():
+            users[name][value].add(setup)
+    different = {name: values for name, values in users.items() if len(values) > 1}
+    if not different:
+        return []
+    lines = [heading]
+    mixed: set[Setup] = set()
+    for name, by_value in different.items():
+        # Numbers come first, because they cannot be sorted together with text.
+        ordered = sorted(by_value, key=lambda value: (isinstance(value, str), value))
+        counts = [f"{v} in {_count(len(by_value[v]), 'setup')}" for v in ordered]
+        lines.append(f"   {name}: {', '.join(counts)}")
+        uses = Counter(setup for setups in by_value.values() for setup in setups)
+        mixed |= {setup for setup, number in uses.items() if number > 1}
+    if mixed:
+        lines.append(f"   more than one {what} within {_count(len(mixed), 'setup')}")
+    return ["\n".join(lines)]
 
 
 def _digits(medians: FloatVector) -> int:
