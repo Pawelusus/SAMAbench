@@ -14,3 +14,4 @@ def test_files_of_a_real_run_can_be_read(tmp_path: Path) -> None:
     assert len(run.objectives) == summary.objective_evaluations
     assert run.best_objectives[-1] == summary.best_objective
     assert run.setup.surrogate.parameters["provenance.model_id"] == "cubic"
+    assert {"samabench", "numpy", "scipy"} <= set(run.versions)

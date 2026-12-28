@@ -92,8 +92,13 @@ def write_run(
     data = config(path, folder, budget=len(objectives)) | WITH_SURROGATE | sections
     data["experiment"]["seed"] = seed
     provenance = {
-        "experiment": {"started_utc": started},
-        "surrogate": data["surrogate"] and {"model_id": "some model"},
+        "experiment": {
+            "started_utc": started,
+            "source": {"git_commit": "0123456789", "uncommitted_changes": False},
+        },
+        "software": {"packages": {"samabench": "0.2.0", "scipy": "1.18.1"}},
+        "surrogate": data["surrogate"]
+        and {"model_id": "some model", "revision": "1.18.1", "backend": "scipy"},
     }
     final = {
         "experiment": {"objective_direction": direction},

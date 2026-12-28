@@ -1,3 +1,4 @@
+import json
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -20,6 +21,16 @@ def write_setup(
 
 def rows(comparison: Comparison, table: int, problem: int = 0) -> list[tuple[str, ...]]:
     return list(comparison.problems[problem].tables[table].rows)
+
+
+def update(file: Path, *keys: str, value: object) -> None:
+    """Change one value in a JSON file."""
+    content = json.loads(file.read_text())
+    place = content
+    for key in keys[:-1]:
+        place = place[key]
+    place[keys[-1]] = value
+    file.write_text(json.dumps(content))
 
 
 def test_setups_are_placed_by_their_median(tmp_path: Path) -> None:
@@ -142,6 +153,35 @@ def test_different_medians_never_look_the_same(tmp_path: Path) -> None:
         write_run(tmp_path / str(size), [value], archive_management=rule)
     medians = [row[3] for row in rows(compare(read_runs(tmp_path)), 0)]
     assert medians == ["1.000e-09", "0.5000", "861.2", "861.4", "123456", "5.000e+06"]
+
+
+def test_different_software_is_named(tmp_path: Path) -> None:
+    write_setup(tmp_path, "rbf", [1], [1])
+    write_setup(tmp_path, "svc", [2])
+    write_setup(tmp_path, "tabicl", [3], [3])
+    assert compare(read_runs(tmp_path)).notes == ()
+    new = tmp_path / "rbf" / "seed-2" / "provenance.json"
+    # The revision of this model is the version of SciPy, so it is not named again.
+    update(new, "software", "packages", "scipy", value="1.19.0")
+    update(new, "surrogate", "revision", value="1.19.0")
+    # A package that is missing elsewhere is no difference.
+    update(new, "software", "packages", "torch", value="2.14.1")
+    update(new, "experiment", "source", "git_commit", value="fedcba9876")
+    update(new, "experiment", "source", "uncommitted_changes", value=True)
+    # An installed copy of SAMAbench has no commit, which is no difference either.
+    installed = tmp_path / "svc" / "seed-1" / "provenance.json"
+    update(installed, "experiment", "source", "git_commit", value=None)
+    for seed in (1, 2):
+        file = tmp_path / "tabicl" / f"seed-{seed}" / "provenance.json"
+        update(file, "surrogate", "revision", value=f"hash-{seed}-and-more")
+    assert compare(read_runs(tmp_path)).notes == (
+        "The runs were made with different versions:\n"
+        "   scipy: 1.18.1 in 3 setups, 1.19.0 in 1 setup\n"
+        "   samabench commit: 0123456 in 2 setups, fedcba9 in 1 setup\n"
+        "   some model: hash-1- in 1 setup, hash-2- in 1 setup\n"
+        "   more than one version within 2 setups",
+        "The code of SAMAbench had uncommitted changes in 1 run.",
+    )
 
 
 def test_nothing_to_compare_is_an_error(tmp_path: Path) -> None:
