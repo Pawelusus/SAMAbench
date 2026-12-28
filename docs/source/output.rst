@@ -205,6 +205,7 @@ fields, and ``stop_reason`` in addition.
      "predictions_file": null,
      "surrogate_updates_file": null,
      "optimizer_diagnostics": {"batch_size": 3},
+     "evaluation_seconds": 0.000088,
      "surrogate_fits": null,
      "surrogate_seconds": null,
      "stop_reason": "budget"
@@ -224,6 +225,9 @@ fields, and ``stop_reason`` in addition.
    The files with the records. The last two are ``null`` without a surrogate.
 ``optimizer_diagnostics``
    What the optimizer says about its own state.
+``evaluation_seconds``
+   How long all objective evaluations took together, including any that failed. It differs
+   between reruns.
 ``surrogate_fits``
    How many fits were ``done`` and ``skipped``, and the ``longest_skip_streak``, the most
    fits skipped in a row. ``null`` without a surrogate.
@@ -254,6 +258,7 @@ fields, and ``stop_reason`` in addition.
      "evaluation_budget": 100,
      "last_completed_snapshot": "snapshots/snapshot-000002.json",
      "results_file": "evaluations.jsonl",
+     "evaluation_seconds": 0.00033,
      "surrogate_fits": null,
      "surrogate_seconds": null
    }

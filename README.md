@@ -74,7 +74,7 @@ Each run writes to a folder of its own, such as `output/study/sphere_ga/seed-1`.
 uv run samabench compare output/study
 ```
 
-For each problem, this prints which setup (surrogate, strategy, optimizer and so on) found the best values, and how often and how fast each one reached a common target. `--where surrogate=rbf` compares only some of the runs, and `--latex tables` also writes the tables for LaTeX. [Comparing runs](docs/source/comparing.rst) explains every number.
+For each problem, this prints which setup (surrogate, strategy, optimizer and so on) found the best values, and how often and how fast each one reached a common target. `--where surrogate=rbf` compares only some of the runs, `--times` also shows how long the surrogates and the evaluations took, and `--latex tables` also writes the tables for LaTeX. [Comparing runs](docs/source/comparing.rst) explains every number.
 
 ## Output folder
 
