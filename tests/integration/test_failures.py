@@ -69,7 +69,7 @@ def test_failing_optimizer_ends_the_run_and_loses_no_measurement(
     monkeypatch.setattr(
         RandomSearch, method, failing(getattr(RandomSearch, method), call)
     )
-    monkeypatch.setattr("sys.argv", ["samabench", "run", str(tmp_path / "config.json")])
+    monkeypatch.setattr("sys.argv", ["samabench", str(tmp_path / "config.json")])
     with pytest.raises(SystemExit) as caught:
         cli.main()
     assert caught.value.code == 2
@@ -287,7 +287,7 @@ def test_cli_prints_the_error_and_its_notes(
         raise error
 
     monkeypatch.setattr(cli, "run_experiment", failing_run)
-    monkeypatch.setattr("sys.argv", ["samabench", "run", "config.json"])
+    monkeypatch.setattr("sys.argv", ["samabench", "config.json"])
     with pytest.raises(SystemExit) as caught:
         cli.main()
     assert caught.value.code == 2
