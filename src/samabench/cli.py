@@ -124,6 +124,8 @@ def _add_compare(
     add("--where", action="append", default=[], metavar="PART=VALUE", help=text)
     text = "the result to reach: the median of all setups (default) or the weakest one"
     add("--target", choices=TARGET_RULES, default="median", help=text)
+    text = "also show how long fitting, predicting and evaluating took"
+    add("--times", action="store_true", help=text)
     text = "also write every table to a LaTeX file in this folder"
     add("--latex", type=Path, metavar="FOLDER", help=text)
     parser.set_defaults(command=_compare)
@@ -139,7 +141,7 @@ def _compare(args: argparse.Namespace) -> int:
         The exit code.
     """
     found = filter_runs(read_runs(*args.folders), args.where)
-    comparison = compare(found, target=args.target)
+    comparison = compare(found, target=args.target, times=args.times)
     print(comparison)
     if args.latex is not None:
         files = comparison.write_latex(args.latex)

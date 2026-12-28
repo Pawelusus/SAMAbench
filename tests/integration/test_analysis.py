@@ -39,15 +39,17 @@ def test_compare_prints_and_writes_tables(
     (tmp_path / "runs" / "rbf" / "final.json").unlink()
     command = ["samabench", "compare", str(tmp_path / "runs"), "--target", "weakest"]
     options = ["--where", "surrogate=rbf", "--where", "surrogate=svc"]
-    monkeypatch.setattr("sys.argv", [*command, *options, "--latex", str(tmp_path)])
+    options += ["--times", "--latex", str(tmp_path)]
+    monkeypatch.setattr("sys.argv", [*command, *options])
     assert cli.main() == 0
     printed = capsys.readouterr().out
     assert printed.startswith("SPHERE\n\nCompared after:    3 evaluations\n")
     assert FINAL_RESULTS in printed
     assert "2. How often" in printed and "rule: weakest" in printed
+    assert "3. How long did the runs take?" in printed
     assert "NOTES\n\nLeft out: 1 run\n" in printed
     assert "other" not in printed
-    assert printed.endswith(f"LaTeX files written to {tmp_path}: 2\n")
+    assert printed.endswith(f"LaTeX files written to {tmp_path}: 3\n")
     assert (tmp_path / "sphere-results.tex").exists()
 
     monkeypatch.setattr("sys.argv", [*command, "--where", "surrogate=scv"])
