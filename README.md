@@ -36,7 +36,7 @@ One JSON file describes one experiment:
 It first evaluates the 20 candidates of the initial design. Then the optimizer proposes 10 candidates per iteration, until the budget of 100 evaluations is used. [The config file](docs/source/configuration.rst) explains every setting.
 
 ```bash
-uv run samabench examples/sphere_random_search.json
+uv run samabench run examples/sphere_random_search.json
 ```
 
 The command prints a summary. If the run fails, it prints an issue code and a message instead, and exits with code 2.
@@ -56,18 +56,17 @@ summary = run_experiment("examples/sphere_random_search.json")
 print(summary.best_objective, summary.best_candidate)
 ```
 
-[Running experiments](docs/source/usage.rst) shows how to run one experiment per seed and how to handle a failed run.
+[Running experiments](docs/source/usage.rst) shows how to try several settings and how to handle a failed run.
 
-### Several experiments at once
+### Many runs at once
 
-One run evaluates one candidate at a time. To use more cores, start several runs at the same time, for example one per seed, each with an `output_dir` of its own. Limit each run to one thread, or they slow each other down:
+With `--output`, the command takes many configs, or folders with configs. It runs each one with several seeds, and several runs at the same time:
 
 ```bash
-export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
-uv run samabench seed-1.json &
-uv run samabench seed-2.json &
-wait
+uv run samabench run configs/ --seeds 1-10 --at-once 4 --output output/study
 ```
+
+Each run writes to a folder of its own, such as `output/study/sphere_ga/seed-1`. Ctrl+C stops all runs, and the same command continues: finished runs are skipped, the others start from the beginning. Without `--seeds`, every config runs once, with the seed written in it. [Many runs with one command](docs/source/usage.rst) explains all options.
 
 ## Output folder
 
@@ -83,6 +82,7 @@ The run writes these files to the config's `output_dir`:
 | `snapshots/` | Progress after every `snapshot_interval` iterations; `null` switches snapshots off |
 | `final.json` | The result of a completed run |
 | `failed.json` | The reason a run failed |
+| `how-it-ran.json`, `run.log` | Only if the run was one of many: the runs at once and threads, and what the run printed |
 
 **Every run needs a folder of its own.** A run refuses to start when `output_dir` already holds any of these files, so results of different runs never mix. Choose a new folder, or delete the old one first. Other files in the folder do not matter.
 
@@ -106,7 +106,7 @@ The second one downloads the weights of the fast model, a file of 334 MB. It ope
 The model runs on your own computer. After the download, it needs no internet connection, and there is no limit on how often you use it. This example takes about 12 seconds:
 
 ```bash
-uv run samabench examples/sphere_ga_ib_tabpfn.json
+uv run samabench run examples/sphere_ga_ib_tabpfn.json
 ```
 
 There is also a normal model, which is larger and slower. To use it, set `"model": "normal"` in the `parameters` of the surrogate. Its weights are a file of their own, of 876 MB:
@@ -127,7 +127,7 @@ uv run python -c "from samabench.surrogates.tabicl import ensure_weights; ensure
 The second command downloads the weights of `tabicl`, a file of 114 MB, to the cache folder of Hugging Face. After that, the model needs no internet connection. This example takes about half a minute:
 
 ```bash
-uv run samabench examples/sphere_ga_ib_tabicl.json
+uv run samabench run examples/sphere_ga_ib_tabicl.json
 ```
 
 `tabicl_classifier` has a file of its own, of 110 MB:

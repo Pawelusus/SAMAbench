@@ -19,6 +19,18 @@ File                        Content
 A folder with neither ``final.json`` nor ``failed.json`` belongs to a run that is still
 going or was killed.
 
+If the run is one of :ref:`many <many-runs>`, its folder also holds two files from the command
+that started it:
+
+=========================== =============================================================
+File                        Content
+=========================== =============================================================
+``how-it-ran.json``         How many runs worked at the same time (``runs_at_once``), and
+                            how many threads each could use (``threads``). The measured
+                            times depend on both.
+``run.log``                 What the run printed: its summary, or why it failed.
+=========================== =============================================================
+
 
 Record files
 ------------
