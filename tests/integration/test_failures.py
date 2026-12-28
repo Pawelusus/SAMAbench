@@ -247,7 +247,7 @@ def test_folder_claimed_by_another_run_at_the_same_moment_is_refused(
     assert (out / "evaluations.jsonl").read_text() == "the other run"
 
 
-def test_surrogate_is_prepared_before_any_file_is_written(
+def test_used_folder_is_refused_before_the_surrogate_is_prepared(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     out = tmp_path / "out"

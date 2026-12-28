@@ -40,7 +40,7 @@ def measurements(out: Path) -> list[Any]:
         ("sphere_ga_baseline", "genetic_algorithm"),
     ],
 )
-def test_baseline_run_uses_its_budget(
+def test_baseline_run_uses_its_budget_and_reports_its_results(
     tmp_path: Path, name: str, optimizer: str
 ) -> None:
     summary = run_example(tmp_path / "run", name)
@@ -248,7 +248,7 @@ def test_run_whose_components_do_not_fit_together_writes_nothing(
     assert not (tmp_path / "out").exists()
 
 
-def test_provenance_describes_the_run(tmp_path: Path) -> None:
+def test_provenance_has_the_seed_and_both_times(tmp_path: Path) -> None:
     config(tmp_path / "config.json", tmp_path / "out")
     run_experiment(tmp_path / "config.json")
     experiment = read(tmp_path / "out" / "provenance.json")["experiment"]
