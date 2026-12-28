@@ -245,8 +245,20 @@ def test_first_fit_cannot_be_skipped() -> None:
 
 
 def test_hash_identifies_the_measurements() -> None:
-    hashes = [fit(controller(MeanSurrogate()), count).data_hash for count in (3, 3, 4)]
-    assert hashes[0] == hashes[1] != hashes[2]
+    measured = view(3)
+    hashes = []
+    for data in (
+        measured,
+        view(3),
+        replace(measured, X=measured.X + 1),
+        replace(measured, fitness=measured.fitness + 1),
+        replace(measured, evaluation_ids=measured.evaluation_ids + 1),
+    ):
+        record = controller(MeanSurrogate()).update_if_due(data, 1, CANDIDATES)
+        assert record is not None
+        hashes.append(record.data_hash)
+    assert hashes[0] == hashes[1]
+    assert len(set(hashes)) == 4
     assert hashes[0].startswith("sha256:") and len(hashes[0]) == 7 + 64
 
 

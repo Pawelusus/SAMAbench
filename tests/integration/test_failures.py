@@ -212,6 +212,17 @@ def test_output_folder_that_cannot_be_created_is_an_output_error(
     assert caught.value.code is IssueCode.OUTPUT_ERROR
 
 
+def test_run_files_are_exactly_the_files_that_runs_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_experiment(example("sphere_ga_ib_rbf", tmp_path / "finished"))
+    monkeypatch.setattr(GeneticAlgorithm, "tell", failing(GeneticAlgorithm.tell, 5))
+    with pytest.raises(ComponentError):
+        run_experiment(example("sphere_ga_ib_rbf", tmp_path / "failed"))
+    written = {file.name for out in tmp_path.iterdir() for file in out.iterdir()}
+    assert written == set(RUN_FILES)
+
+
 @pytest.mark.parametrize("name", RUN_FILES)
 def test_any_run_file_makes_a_folder_used(tmp_path: Path, name: str) -> None:
     out = tmp_path / "out"
