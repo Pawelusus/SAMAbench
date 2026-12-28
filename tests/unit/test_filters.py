@@ -61,6 +61,20 @@ def test_equal_keys_are_alternatives_and_others_must_match_together(
     assert names(filter_runs(found, filters)) == [*left, "unknown"]
 
 
+def test_functions_of_coco_are_found_by_their_short_and_full_names(
+    tmp_path: Path,
+) -> None:
+    write_run(tmp_path / "sphere")
+    for instance in (1, 3):
+        function = named("bbob", function=21, instance=instance, dimension=10)
+        write_run(tmp_path / f"instance{instance}", problem=function)
+    found = read_runs(tmp_path)
+    assert names(filter_runs(found, "problem=bbob")) == ["instance1", "instance3"]
+    assert names(filter_runs(found, "problem=bbob_f21_i3_d10")) == ["instance3"]
+    with pytest.raises(ComparisonError, match="bbob_f21_i1_d10, bbob_f21_i3_d10, sph"):
+        filter_runs(found, "problem=bbob_f21_i2_d10")
+
+
 def test_no_filter_keeps_everything(found: FoundRuns) -> None:
     assert names(filter_runs(found, [])) == names(found)
 

@@ -137,8 +137,23 @@ def test_equal_setups_are_told_by_their_surrogate(tmp_path: Path) -> None:
             ],
             ["sphere(space.lower=[0])", "sphere(space.lower=[2])"],
         ),
+        (
+            [
+                ("bbob", {"function": 21, "instance": 1, "dimension": 10}),
+                ("bbob", {"function": 21, "instance": 3, "dimension": 10}),
+            ],
+            ["bbob_f21_i1_d10", "bbob_f21_i3_d10"],
+        ),
     ],
-    ids=["other names", "differing only", "text", "missing", "own first", "space"],
+    ids=[
+        "other names",
+        "differing only",
+        "text",
+        "missing",
+        "own first",
+        "space",
+        "COCO",
+    ],
 )
 def test_parameters_are_shown_only_where_names_are_equal(
     components: list[tuple[str, dict[str, Any]]], labels: list[str]

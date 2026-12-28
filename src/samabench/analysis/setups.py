@@ -122,6 +122,23 @@ def differing_parts(setups: Iterable[Setup]) -> tuple[str, ...]:
     ) or ("surrogate",)
 
 
+def full_name(component: Component) -> str:
+    """Name a component, with the numbers of a function of COCO.
+
+    ``bbob`` has 24 functions with many instances, so its own name says little.
+
+    Args:
+        component: The component.
+
+    Returns:
+        Its name in a config, or a name such as ``bbob_f21_i3_d10`` for ``bbob``:
+        function 21, instance 3, 10 variables.
+    """
+    if component.name != "bbob":
+        return component.name
+    return "bbob_f{function}_i{instance}_d{dimension}".format(**component.parameters)
+
+
 def label_components(components: Iterable[Component]) -> dict[Component, str]:
     """Give components names that tell them apart.
 
@@ -129,13 +146,13 @@ def label_components(components: Iterable[Component]) -> dict[Component, str]:
         components: Problems, or the same part of several setups.
 
     Returns:
-        The name of each component. Those that share a name also show the parameters in
+        The full name of each component. Those that share it also show the parameters in
         which they differ, such as ``best_measured(max_size=30)``. Values from another
         section or file are shown only if the names would still be equal without them.
     """
     alike: dict[str, list[Component]] = {}
     for component in dict.fromkeys(components):
-        alike.setdefault(component.name, []).append(component)
+        alike.setdefault(full_name(component), []).append(component)
     return {
         component: label
         for group in alike.values()
@@ -201,4 +218,5 @@ def _label(component: Component, shown: Iterable[str]) -> str:
         for name in shown
         if name in component.parameters
     )
-    return f"{component.name}({values})" if values else component.name
+    name = full_name(component)
+    return f"{name}({values})" if values else name

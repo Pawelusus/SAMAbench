@@ -5,7 +5,7 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 from samabench.analysis.runs import FoundRuns, Run, UnusableRun
-from samabench.analysis.setups import PARTS, Component, value_text
+from samabench.analysis.setups import PARTS, Component, full_name, value_text
 from samabench.errors import ComparisonError
 
 # What a filter can be about: the problem and the parts of the setup, by name.
@@ -17,7 +17,8 @@ def filter_runs(found: FoundRuns, filters: str | Iterable[str]) -> FoundRuns:
 
     A filter has the form ``PART=VALUE``, such as ``surrogate=rbf``, or
     ``PART.PARAMETER=VALUE``, such as ``archive_management.max_size=30``. The part is
-    ``problem`` or a part of the setup. Filters with the same text before the ``=`` are
+    ``problem`` or a part of the setup. A function of COCO is found by its full name, such
+    as ``problem=bbob_f21_i3_d10``, and ``problem=bbob`` finds all of them. Filters with the same text before the ``=`` are
     alternatives. All others must match together.
 
     Args:
@@ -86,7 +87,7 @@ def _matches(parts: _Parts, key: str, value: str) -> bool:
     part, dot, parameter = key.partition(".")
     component = parts[part]
     if not dot:
-        return component.name == value
+        return value in (component.name, full_name(component))
     if parameter not in component.parameters:
         return False
     wanted: Any
@@ -110,7 +111,7 @@ def _no_match(
     """
     part, dot, parameter = key.partition(".")
     components = {parts[part] for parts in runs}
-    kind, exist = "values", {component.name for component in components}
+    kind, exist = "values", set(map(full_name, components))
     if dot:
         parameters = [component.parameters for component in components]
         exist = {value_text(p[parameter]) for p in parameters if parameter in p}
