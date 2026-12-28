@@ -12,6 +12,7 @@ import samabench
 from samabench.core.surrogate import SurrogateMetadata
 from samabench.errors import OutputError
 from samabench.output.atomic import atomic_json
+from samabench.runner import provenance
 from samabench.runner.provenance import collect_provenance, complete_provenance
 from samabench.runner.seeding import ROLES, role_streams
 
@@ -31,6 +32,15 @@ def run_python(code: str, **environment: str) -> str:
         text=True,
     )
     return result.stdout
+
+
+def git(folder: Path, *arguments: str) -> str:
+    """Run git in a folder, independent of the settings of the user."""
+    settings = ("user.name=t", "user.email=t@t", "commit.gpgsign=false")
+    options = [part for setting in settings for part in ("-c", setting)]
+    command = ["git", "-C", str(folder), *options, *arguments]
+    result = subprocess.run(command, check=True, capture_output=True, text=True)
+    return result.stdout.strip()
 
 
 def test_every_field_is_present() -> None:
@@ -106,13 +116,31 @@ def test_only_thread_settings_are_read_from_the_environment(
     assert "very-secret-value" not in json.dumps(content)
 
 
+def test_commit_and_uncommitted_changes_of_the_code_are_recorded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    module = tmp_path / "samabench" / "__init__.py"
+    module.parent.mkdir()
+    module.touch()
+    git(tmp_path, "init")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-m", "x")
+    file = module.parent / "runner" / "provenance.py"
+    monkeypatch.setattr(provenance, "__file__", str(file))
+    commit = git(tmp_path, "rev-parse", "HEAD")
+    # Only changes of the package itself count.
+    (tmp_path / "notes.txt").touch()
+    for changed in (False, True):
+        source = collect()["experiment"]["source"]
+        assert source == {"git_commit": commit, "uncommitted_changes": changed}
+        module.write_text("changed = True")
+
+
 def test_installed_copy_does_not_report_the_surrounding_repository(
     tmp_path: Path,
 ) -> None:
-    git = ["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@t"]
-    subprocess.run([*git, "init", "-q"], check=True)
-    commit = ["-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "x"]
-    subprocess.run([*git, *commit], check=True)
+    git(tmp_path, "init")
+    git(tmp_path, "commit", "--allow-empty", "-m", "x")
     package = Path(samabench.__file__).parent
     shutil.copytree(package, tmp_path / "installed" / "samabench")
     code = """

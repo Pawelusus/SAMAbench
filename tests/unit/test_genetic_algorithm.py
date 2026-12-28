@@ -109,15 +109,17 @@ def test_children_can_lie_a_little_outside_the_range_of_their_parents() -> None:
 
 
 def test_mutation_gives_a_share_of_the_variables_a_new_value() -> None:
-    optimizer, population = started(
-        1000, crossover_fraction=0.0, gene_mutation_rate=0.3
-    )
+    optimizer = genetic_algorithm(1000, crossover_fraction=0.0, gene_mutation_rate=0.3)
+    parent = np.array([0.0, 50.0])
+    optimizer.tell(np.tile(parent, (1000, 1)), np.zeros(1000))
     children = optimizer.ask()
-    new = ~np.isin(children, population)
+    new = children != parent
     assert new.mean(axis=0) == pytest.approx([0.3, 0.3], abs=0.05)
-    # The new values come from the whole range of the variable.
-    assert children[:, 1][new[:, 1]].min() < 5
-    assert children[:, 1][new[:, 1]].max() > 95
+    # Every variable is chosen on its own, so both are new in 0.3 * 0.3 of the children.
+    assert new.all(axis=1).mean() == pytest.approx(0.09, abs=0.03)
+    # The new values come from the whole range, and not only from near the old one.
+    assert children[:, 1].min() < 5
+    assert children[:, 1].max() > 95
 
 
 def test_several_times_as_many_children_form_groups_with_the_same_parents() -> None:
