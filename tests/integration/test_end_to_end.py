@@ -223,7 +223,7 @@ def test_cli_prints_the_summary_of_the_run(
 ) -> None:
     config(tmp_path / "config.json", tmp_path / "command")
     data = config(tmp_path / "unused.json", tmp_path / "python")
-    monkeypatch.setattr("sys.argv", ["samabench", str(tmp_path / "config.json")])
+    monkeypatch.setattr("sys.argv", ["samabench", "run", str(tmp_path / "config.json")])
     assert cli.main() == 0
     printed = json.loads(capsys.readouterr().out)
     summary = json.loads(json.dumps(asdict(run_experiment(data))))
