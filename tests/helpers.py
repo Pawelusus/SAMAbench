@@ -56,6 +56,11 @@ def config(
     return d
 
 
+def named(name: str, **parameters: Any) -> dict[str, Any]:
+    """Write the section of a config that chooses a component."""
+    return {"name": name, "parameters": parameters}
+
+
 def example(name: str, out: Path) -> dict[str, Any]:
     """Read an example config, but let it write to another folder."""
     data: dict[str, Any] = json.loads((EXAMPLES / f"{name}.json").read_text())
