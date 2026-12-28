@@ -2,7 +2,7 @@
 
 import json
 import os
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -19,6 +19,17 @@ from samabench.errors import ComparisonError, SAMAbenchError
 from samabench.output.writers import EVALUATIONS_FILE
 
 CONFIG_FILE = "resolved-config.json"
+# The packages whose version can change the results of a run.
+_PACKAGES = (
+    "samabench",
+    "numpy",
+    "scipy",
+    "scikit-learn",
+    "torch",
+    "tabicl",
+    "tabpfn",
+    "coco-experiment",
+)
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -34,6 +45,10 @@ class Run:
         direction: Whether the best objective value is the lowest or the highest.
         objectives: The objective value of every evaluation, in order.
         started: When the run started.
+        versions: The versions of the software that can change the results, by name. What
+            was not installed or is not known is left out.
+        uncommitted_changes: Whether the code of SAMAbench had changes that are in no
+            commit.
         repeated_in: Other folders that hold the same run with the same evaluations, or
             only the first ones of them.
         differs_in: Other folders that hold the same run with different evaluations.
@@ -47,6 +62,8 @@ class Run:
     direction: ObjectiveDirection
     objectives: FloatVector
     started: datetime
+    versions: Mapping[str, str]
+    uncommitted_changes: bool
     repeated_in: tuple[Path, ...] = ()
     differs_in: tuple[Path, ...] = ()
 
@@ -170,6 +187,10 @@ def _read_run(folder: Path) -> Run | UnusableRun:
             started = datetime.fromisoformat(provenance["experiment"]["started_utc"])
             model = provenance["surrogate"]
             setup = setup_of(config, None if model is None else model["model_id"])
+            versions = _versions(provenance)
+            uncommitted = bool(
+                provenance["experiment"]["source"]["uncommitted_changes"]
+            )
     except _DamagedFileError as error:
         return UnusableRun(folder, unfinished or str(error))
     problem, seed = problem_of(config), config.experiment.seed
@@ -179,10 +200,39 @@ def _read_run(folder: Path) -> Run | UnusableRun:
         direction, objectives = _read_results(folder)
     except _DamagedFileError as error:
         return UnusableRun(folder, str(error), problem, setup, seed)
-    budget = config.experiment.evaluation_budget
     return Run(
-        folder, problem, setup, seed, budget, direction, objectives, started=started
+        folder=folder,
+        problem=problem,
+        setup=setup,
+        seed=seed,
+        budget=config.experiment.evaluation_budget,
+        direction=direction,
+        objectives=objectives,
+        started=started,
+        versions=versions,
+        uncommitted_changes=uncommitted,
     )
+
+
+def _versions(provenance: Mapping[str, Any]) -> dict[str, str]:
+    """Collect the versions of the software that can change the results of a run.
+
+    Args:
+        provenance: The content of ``provenance.json``.
+
+    Returns:
+        The versions by name: the packages, the commit of SAMAbench, and the file with the
+        weights of the surrogate, whose version is the beginning of its hash.
+    """
+    packages = provenance["software"]["packages"]
+    versions = {name: packages[name] for name in _PACKAGES if name in packages}
+    if commit := provenance["experiment"]["source"]["git_commit"]:
+        versions["samabench commit"] = commit[:7]
+    model = provenance["surrogate"]
+    # Without weights, the revision is the version of a package, which is there already.
+    if model and model["revision"] != packages.get(model["backend"]):
+        versions[model["model_id"]] = model["revision"][:7]
+    return versions
 
 
 def _why_unfinished(folder: Path) -> str | None:

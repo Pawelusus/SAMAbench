@@ -142,7 +142,9 @@ def compare(found: FoundRuns, *, target: str = "median") -> Comparison:
         for problem, name in sorted(problems.items(), key=lambda item: item[1])
     ]
     notes = [_list_left_out(left_out)] if left_out else []
-    return Comparison(tuple(comparisons), (*notes, *found.notes))
+    return Comparison(
+        tuple(comparisons), (*notes, *found.notes, *_version_notes(found.runs))
+    )
 
 
 def _compare_on_problem(
@@ -293,6 +295,47 @@ def _list_left_out(runs: Sequence[UnusableRun]) -> str:
     """
     lines = [f"Left out: {_count(len(runs), 'run')}"]
     return "\n".join([*lines, *(f"   {run.folder}: {run.reason}" for run in runs)])
+
+
+def _version_notes(runs: Iterable[Run]) -> list[str]:
+    """Say which runs were made with different software.
+
+    Args:
+        runs: All runs of the comparison.
+
+    Returns:
+        One text for each thing that differs. A package that is missing in some runs is
+        no difference.
+    """
+    users: dict[str, dict[str, set[Setup]]] = defaultdict(lambda: defaultdict(set))
+    uncommitted = 0
+    for run in runs:
+        uncommitted += run.uncommitted_changes
+        for name, version in run.versions.items():
+            users[name][version].add(run.setup)
+    different = {name: found for name, found in users.items() if len(found) > 1}
+    notes = []
+    if different:
+        lines = ["The runs were made with different versions:"]
+        for name, found in different.items():
+            counts = [
+                f"{v} in {_count(len(s), 'setup')}" for v, s in sorted(found.items())
+            ]
+            lines.append(f"   {name}: {', '.join(counts)}")
+        uses = [
+            Counter(s for users in found.values() for s in users)
+            for found in different.values()
+        ]
+        if mixed := {setup for count in uses for setup in count if count[setup] > 1}:
+            lines.append(
+                f"   more than one version within {_count(len(mixed), 'setup')}"
+            )
+        notes.append("\n".join(lines))
+    if uncommitted:
+        notes.append(
+            f"The code of SAMAbench had uncommitted changes in {_count(uncommitted, 'run')}."
+        )
+    return notes
 
 
 def _digits(medians: FloatVector) -> int:
