@@ -7,9 +7,10 @@ from typing import Any, TypeVar
 import numpy as np
 import pytest
 
+from samabench.archive.measured import is_finite_number
 from samabench.core.search_space import SearchSpace
 from samabench.managed.surrogate_runtime import SurrogateRuntime
-from samabench.registry.builtins import spaces, surrogates
+from samabench.registry.builtins import problems, spaces, surrogates
 from samabench.registry.core import Registry
 
 T = TypeVar("T")
@@ -24,7 +25,7 @@ def every_component(registry: Registry[Any]) -> list[Any]:
     parameters = []
     for name in registry.names():
         extra = registry.registration(name).extra
-        reason = f"needs samabench[{extra}], so a slow test of its own checks it"
+        reason = f"needs samabench[{extra}], so a test of its own checks it"
         skip = pytest.mark.skipif(extra is not None, reason=reason)
         parameters.append(pytest.param(name, marks=skip))
     return parameters
@@ -47,6 +48,26 @@ def check_file_names(registry: Registry[Any]) -> None:
     package = importlib.import_module(registry.package)
     files = [module.name for module in pkgutil.iter_modules(package.__path__)]
     assert list(registry.names()) == sorted(files)
+
+
+def check_problem(name: str) -> None:
+    """Check that a problem gives every candidate in its space one finite value.
+
+    The value must not depend on earlier calls or on the order of the candidates. A
+    problem that needs an optional extra can be checked with this in its own test.
+    """
+    problem = problems.create(name, problems.registration(name).example)
+    default = problem.default_space
+    space = spaces.create(default.name, default.parameters)
+    assert problem.identity == name
+    assert problem.dimension == space.dimension
+    rows = space.sample(np.random.default_rng(1), 5)
+    values = list(problem.evaluate_batch(rows))
+    assert len(values) == 5
+    assert all(map(is_finite_number, values))
+    assert list(problem.evaluate_batch(rows)) == values
+    assert list(problem.evaluate_batch(rows[::-1])) == values[::-1]
+    assert [list(problem.evaluate_batch(row[None, :]))[0] for row in rows] == values
 
 
 def check_surrogate(name: str) -> None:
