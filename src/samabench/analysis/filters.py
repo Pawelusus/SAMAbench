@@ -33,7 +33,8 @@ def filter_runs(found: FoundRuns, filters: str | Iterable[str]) -> FoundRuns:
             no run, or if no run matches all of them together.
     """
     wanted: dict[str, list[str]] = {}
-    for text in [filters] if isinstance(filters, str) else filters:
+    texts = (filters,) if isinstance(filters, str) else tuple(filters)
+    for text in texts:
         key, equals, value = text.partition("=")
         if not equals:
             raise ComparisonError(
@@ -70,6 +71,7 @@ def filter_runs(found: FoundRuns, filters: str | Iterable[str]) -> FoundRuns:
     return FoundRuns(
         tuple(run for run in found.runs if run in left),
         tuple(run for run in found.unusable if run in left or run not in known),
+        (*found.filters, *texts),
     )
 
 
