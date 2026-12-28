@@ -152,7 +152,8 @@ build it from its ``example``:
 They check, for example, that an optimizer proposes the right number of candidates inside
 the search space, that the same seed gives the same result, and that the file and the
 component have the same name. A component that needs an optional package is always listed as
-skipped, so it needs a slow test of its own. ``tests/integration/test_tabicl.py`` has one.
+skipped, so it needs a test of its own, as in ``tests/unit/test_bbob.py`` and
+``tests/integration/test_tabicl.py``.
 
 What is special about the component, such as the values a problem returns, needs a test of
 its own.

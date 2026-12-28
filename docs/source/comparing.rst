@@ -125,7 +125,8 @@ Every part in which the setups differ has a column of its own, with the name tha
 uses. Parameters are shown only if two components would look the same without them, as in
 ``best_measured(max_size=30)`` and ``best_measured(max_size=50)``. The same holds for problems:
 Sphere with 10 and with 20 variables are called ``sphere(dimension=10)`` and
-``sphere(dimension=20)``.
+``sphere(dimension=20)``. Only :ref:`COCO's functions <coco>` always show their numbers:
+``bbob_f21_i3_d10`` is function 21, instance 3, with 10 variables.
 
 
 Final results
@@ -382,7 +383,9 @@ Filter                      Keeps
 ``PART.PARAMETER=VALUE``    Setups in which a component has this parameter, such as
                             ``archive_management.max_size=30``.
 ``problem=NAME``            Runs on this problem. Its parameters work too, as in
-                            ``problem.dimension=10``.
+                            ``problem.dimension=10``. For COCO's functions,
+                            ``problem=bbob`` keeps all of them and
+                            ``problem=bbob_f21_i3_d10`` only one.
 =========================== =============================================================
 
 **Filters with the same text before the** ``=`` **are alternatives. All others must match
