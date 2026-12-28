@@ -100,6 +100,8 @@ This is a part of what it prints for six surrogates on Rastrigin with 10 variabl
 ``--target RULE``
    How the target of the second table is chosen: ``median``, which is the default, or
    ``weakest``.
+``--times``
+   Add a table that shows how long the runs worked. See :ref:`times`.
 ``--latex FOLDER``
    Also write every table to a file for LaTeX. See :ref:`latex-tables`.
 
@@ -197,6 +199,64 @@ table above, ``tabpfn`` has the lowest average with 294, but only half of its ru
 that are compared. Another filter gives another target.
 
 
+.. _times:
+
+Times
+~~~~~
+
+With ``--times``, a third table shows how long the runs worked. This example compares two
+surrogates on ``cantilever_beam``, with three runs of 100 evaluations each:
+
+.. code-block:: text
+
+   3. How long did the runs take? (milliseconds per evaluation, over the whole run)
+
+      surrogate    Fitting    Predicting    Evaluating
+      ------------------------------------------------
+      rbf           0.0127       0.00586          21.6
+      tabicl          24.5           156          19.8
+
+``Fitting``
+   The time in which the surrogate was fitted to measurements. It is a dash without a
+   surrogate.
+``Predicting``
+   The time in which the surrogate predicted candidates. It is a dash without a surrogate.
+``Evaluating``
+   The time in which the problem calculated objective values. It says "not saved" if the runs
+   were made with a version of SAMAbench that did not save it yet.
+
+Each number is the total time of a run, divided by the number of its evaluations. The table
+shows the median of the runs. Runs without a saved time do not count for it. The time in which
+the optimizer and SAMAbench itself worked is not included.
+
+**Is a surrogate worth its time?** In the example, ``tabicl`` works for 180 milliseconds until
+the next candidate is evaluated, and the evaluation takes only 20. In the same time, a run
+without a surrogate could evaluate ten candidates. If one evaluation took a minute, the 180
+milliseconds would not matter, and only the number of evaluations would count.
+
+**The time of an evaluation is not the same during the whole run.** The initial design uses no
+surrogate, and a surrogate is slower the more measurements it uses. A run with 1000 evaluations
+can therefore have other times per evaluation than one with 100. The times always belong to the
+whole run, even if the other tables compare only its first evaluations.
+
+**Times can be compared only if the runs worked under the same conditions.** If they did not,
+the lines below the tables name every difference:
+
+======================= =================================================================
+Condition               Why it matters
+======================= =================================================================
+``budget``              See above.
+``processor``           A faster one needs less time.
+``device``              Where the surrogate calculates, such as ``cpu``.
+``runs at once``        Runs that work at the same time slow each other down.
+``threads``             How many threads each run could use.
+======================= =================================================================
+
+The last two are ``unknown`` for a run that was started without ``--output``. To measure times
+that can be compared, run all setups with one command. The computer should do nothing else in
+the meantime.
+
+
 Notes below the tables
 ~~~~~~~~~~~~~~~~~~~~~~
 
@@ -208,6 +268,9 @@ Some lines appear only if there is something to say. They do not stop the compar
    folder away, or leave it out with ``--where``.
 **The setups have different numbers of runs**
    Setups with fewer runs are judged less reliably. Perhaps some runs are still missing.
+**The times cannot be compared directly**
+   Only with ``--times``. The runs worked under different :ref:`conditions <times>`. The line
+   says how many setups had which one.
 **Left out**
    Every run that cannot be used, with :ref:`the reason <unusable-runs>`. An old attempt is not
    listed if the same run was finished later.
@@ -228,8 +291,8 @@ Tables for LaTeX
 ~~~~~~~~~~~~~~~~
 
 With ``--latex tables``, the command also writes one file for each table into the folder
-``tables``, such as ``rastrigin-results.tex`` and ``rastrigin-target.tex``. Files with the same
-names are replaced. Each holds a ``tabular`` environment that needs no extra package:
+``tables``, such as ``rastrigin-results.tex`` and ``rastrigin-target.tex``, and
+``rastrigin-times.tex`` with ``--times``. Files with the same names are replaced. Each holds a ``tabular`` environment that needs no extra package:
 
 .. code-block:: latex
 
@@ -257,6 +320,7 @@ Comparing from Python
    comparison.write_latex("output/tables")
 
 ``comparison.problems`` holds the tables of each problem, with their rows as text.
+``times=True`` adds the table with the times.
 
 
 Reading runs
@@ -275,6 +339,7 @@ Reading runs
 ``run.objectives`` has the objective value of every evaluation in order.
 ``run.best_objectives`` has the best value found so far after each of them, so its last value
 is the result of the run. "Best" means the highest value if the problem is maximized.
+``run.evaluation_seconds`` and ``run.surrogate_seconds`` have the times of the whole run.
 
 This example shows the median result of each surrogate on each problem:
 
