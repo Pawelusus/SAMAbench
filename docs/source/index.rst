@@ -21,4 +21,5 @@ documentation for details.
    surrogates
    components
    output
+   comparing
    extending
