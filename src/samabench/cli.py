@@ -6,14 +6,20 @@ from dataclasses import asdict
 from pathlib import Path
 
 from samabench.api import run_experiment
+from samabench.batch import run_experiments
+from samabench.batch.plan import find_configs
 from samabench.errors import SAMAbenchError
+
+# The options of ``run`` that only many runs have. Those not given have the value None.
+_BATCH_OPTIONS = ("seeds", "at_once", "threads", "only", "dry_run")
 
 
 def main() -> int:
     """Carry out one command, such as ``samabench run config.json``.
 
     Returns:
-        The exit code 0. A failure ends the program with exit code 2 instead.
+        The exit code: 0, or 2 if one of several runs failed. Any other failure ends the
+        program with exit code 2 instead.
     """
     parser = argparse.ArgumentParser(description="Benchmark surrogate-assisted search")
     commands = parser.add_subparsers(title="commands", metavar="COMMAND", required=True)
@@ -33,13 +39,32 @@ def _add_run(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") ->
     Args:
         commands: The commands of the program.
     """
-    parser = commands.add_parser("run", help="run an experiment")
-    parser.add_argument("config", type=Path, metavar="CONFIG", help="a config file")
-    parser.set_defaults(command=_run)
+    parser = commands.add_parser(
+        "run",
+        help="run one experiment or many",
+        description="Without --output, run one config as it is and print its result. "
+        "With --output, run many configs, each in a folder of its own. Finished runs are "
+        "skipped, so the same command continues after an interruption.",
+    )
+    add = parser.add_argument
+    text = "a config file, or a folder with config files directly in it"
+    add("configs", nargs="+", type=Path, metavar="CONFIG", help=text)
+    text = "folder for many runs: <output>/<experiment.name>/seed-<seed>"
+    add("--output", type=Path, metavar="FOLDER", help=text)
+    text = "seeds for every config, as in 1-10 or 1,3,7-9 (default: the config's own)"
+    add("--seeds", type=_seeds, metavar="LIST", help=text)
+    add("--at-once", type=int, metavar="N", help="runs at the same time (default: 1)")
+    add("--threads", type=int, metavar="N", help="threads for each run (default: 1)")
+    text = "only configs with this text in their experiment.name"
+    add("--only", metavar="TEXT", help=text)
+    text = "check everything and say how many runs would start"
+    # Without the default None, it would always look as if it had been given.
+    add("--dry-run", action="store_true", default=None, help=text)
+    parser.set_defaults(command=_run, parser=parser)
 
 
 def _run(args: argparse.Namespace) -> int:
-    """Run one experiment and print its summary as JSON.
+    """Run one experiment and print its summary as JSON, or run many.
 
     Args:
         args: The arguments of the command.
@@ -47,8 +72,55 @@ def _run(args: argparse.Namespace) -> int:
     Returns:
         The exit code.
     """
-    print(json.dumps(asdict(run_experiment(args.config)), indent=2))
+    options = {
+        name: value
+        for name in _BATCH_OPTIONS
+        if (value := getattr(args, name)) is not None
+    }
+    if args.output is not None:
+        try:
+            result = run_experiments(args.configs, output=args.output, **options)
+        except KeyboardInterrupt:
+            message = (
+                "Stopped. The same command continues with the runs that are left.\n"
+            )
+            args.parser.exit(130, message)
+        print(result)
+        return 2 if result.failed else 0
+    if options:
+        names = ", ".join(f"--{name.replace('_', '-')}" for name in options)
+        args.parser.error(f"--output is missing; it is needed for {names}")
+    configs = find_configs(args.configs)
+    if len(configs) > 1:
+        args.parser.error(
+            f"--output is missing; it is needed for {len(configs)} configs"
+        )
+    print(json.dumps(asdict(run_experiment(configs[0])), indent=2))
     return 0
+
+
+def _seeds(text: str) -> list[int]:
+    """Read a list of seeds.
+
+    Args:
+        text: Numbers and ranges, separated by commas, such as ``1,3,7-9``.
+
+    Raises:
+        argparse.ArgumentTypeError: If the text has another form.
+    """
+    seeds: list[int] = []
+    try:
+        for part in text.split(","):
+            first, dash, last = part.partition("-")
+            numbers = range(int(first), int(last if dash else first) + 1)
+            if not numbers:
+                raise ValueError
+            seeds.extend(numbers)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"{text!r} is not a list of seeds, such as 1-10 or 1,3,7-9"
+        ) from None
+    return seeds
 
 
 if __name__ == "__main__":
