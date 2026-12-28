@@ -5,6 +5,8 @@ import json
 from dataclasses import asdict
 from pathlib import Path
 
+from samabench.analysis import compare, filter_runs, read_runs
+from samabench.analysis.comparison import TARGET_RULES
 from samabench.api import run_experiment
 from samabench.batch import run_experiments
 from samabench.batch.plan import find_configs
@@ -24,6 +26,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Benchmark surrogate-assisted search")
     commands = parser.add_subparsers(title="commands", metavar="COMMAND", required=True)
     _add_run(commands)
+    _add_compare(commands)
     args = parser.parse_args()
     try:
         exit_code: int = args.command(args)
@@ -96,6 +99,51 @@ def _run(args: argparse.Namespace) -> int:
             f"--output is missing; it is needed for {len(configs)} configs"
         )
     print(json.dumps(asdict(run_experiment(configs[0])), indent=2))
+    return 0
+
+
+def _add_compare(
+    commands: "argparse._SubParsersAction[argparse.ArgumentParser]",
+) -> None:
+    """Add the command ``compare``.
+
+    Args:
+        commands: The commands of the program.
+    """
+    parser = commands.add_parser(
+        "compare",
+        help="compare the results of finished runs",
+        description="Print tables that compare setups by the results of their runs, one "
+        "problem after another.",
+    )
+    add = parser.add_argument
+    text = "a folder that contains the folders of runs, at any depth"
+    add("folders", nargs="+", type=Path, metavar="FOLDER", help=text)
+    text = "only some runs, as in surrogate=rbf or archive_management.max_size=30; "
+    text += "can be given several times"
+    add("--where", action="append", default=[], metavar="PART=VALUE", help=text)
+    text = "the result to reach: the median of all setups (default) or the weakest one"
+    add("--target", choices=TARGET_RULES, default="median", help=text)
+    text = "also write every table to a LaTeX file in this folder"
+    add("--latex", type=Path, metavar="FOLDER", help=text)
+    parser.set_defaults(command=_compare)
+
+
+def _compare(args: argparse.Namespace) -> int:
+    """Compare finished runs and print the tables.
+
+    Args:
+        args: The arguments of the command.
+
+    Returns:
+        The exit code.
+    """
+    found = filter_runs(read_runs(*args.folders), args.where)
+    comparison = compare(found, target=args.target)
+    print(comparison)
+    if args.latex is not None:
+        files = comparison.write_latex(args.latex)
+        print(f"\n\nLaTeX files written to {args.latex}: {len(files)}")
     return 0
 
 

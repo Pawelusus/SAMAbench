@@ -1,8 +1,10 @@
 from pathlib import Path
 
-from samabench import run_experiment
+import pytest
+
+from samabench import cli, run_experiment
 from samabench.analysis import read_runs
-from tests.helpers import example
+from tests.helpers import example, named, write_run
 
 
 def test_files_of_a_real_run_can_be_read(tmp_path: Path) -> None:
@@ -15,3 +17,38 @@ def test_files_of_a_real_run_can_be_read(tmp_path: Path) -> None:
     assert run.best_objectives[-1] == summary.best_objective
     assert run.setup.surrogate.parameters["provenance.model_id"] == "cubic"
     assert {"samabench", "numpy", "scipy"} <= set(run.versions)
+
+
+FINAL_RESULTS = """
+1. Final results (lower is better)
+
+   Place    surrogate    Runs    Median    Middle half of the runs
+   ---------------------------------------------------------------
+       1    svc             1      1.00               1.00 to 1.00
+"""
+
+
+def test_compare_prints_and_writes_tables(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for name in ("rbf", "svc", "other"):
+        write_run(tmp_path / "runs" / name, surrogate=named(name))
+    (tmp_path / "runs" / "rbf" / "final.json").unlink()
+    command = ["samabench", "compare", str(tmp_path / "runs"), "--target", "weakest"]
+    options = ["--where", "surrogate=rbf", "--where", "surrogate=svc"]
+    monkeypatch.setattr("sys.argv", [*command, *options, "--latex", str(tmp_path)])
+    assert cli.main() == 0
+    printed = capsys.readouterr().out
+    assert printed.startswith("SPHERE\n\nCompared after:    3 evaluations\n")
+    assert FINAL_RESULTS in printed
+    assert "2. How often" in printed and "rule: weakest" in printed
+    assert "NOTES\n\nLeft out: 1 run\n" in printed
+    assert "other" not in printed
+    assert printed.endswith(f"LaTeX files written to {tmp_path}: 2\n")
+    assert (tmp_path / "sphere-results.tex").exists()
+
+    monkeypatch.setattr("sys.argv", [*command, "--where", "surrogate=scv"])
+    with pytest.raises(SystemExit) as caught:
+        cli.main()
+    assert caught.value.code == 2
+    assert "INVALID_COMPARISON: no run has surrogate=scv" in capsys.readouterr().err
