@@ -68,6 +68,9 @@ Archive management    ``ArchiveManagement`` in ``samabench.core.archive_manageme
 An optimizer can inherit from ``OptimizerBase``, which already has the parts that most
 optimizers do not need. The page :doc:`extending/adding_optimizers` has a complete example.
 
+A problem calculates the values of candidates and names its search space. The page
+:doc:`extending/adding_problems` has a complete example.
+
 A strategy says how many evaluations each iteration needs, and selects the candidates. The
 page :doc:`extending/adding_strategies` has a complete example.
 
@@ -162,5 +165,6 @@ Guides
    :maxdepth: 1
 
    extending/adding_optimizers
+   extending/adding_problems
    extending/adding_strategies
    extending/adding_surrogates
