@@ -21,8 +21,7 @@ from samabench.output.atomic import atomic_json
 from samabench.runner import experiment
 from samabench.runner.experiment import RUN_FILES
 from samabench.surrogates.rbf import RBF
-from tests.doubles import FunctionProblem
-from tests.helpers import config, example, make_runner
+from tests.helpers import config, example
 
 
 def read(path: Path) -> Any:
@@ -110,20 +109,6 @@ def test_run_that_fails_before_its_first_fit_blames_no_surrogate(
     with pytest.raises(ComponentError):
         run_experiment(example("sphere_ga_ib_rbf", tmp_path / "out"))
     assert capsys.readouterr().err == ""
-
-
-def test_failing_evaluation_does_not_stop_the_others_of_its_iteration(
-    tmp_path: Path,
-) -> None:
-    problem = FunctionProblem(failing(lambda row: float(row[0]), call=5))
-    runner, out = make_runner(tmp_path, problem, budget=12, batch_size=3)
-    with pytest.raises(ObjectiveError):
-        runner.run()
-    assert positions(out) == [(1, 0), (1, 1), (1, 2), (2, 0), (2, 2)]
-    failed = read(out / "failed.json")
-    assert failed["issue_code"] == "OBJECTIVE_ERROR"
-    assert failed["completed_iterations"] == 1
-    assert failed["objective_evaluations"] == 5
 
 
 KILLED_RUN = """

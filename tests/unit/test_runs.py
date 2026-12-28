@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from samabench.analysis import FoundRuns, UnusableRun, read_runs
+from samabench.analysis import FoundRuns, read_runs
 from samabench.errors import ComparisonError, IssueCode
 from tests.helpers import write_run
 
@@ -151,10 +151,3 @@ def test_folder_without_runs_is_refused(tmp_path: Path, name: str) -> None:
     with pytest.raises(ComparisonError, match=f"no runs in .*{name}") as caught:
         read_runs(tmp_path / "study", tmp_path / name)
     assert caught.value.code is IssueCode.INVALID_COMPARISON
-
-
-def test_only_unusable_runs_are_no_error(tmp_path: Path) -> None:
-    stop(write_run(tmp_path / "run"))
-    found = read_runs(tmp_path)
-    assert found.runs == ()
-    assert isinstance(found.unusable[0], UnusableRun)

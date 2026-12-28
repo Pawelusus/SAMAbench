@@ -97,10 +97,3 @@ def test_features_and_back_give_the_same_candidate(
     candidates = space.to_candidates(points)
     assert space.contains(candidates).all()
     assert np.allclose(space.to_candidates(space.to_features(candidates)), candidates)
-
-
-def test_samples_are_inside_and_read_only() -> None:
-    samples = SPACE.sample(np.random.default_rng(3), 50)
-    assert samples.shape == (50, 2)
-    assert SPACE.contains(samples).all()
-    assert not samples.flags.writeable

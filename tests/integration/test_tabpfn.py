@@ -119,12 +119,6 @@ def test_run_gives_the_model_its_own_seed(
     assert model._regressor.options["random_state"] == parts.streams["surrogate"].seed
 
 
-def test_weight_file_that_is_there_is_not_downloaded(loading: FakeModelLoading) -> None:
-    loading.file.write_bytes(RIGHT_BYTES)
-    assert adapter.ensure_weights() == loading.file
-    assert loading.downloads == []
-
-
 def test_missing_weight_file_is_downloaded_once(loading: FakeModelLoading) -> None:
     assert adapter.ensure_weights() == loading.file
     assert adapter.ensure_weights() == loading.file

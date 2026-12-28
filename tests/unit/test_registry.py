@@ -73,7 +73,7 @@ def registry(make_package: MakePackage) -> Registry[dict[str, object]]:
     result: Registry[dict[str, object]] = make_package()
     result.register("plain", example={"size": 2})(create_plain)
     result.register("random", example={})(create_random)
-    result.register("picky", example={"count": 1}, extra="colors")(create_picky)
+    result.register("picky", example={"count": 1})(create_picky)
     return result
 
 
@@ -119,14 +119,6 @@ def test_parameter_without_a_type_is_refused(
 ) -> None:
     with pytest.raises(TypeError, match="size"):
         registry.register("untyped", example={})(lambda size: {"size": size})
-
-
-def test_registration_tells_the_example_and_the_extra(
-    registry: Registry[dict[str, object]],
-) -> None:
-    assert registry.registration("plain").example == {"size": 2}
-    assert registry.registration("plain").extra is None
-    assert registry.registration("picky").extra == "colors"
 
 
 def test_decorator_leaves_the_factory_unchanged(

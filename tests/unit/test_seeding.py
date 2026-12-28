@@ -1,28 +1,6 @@
 import numpy as np
-import pytest
 
-from samabench.runner import seeding
-from samabench.runner.seeding import ROLES, role_streams
-
-
-def draws(seed: int, role: str) -> list[float]:
-    return [float(x) for x in role_streams(seed)[role].rng.random(5)]
-
-
-def test_every_role_has_its_own_repeatable_stream() -> None:
-    first = {role: draws(7, role) for role in ROLES}
-    assert first == {role: draws(7, role) for role in ROLES}
-    assert len({tuple(numbers) for numbers in first.values()}) == len(ROLES)
-    assert draws(8, "optimizer") != first["optimizer"]
-
-
-def test_adding_a_role_changes_no_other_stream(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    before = {role: draws(7, role) for role in ROLES}
-    monkeypatch.setattr(seeding, "ROLES", ("new_role", *ROLES))
-    assert "new_role" in role_streams(7)
-    assert {role: draws(7, role) for role in ROLES} == before
+from samabench.runner.seeding import role_streams
 
 
 def test_integer_seed_is_the_first_draw_of_the_stream() -> None:

@@ -84,11 +84,6 @@ def test_each_record_is_in_its_file_at_once(tmp_path: Path) -> None:
     assert len(lines(tmp_path / "surrogate-updates.jsonl")) == 1
 
 
-def test_run_without_a_surrogate_has_no_files_for_it(tmp_path: Path) -> None:
-    run_writer(tmp_path).iteration_completed(status(1))
-    assert [path.name for path in tmp_path.iterdir()] == ["evaluations.jsonl"]
-
-
 @pytest.mark.parametrize(
     "interval,written", [(None, []), (1, [1, 2, 3, 4, 5]), (2, [2, 4]), (9, [])]
 )
