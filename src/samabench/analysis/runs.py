@@ -15,10 +15,12 @@ from samabench.analysis.setups import Component, Setup, problem_of, setup_of
 from samabench.config.loader import load_config
 from samabench.core.arrays import FloatVector, read_only
 from samabench.core.constants import ObjectiveDirection
+from samabench.core.run_writer import SurrogateSeconds
 from samabench.errors import ComparisonError, SAMAbenchError
 from samabench.output.writers import EVALUATIONS_FILE
 
 CONFIG_FILE = "resolved-config.json"
+HOW_IT_RAN_FILE = "how-it-ran.json"
 # The packages whose version can change the results of a run.
 _PACKAGES = (
     "samabench",
@@ -49,6 +51,11 @@ class Run:
             was not installed or is not known is left out.
         uncommitted_changes: Whether the code of SAMAbench had changes that are in no
             commit.
+        evaluation_seconds: How long all evaluations took together, or ``None`` if the
+            run is older than this information.
+        surrogate_seconds: How long the surrogate worked, or ``None`` without a surrogate.
+        conditions: What these times depend on, by name: the processor, the device of the
+            surrogate, the number of runs at once and the threads of each run.
         repeated_in: Other folders that hold the same run with the same evaluations, or
             only the first ones of them.
         differs_in: Other folders that hold the same run with different evaluations.
@@ -64,6 +71,9 @@ class Run:
     started: datetime
     versions: Mapping[str, str]
     uncommitted_changes: bool
+    evaluation_seconds: float | None
+    surrogate_seconds: SurrogateSeconds | None
+    conditions: Mapping[str, str | int]
     repeated_in: tuple[Path, ...] = ()
     differs_in: tuple[Path, ...] = ()
 
@@ -166,7 +176,7 @@ def _run_folders(place: str | Path) -> Iterator[Path]:
     """
     for folder, subfolders, files in os.walk(place):
         subfolders.sort()
-        if CONFIG_FILE in files or "how-it-ran.json" in files:
+        if CONFIG_FILE in files or HOW_IT_RAN_FILE in files:
             yield Path(folder)
 
 
@@ -191,13 +201,14 @@ def _read_run(folder: Path) -> Run | UnusableRun:
             uncommitted = bool(
                 provenance["experiment"]["source"]["uncommitted_changes"]
             )
+            conditions = _conditions(folder, provenance)
     except _DamagedFileError as error:
         return UnusableRun(folder, unfinished or str(error))
     problem, seed = problem_of(config), config.experiment.seed
     if unfinished:
         return UnusableRun(folder, unfinished, problem, setup, seed)
     try:
-        direction, objectives = _read_results(folder)
+        results = _read_results(folder)
     except _DamagedFileError as error:
         return UnusableRun(folder, str(error), problem, setup, seed)
     return Run(
@@ -206,11 +217,11 @@ def _read_run(folder: Path) -> Run | UnusableRun:
         setup=setup,
         seed=seed,
         budget=config.experiment.evaluation_budget,
-        direction=direction,
-        objectives=objectives,
         started=started,
         versions=versions,
         uncommitted_changes=uncommitted,
+        conditions=conditions,
+        **results,
     )
 
 
@@ -235,6 +246,29 @@ def _versions(provenance: Mapping[str, Any]) -> dict[str, str]:
     return versions
 
 
+def _conditions(folder: Path, provenance: Mapping[str, Any]) -> dict[str, str | int]:
+    """Collect what the times of a run depend on, apart from its setup.
+
+    Args:
+        folder: The folder of the run.
+        provenance: The content of ``provenance.json``.
+
+    Returns:
+        The conditions by name. Only ``samabench run --output`` saves the runs at once and
+        the threads, so they are ``unknown`` for any other run.
+    """
+    how = {}
+    if (folder / HOW_IT_RAN_FILE).exists():
+        with _reading(folder / HOW_IT_RAN_FILE) as file:
+            how = json.loads(file.read_text(encoding="utf-8"))
+    conditions = {"processor": provenance["hardware"]["cpu_model"] or "unknown"}
+    if model := provenance["surrogate"]:
+        conditions["device"] = model["device"]
+    conditions["runs at once"] = how.get("runs_at_once", "unknown")
+    conditions["threads"] = how.get("threads", "unknown")
+    return conditions
+
+
 def _why_unfinished(folder: Path) -> str | None:
     """Say why a run has no result.
 
@@ -256,26 +290,34 @@ def _why_unfinished(folder: Path) -> str | None:
     return f"failed: {message}"
 
 
-def _read_results(folder: Path) -> tuple[ObjectiveDirection, FloatVector]:
-    """Read what a finished run found.
+def _read_results(folder: Path) -> dict[str, Any]:
+    """Read what a finished run found, and how long it took.
 
     Args:
         folder: The folder of the run.
 
     Returns:
-        Whether the best objective value is the lowest or the highest, and the objective
-        value of every evaluation.
+        The fields ``direction``, ``objectives``, ``evaluation_seconds`` and
+        ``surrogate_seconds`` of a ``Run``.
     """
     with _reading(folder / "final.json") as file:
         final: Any = json.loads(file.read_text(encoding="utf-8"))
         direction = ObjectiveDirection(final["experiment"]["objective_direction"])
+        seconds = final["surrogate_seconds"]
+        surrogate_seconds = None if seconds is None else SurrogateSeconds(**seconds)
         expected = final["progress"]["objective_evaluations"]
     with _reading(folder / EVALUATIONS_FILE) as file:
         lines = file.read_text(encoding="utf-8").splitlines()
         values = [json.loads(line)["objective"] for line in lines]
         if len(values) != expected:
             raise ValueError(f"{len(values)} evaluations instead of {expected}")
-        return direction, read_only(np.array(values, dtype=np.float64))
+        objectives = read_only(np.array(values, dtype=np.float64))
+    return {
+        "direction": direction,
+        "objectives": objectives,
+        "evaluation_seconds": final.get("evaluation_seconds"),
+        "surrogate_seconds": surrogate_seconds,
+    }
 
 
 def _count_once(runs: Iterable[Run]) -> tuple[Run, ...]:

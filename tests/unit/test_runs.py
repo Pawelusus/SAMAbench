@@ -63,6 +63,7 @@ def old_format(folder: Path) -> None:
         (cut("resolved-config.json"), "resolved-config.json cannot be used", False),
         (old_format, "schema_version", False),
         (cut("provenance.json"), "provenance.json cannot be used", False),
+        (cut("how-it-ran.json"), "how-it-ran.json cannot be used", False),
         (cut("final.json"), "final.json cannot be used", True),
         (cut("evaluations.jsonl"), "evaluations.jsonl cannot be used", True),
         (lose_a_line, "2 evaluations instead of 3", True),
