@@ -1,4 +1,5 @@
 import math
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -13,8 +14,13 @@ from tests.doubles import FunctionProblem, InMemoryRunWriter
 CANDIDATES = float_matrix([[1.0, 0.0], [2.0, 0.0], [3.0, 0.0]], "the candidates")
 
 
-def evaluate(problem: Any, archive: MeasuredArchive, writer: Any) -> list[Any]:
-    return evaluate_candidates(problem, CANDIDATES, 4, archive, writer)
+def evaluate(
+    problem: Any,
+    archive: MeasuredArchive,
+    writer: Any,
+    add_seconds: Callable[[float], None] = lambda seconds: None,
+) -> list[Any]:
+    return evaluate_candidates(problem, CANDIDATES, 4, archive, writer, add_seconds)
 
 
 @pytest.fixture
@@ -61,6 +67,28 @@ def test_other_candidates_are_evaluated_after_a_failure(
     assert isinstance(caught.value.__cause__, RuntimeError)
     assert [r.batch_position for r in writer.measurements] == [0, 2]
     assert archive.count == 2
+
+
+def test_time_of_every_evaluation_is_reported(
+    archive: MeasuredArchive, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = [100.0]
+    monkeypatch.setattr("samabench.managed.evaluation.perf_counter", lambda: clock[0])
+
+    def value(candidate: FloatVector) -> float:
+        clock[0] += candidate[0]
+        if candidate[0] == 2.0:
+            raise RuntimeError("the simulation crashed")
+        return 1.0
+
+    class SlowDisk(InMemoryRunWriter):
+        def measurement(self, record: object) -> None:
+            clock[0] += 50.0
+
+    reported: list[float] = []
+    with pytest.raises(ObjectiveError):
+        evaluate(FunctionProblem(value), archive, SlowDisk(), reported.append)
+    assert reported == [1.0, 2.0, 3.0]
 
 
 @pytest.mark.parametrize(

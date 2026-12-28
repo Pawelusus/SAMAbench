@@ -128,6 +128,25 @@ def test_status_describes_the_progress() -> None:
     assert status.surrogate_seconds is None
 
 
+def test_times_of_all_evaluations_are_added_up(monkeypatch: pytest.MonkeyPatch) -> None:
+    clock = [0.0]
+    monkeypatch.setattr("samabench.managed.evaluation.perf_counter", lambda: clock[0])
+
+    def fails_in_the_third_iteration(candidate: Any) -> float:
+        clock[0] += 0.5
+        if len(writer.measurements) == 9:
+            raise RuntimeError("it is broken")
+        return 1.0
+
+    writer = InMemoryRunWriter()
+    algorithm = build(problem=FunctionProblem(fails_in_the_third_iteration))
+    assert algorithm.status.evaluation_seconds == 0.0
+    with pytest.raises(ObjectiveError):
+        algorithm.run(writer)
+    assert [status.evaluation_seconds for status in writer.statuses] == [2.5, 4.0]
+    assert algorithm.status.evaluation_seconds == 5.5
+
+
 @pytest.mark.parametrize(
     "budget,iterations,evaluations", [(5, 1, 5), (7, 1, 5), (8, 2, 8), (12, 3, 11)]
 )

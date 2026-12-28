@@ -127,7 +127,7 @@ class FileRunWriter:
             "evaluation_budget": status.evaluation_budget,
             "last_completed_snapshot": self._last_snapshot,
             "results_file": EVALUATIONS_FILE,
-            **_surrogate_work(status),
+            **_work(status),
         }
         atomic_json(self._output_dir / "failed.json", report)
 
@@ -167,21 +167,23 @@ class FileRunWriter:
             "predictions_file": PREDICTIONS_FILE if has_surrogate else None,
             "surrogate_updates_file": SURROGATE_UPDATES_FILE if has_surrogate else None,
             "optimizer_diagnostics": status.optimizer_diagnostics,
-            **_surrogate_work(status),
+            **_work(status),
         }
 
 
-def _surrogate_work(status: RunStatus) -> dict[str, object]:
-    """Describe what the surrogate has done so far.
+def _work(status: RunStatus) -> dict[str, object]:
+    """Describe the work of the problem and the surrogate so far.
 
     Args:
         status: The progress of the run.
 
     Returns:
-        Its fits and its working time, each ``None`` without a surrogate.
+        The time of the evaluations, and the fits and the working time of the surrogate,
+        which are both ``None`` without one.
     """
     fits, seconds = status.surrogate_fits, status.surrogate_seconds
     return {
+        "evaluation_seconds": status.evaluation_seconds,
         "surrogate_fits": None if fits is None else asdict(fits),
         "surrogate_seconds": None if seconds is None else asdict(seconds),
     }
