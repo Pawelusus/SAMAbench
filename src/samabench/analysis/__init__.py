@@ -1,1 +1,6 @@
 """Reads the results of runs. Nothing in here starts a run or changes its files."""
+
+from samabench.analysis.runs import FoundRuns, Run, UnusableRun, read_runs
+from samabench.analysis.setups import Component, Setup
+
+__all__ = ["Component", "FoundRuns", "Run", "Setup", "UnusableRun", "read_runs"]

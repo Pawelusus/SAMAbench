@@ -1,4 +1,5 @@
 import json
+from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -74,3 +75,33 @@ def make_runner(folder: Path, problem: Any, **settings: Any) -> tuple[Runner, Pa
     config(folder / "config.json", out, **settings)
     conf = load_config(folder / "config.json")
     return Runner(conf, replace(build_components(conf), problem=problem)), out
+
+
+def write_run(
+    folder: Path,
+    objectives: Sequence[float] = (3, 1, 2),
+    *,
+    seed: int = 1,
+    started: str = "2026-01-01T00:00:00+00:00",
+    direction: str = "minimize",
+    **sections: Any,
+) -> Path:
+    """Write the files of a finished run with a surrogate that a comparison reads."""
+    folder.mkdir(parents=True)
+    path = folder / "resolved-config.json"
+    data = config(path, folder, budget=len(objectives)) | WITH_SURROGATE | sections
+    data["experiment"]["seed"] = seed
+    provenance = {
+        "experiment": {"started_utc": started},
+        "surrogate": data["surrogate"] and {"model_id": "some model"},
+    }
+    final = {
+        "experiment": {"objective_direction": direction},
+        "progress": {"objective_evaluations": len(objectives)},
+    }
+    contents = {path.name: data, "provenance.json": provenance, "final.json": final}
+    for name, content in contents.items():
+        (folder / name).write_text(json.dumps(content))
+    lines = [json.dumps({"objective": value}) + "\n" for value in objectives]
+    (folder / "evaluations.jsonl").write_text("".join(lines))
+    return folder

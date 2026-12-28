@@ -30,6 +30,7 @@ class IssueCode(StrEnum):
     OBJECTIVE_ERROR = "OBJECTIVE_ERROR"
     COMPONENT_ERROR = "COMPONENT_ERROR"
     OUTPUT_ERROR = "OUTPUT_ERROR"
+    INVALID_COMPARISON = "INVALID_COMPARISON"
     INTERNAL_CONTRACT_ERROR = "INTERNAL_CONTRACT_ERROR"
 
 
@@ -64,6 +65,17 @@ class ObjectiveError(SAMAbenchError):
 
 class OutputError(SAMAbenchError):
     """An output file could not be written."""
+
+
+class ComparisonError(SAMAbenchError):
+    """Finished runs cannot be compared in the way that was asked for.
+
+    Args:
+        message: What is wrong, for the user.
+    """
+
+    def __init__(self, message: str) -> None:
+        super().__init__(IssueCode.INVALID_COMPARISON, message)
 
 
 @contextmanager
