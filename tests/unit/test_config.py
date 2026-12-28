@@ -114,6 +114,6 @@ def test_section_can_be_left_out(tmp_path: Path, section: str, value: object) ->
     assert getattr(loaded, section) is None
 
 
-def test_null_interval_disables_snapshots(tmp_path: Path) -> None:
+def test_snapshot_interval_can_be_null(tmp_path: Path) -> None:
     path = write_config(tmp_path, "experiment.snapshot_interval", None)
     assert load_config(path).experiment.snapshot_interval is None

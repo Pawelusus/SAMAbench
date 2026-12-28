@@ -18,12 +18,14 @@ T = TypeVar("T")
 def every_component(registry: Registry[Any]) -> list[Any]:
     """List the names of a registry's components, for ``pytest.mark.parametrize``.
 
-    A component that needs an optional extra is shown as skipped.
+    A component that needs an optional extra is always skipped here, even if the extra is
+    installed. It needs a test of its own, as for ``tabicl``.
     """
     parameters = []
     for name in registry.names():
         extra = registry.registration(name).extra
-        skip = pytest.mark.skipif(extra is not None, reason=f"needs samabench[{extra}]")
+        reason = f"needs samabench[{extra}], so a slow test of its own checks it"
+        skip = pytest.mark.skipif(extra is not None, reason=reason)
         parameters.append(pytest.param(name, marks=skip))
     return parameters
 
