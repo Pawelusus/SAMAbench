@@ -61,8 +61,9 @@ def test_failed_run_does_not_stop_the_others_and_only_it_is_repeated(
 
 
 START = """
-import sys
+import signal, sys
 from samabench import run_experiments
+signal.signal(signal.SIGINT, signal.default_int_handler)  # a shell may ignore it
 run_experiments(sys.argv[1], output=sys.argv[2], at_once=2)
 """
 
