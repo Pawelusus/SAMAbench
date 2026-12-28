@@ -86,10 +86,12 @@ class FoundRuns:
         runs: The finished runs. Each combination of a problem, a setup and a seed is
             there only once.
         unusable: The folders of all other runs.
+        filters: The filters that chose these runs.
     """
 
     runs: tuple[Run, ...]
     unusable: tuple[UnusableRun, ...]
+    filters: tuple[str, ...] = ()
 
     @property
     def notes(self) -> tuple[str, ...]:

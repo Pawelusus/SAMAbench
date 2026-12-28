@@ -1,0 +1,153 @@
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from samabench.analysis import Comparison, compare, filter_runs, read_runs
+from samabench.errors import ComparisonError
+from tests.helpers import named, write_run
+
+
+def write_setup(
+    folder: Path, name: str, *runs: Sequence[float], **sections: Any
+) -> None:
+    """Write one run for each list of objective values, with the seeds 1, 2 and so on."""
+    sections = {"surrogate": named(name)} | sections
+    for seed, objectives in enumerate(runs, start=1):
+        write_run(folder / name / f"seed-{seed}", objectives, seed=seed, **sections)
+
+
+def rows(comparison: Comparison, table: int, problem: int = 0) -> list[tuple[str, ...]]:
+    return list(comparison.problems[problem].tables[table].rows)
+
+
+def test_setups_are_placed_by_their_median(tmp_path: Path) -> None:
+    write_setup(tmp_path, "worst", [9, 7], [9, 8])
+    write_setup(tmp_path, "narrow", [9, 2], [2, 9])
+    write_setup(tmp_path, "wide", [9, 1], [3, 9])
+    comparison = compare(read_runs(tmp_path))
+    assert comparison.problems[0].tables[0].title == "Final results (lower is better)"
+    assert rows(comparison, 0) == [
+        ("1.5", "narrow", "2", "2.00", "2.00 to 2.00"),
+        ("1.5", "wide", "2", "2.00", "1.50 to 2.50"),
+        ("3", "worst", "2", "7.50", "7.25 to 7.75"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "rule,described,expected",
+    [
+        ("median", "4.00", [("2 of 2", "2"), ("2 of 2", "1"), ("0 of 2", "-")]),
+        ("weakest", "7.50", [("2 of 2", "1"), ("2 of 2", "1"), ("1 of 2", "3")]),
+    ],
+)
+def test_only_runs_that_reach_the_target_count_for_the_average(
+    tmp_path: Path, rule: str, described: str, expected: list[tuple[str, str]]
+) -> None:
+    write_setup(tmp_path, "a", [5, 1, 9], [5, 3, 9])
+    write_setup(tmp_path, "b", [4, 9, 9], [4, 9, 9])
+    write_setup(tmp_path, "c", [9, 9, 9], [9, 9, 6])
+    comparison = compare(read_runs(tmp_path), target=rule)
+    title = comparison.problems[0].tables[1].title
+    assert title.endswith(f"(target: {described}, rule: {rule})")
+    assert [row[1:] for row in rows(comparison, 1)] == expected
+
+
+def test_higher_is_better_for_a_maximized_problem(tmp_path: Path) -> None:
+    for name, objectives in {"low": [1, 2], "high": [5, 1]}.items():
+        write_run(
+            tmp_path / name, objectives, direction="maximize", surrogate=named(name)
+        )
+    comparison = compare(read_runs(tmp_path), target="weakest")
+    assert "(higher is better)" in comparison.problems[0].tables[0].title
+    assert [row[:4] for row in rows(comparison, 0)] == [
+        ("1", "high", "1", "5.00"),
+        ("2", "low", "1", "2.00"),
+    ]
+    assert rows(comparison, 1) == [("high", "1 of 1", "1"), ("low", "1 of 1", "2")]
+
+
+def test_runs_that_are_left_out_are_counted_and_listed(tmp_path: Path) -> None:
+    write_setup(tmp_path / "study", "rbf", [3, 1], [3, 2], [3, 3])
+    write_setup(tmp_path / "study", "svc", [3, 4], [3, 5])
+    # An earlier attempt of a run that is finished is not a missing run.
+    write_setup(tmp_path / "study-unfinished", "svc", [3, 4])
+    for folder in ("study/rbf/seed-3", "study-unfinished/svc/seed-1"):
+        (tmp_path / folder / "final.json").unlink()
+    (tmp_path / "unknown").mkdir()
+    (tmp_path / "unknown" / "how-it-ran.json").write_text("{}")
+    comparison = compare(read_runs(tmp_path))
+    assert [row[2] for row in rows(comparison, 0)] == ["2 (1 left out)", "2"]
+    assert comparison.notes == (
+        "Left out: 2 runs\n"
+        f"   {tmp_path}/study/rbf/seed-3: unfinished\n"
+        f"   {tmp_path}/unknown: ended before it began",
+    )
+
+
+def test_runs_are_cut_to_the_smallest_budget_on_their_problem(tmp_path: Path) -> None:
+    ackley = {"problem": named("ackley", dimension=2)}
+    write_setup(tmp_path / "1", "rbf", [5, 4, 1], **ackley)
+    write_setup(tmp_path / "1", "svc", [5, 3], [5, 3, 2], **ackley)
+    write_setup(tmp_path / "2", "rbf", [5, 4, 1])
+    write_setup(tmp_path / "2", "svc", [5, 3, 2])
+    comparison = compare(read_runs(tmp_path))
+    first, second = comparison.problems
+    assert (first.problem, first.head["Compared after"]) == ("ackley", "2 evaluations")
+    assert [row[3] for row in first.tables[0].rows] == ["3.00", "4.00"]
+    assert first.notes == (
+        "The runs have different budgets: 2 runs with 3, 1 run with 2 evaluations. All "
+        f"are compared after 2. The shortest: {tmp_path}/1/svc/seed-1",
+        "The setups have different numbers of runs, from 1 to 2.",
+    )
+    assert (second.problem, second.head["Compared after"]) == (
+        "sphere",
+        "3 evaluations",
+    )
+    assert [row[3] for row in second.tables[0].rows] == ["1.00", "2.00"]
+    assert second.notes == ()
+
+
+def test_every_differing_part_has_a_column(tmp_path: Path) -> None:
+    for number, (surrogate, size) in enumerate([("rbf", 30), ("rbf", 50), ("svc", 30)]):
+        rule = named("best_measured", max_size=size)
+        write_run(
+            tmp_path / str(number),
+            [number],
+            surrogate=named(surrogate),
+            archive_management=rule,
+        )
+    found = filter_runs(read_runs(tmp_path), "problem=sphere")
+    comparison = compare(filter_runs(found, ["optimizer=random_search"]))
+    (one,) = comparison.problems
+    assert one.tables[0].columns[1:3] == ("surrogate", "archive_management")
+    assert [row[1:3] for row in one.tables[0].rows] == [
+        ("rbf", "best_measured(max_size=30)"),
+        ("rbf", "best_measured(max_size=50)"),
+        ("svc", "best_measured(max_size=30)"),
+    ]
+    assert one.head == {
+        "Compared after": "1 evaluation",
+        "Setups": "3",
+        "Filter": "problem=sphere, optimizer=random_search",
+        "The same in all": "individual_based, random_search, every_iteration, uniform",
+    }
+
+
+def test_different_medians_never_look_the_same(tmp_path: Path) -> None:
+    values = (1e-9, 0.5, 861.2, 861.4, 123456.0, 5e6)
+    for size, value in enumerate(values, start=1):
+        rule = named("most_recent", max_size=size)
+        write_run(tmp_path / str(size), [value], archive_management=rule)
+    medians = [row[3] for row in rows(compare(read_runs(tmp_path)), 0)]
+    assert medians == ["1.000e-09", "0.5000", "861.2", "861.4", "123456", "5.000e+06"]
+
+
+def test_nothing_to_compare_is_an_error(tmp_path: Path) -> None:
+    (write_run(tmp_path / "run") / "final.json").unlink()
+    found = read_runs(tmp_path)
+    with pytest.raises(ComparisonError, match="Left out: 1 run\n.*run: unfinished"):
+        compare(found)
+    with pytest.raises(ComparisonError, match="'best'.*: median, weakest"):
+        compare(found, target="best")
