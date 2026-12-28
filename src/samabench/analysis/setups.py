@@ -1,12 +1,14 @@
-"""Says which problem and which setup a run had."""
+"""Says which problem and which setup a run had, and how to name them."""
 
 import json
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, fields
 from typing import Any
 
 from samabench.config.model import AppConfig
 from samabench.core.component_config import ComponentConfig
+
+_MISSING = object()
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,6 +106,43 @@ def setup_of(config: AppConfig, model_id: str | None) -> Setup:
     )
 
 
+def differing_parts(setups: Iterable[Setup]) -> tuple[str, ...]:
+    """List the parts that are needed to tell setups apart.
+
+    Args:
+        setups: The setups to compare.
+
+    Returns:
+        The names of all parts in which any two of them differ, or only ``surrogate`` if
+        they are all equal.
+    """
+    different = set(setups)
+    return tuple(
+        part for part in PARTS if len({getattr(setup, part) for setup in different}) > 1
+    ) or ("surrogate",)
+
+
+def label_components(components: Iterable[Component]) -> dict[Component, str]:
+    """Give components names that tell them apart.
+
+    Args:
+        components: Problems, or the same part of several setups.
+
+    Returns:
+        The name of each component. Those that share a name also show the parameters in
+        which they differ, such as ``best_measured(max_size=30)``. Values from another
+        section or file are shown only if the names would still be equal without them.
+    """
+    alike: dict[str, list[Component]] = {}
+    for component in dict.fromkeys(components):
+        alike.setdefault(component.name, []).append(component)
+    return {
+        component: label
+        for group in alike.values()
+        for component, label in zip(group, _labels(group), strict=True)
+    }
+
+
 def value_text(value: object) -> str:
     """Write the value of a parameter as in a config, but text without quotation marks.
 
@@ -122,3 +161,44 @@ def _component(chosen: ComponentConfig | None) -> Component:
     if chosen is None:
         return Component("none", {})
     return Component(chosen.name, chosen.parameters)
+
+
+def _labels(alike: Sequence[Component]) -> list[str]:
+    """Name different components that have the same name.
+
+    Args:
+        alike: The components, at least one.
+
+    Returns:
+        One text for each, in the same order.
+    """
+    first = alike[0].parameters
+    differing = [
+        name
+        for name in sorted({name for other in alike for name in other.parameters})
+        if any(
+            other.parameters.get(name, _MISSING) != first.get(name, _MISSING)
+            for other in alike
+        )
+    ]
+    own = [name for name in differing if "." not in name]
+    labels = [_label(component, own) for component in alike]
+    if len(set(labels)) == len(alike):
+        return labels
+    others = [name for name in differing if "." in name]
+    return [_label(component, own + others) for component in alike]
+
+
+def _label(component: Component, shown: Iterable[str]) -> str:
+    """Write a component as text, such as ``best_measured(max_size=30)``.
+
+    Args:
+        component: The component.
+        shown: The names of the parameters to show. Those it does not have are left out.
+    """
+    values = ", ".join(
+        f"{name}={value_text(component.parameters[name])}"
+        for name in shown
+        if name in component.parameters
+    )
+    return f"{component.name}({values})" if values else component.name

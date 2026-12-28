@@ -7,6 +7,8 @@ from samabench.analysis.setups import (
     PARTS,
     Component,
     Setup,
+    differing_parts,
+    label_components,
     problem_of,
     setup_of,
 )
@@ -99,3 +101,48 @@ def test_problem_includes_its_parameters_and_the_space(
     problem = problem_of(settings(tmp_path))
     assert problem == problem_of(settings(tmp_path))
     assert problem != problem_of(settings(tmp_path, **sections))
+
+
+def test_equal_setups_are_told_by_their_surrogate(tmp_path: Path) -> None:
+    assert differing_parts([setup(tmp_path), setup(tmp_path)]) == ("surrogate",)
+
+
+@pytest.mark.parametrize(
+    "components,labels",
+    [
+        (
+            [("best", {"max_size": 30}), ("recent", {"max_size": 50})],
+            ["best", "recent"],
+        ),
+        (
+            [("best", {"max_size": 30, "x": 1}), ("best", {"max_size": 50, "x": 1})],
+            ["best(max_size=30)", "best(max_size=50)"],
+        ),
+        (
+            [("svc", {"C": 1.0, "gamma": "scale"}), ("svc", {"C": 1.0, "gamma": None})],
+            ["svc(gamma=scale)", "svc(gamma=null)"],
+        ),
+        ([("rbf", {}), ("rbf", {"smoothing": 0.1})], ["rbf", "rbf(smoothing=0.1)"]),
+        (
+            [
+                ("sphere", {"dimension": 1, "space.lower": [0]}),
+                ("sphere", {"dimension": 2, "space.lower": [0, 0]}),
+            ],
+            ["sphere(dimension=1)", "sphere(dimension=2)"],
+        ),
+        (
+            [
+                ("sphere", {"dimension": 1, "space.lower": [0]}),
+                ("sphere", {"dimension": 1, "space.lower": [2]}),
+            ],
+            ["sphere(space.lower=[0])", "sphere(space.lower=[2])"],
+        ),
+    ],
+    ids=["other names", "differing only", "text", "missing", "own first", "space"],
+)
+def test_parameters_are_shown_only_where_names_are_equal(
+    components: list[tuple[str, dict[str, Any]]], labels: list[str]
+) -> None:
+    found = [Component(name, parameters) for name, parameters in components]
+    # A component that occurs again needs no parameters to be told from itself.
+    assert label_components(found + found) == dict(zip(found, labels, strict=True))
