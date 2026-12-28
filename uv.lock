@@ -347,9 +347,13 @@ wheels = [
 name = "coco-experiment"
 version = "2.8.2"
 source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "python_full_version < '3.12' and sys_platform == 'win32'",
+    "python_full_version < '3.12' and sys_platform == 'emscripten'",
+    "python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+]
 dependencies = [
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" } },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/a4/67/53fe6d644b34f6b84d644132d2961106b2acd4c14aa41f847f608c82892c/coco_experiment-2.8.2.tar.gz", hash = "sha256:df044be950027d20e30e4d7edf187ed991f96eeb4242e8d5c89ea2719f0a50f2", size = 3919117, upload-time = "2025-11-27T15:05:28.479Z" }
 wheels = [
@@ -361,6 +365,44 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/c1/85/427899dc8c97e1ff89e760001d2782bbff1e1b5407daa2348210f7666a0d/coco_experiment-2.8.2-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:ebd20860bddf0116c667bcd42b63685f899905f72cb90812830bc5512b4d0436", size = 751836, upload-time = "2025-11-27T15:05:12.325Z" },
     { url = "https://files.pythonhosted.org/packages/c5/ab/734600690c29927ce88ca6a55ac9c67eeb230d9e4673feb8062d24e963f2/coco_experiment-2.8.2-cp312-cp312-musllinux_1_1_x86_64.whl", hash = "sha256:5d595f40d697356fd38c8b40a8640ac6769158696832482756f2e1a26cf78bc6", size = 762826, upload-time = "2025-11-27T15:05:14.07Z" },
     { url = "https://files.pythonhosted.org/packages/d9/74/f01e7c88d44dc2d1d7f00424471e5da6c99b0603dfafb84aa9a7fb30678d/coco_experiment-2.8.2-cp312-cp312-win_amd64.whl", hash = "sha256:7d948c90796c3008babe3b131c694a7a0b62a6bc0a9a8ea9bdf1b1b8c597beb6", size = 421795, upload-time = "2025-11-27T15:05:15.435Z" },
+]
+
+[[package]]
+name = "coco-experiment"
+version = "2.8.4"
+source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "python_full_version >= '3.15' and sys_platform == 'win32'",
+    "python_full_version >= '3.15' and sys_platform == 'emscripten'",
+    "python_full_version >= '3.15' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version == '3.14.*' and sys_platform == 'win32'",
+    "python_full_version == '3.14.*' and sys_platform == 'emscripten'",
+    "python_full_version == '3.14.*' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform == 'win32'",
+    "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform == 'emscripten'",
+    "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+]
+dependencies = [
+    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" } },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ba/df/ad8bd1f214cc341d353d9003d4562f7151d9be8756a2999f4fe19d6ecda4/coco_experiment-2.8.4.tar.gz", hash = "sha256:a93ca8e4b7b9a0dcb4739b9896f0a087e956d707bc044ba95ece0ea610de17b8", size = 3927970, upload-time = "2026-11-11T13:31:25.617Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/cf/42/8aa5885d9bf7ec5e974c22dc26d6b213967eb5a40684f3b4e231a531afb2/coco_experiment-2.8.4-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:8c4a724673b522d6229437563e19d8e2b34b97dee19de8d1fa6c1de4ad9e784c", size = 630303, upload-time = "2026-11-11T13:31:03.716Z" },
+    { url = "https://files.pythonhosted.org/packages/0b/c5/27bcb65aed08b18d28a3b1877c92e60ad110861371af0dfa67823760d252/coco_experiment-2.8.4-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:f35f6d9e9cc6388ad9a241b5dd0e356af13381f3aedf3fd82333f74f2ca036bf", size = 763341, upload-time = "2026-11-11T13:31:05.186Z" },
+    { url = "https://files.pythonhosted.org/packages/8a/68/d432a78aa88e38bd846f1b84cc600e44d57339a2330545039f4936af58a9/coco_experiment-2.8.4-cp312-cp312-musllinux_1_2_x86_64.whl", hash = "sha256:11b4eb47f08baf82db85399f00a9f3e84ba28ecf7c2a9b61911d9313e8a09074", size = 773010, upload-time = "2026-11-11T13:31:06.43Z" },
+    { url = "https://files.pythonhosted.org/packages/dd/68/eb02237a4351503c63dea8ac658d55dfbfa2bba3e93167975ab34f7643b5/coco_experiment-2.8.4-cp312-cp312-win_amd64.whl", hash = "sha256:20c49b84b9fdebe02df4a6349b755d80f8efd1b75322980ec6c9f0009b6f1b06", size = 423785, upload-time = "2026-11-11T13:31:07.747Z" },
+    { url = "https://files.pythonhosted.org/packages/84/3e/f59d807a0aa10fd595183482301825b5a4484e790519e0ec10d0bd6c3a0a/coco_experiment-2.8.4-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:0e7a130af7ff765c33c3fb47349c5e9c0168725c5389aa56fd740389d99b4e54", size = 629621, upload-time = "2026-11-11T13:31:09.011Z" },
+    { url = "https://files.pythonhosted.org/packages/c2/d7/c2a5df4bf5fd46693f6320841b1653e0ba1c2525c1871eb7f2e0da1dfce1/coco_experiment-2.8.4-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:b84597529f2f6d01eda555e24682035afce6f9ab7c94b7c427386e78a23cdc6f", size = 762789, upload-time = "2026-11-11T13:31:10.699Z" },
+    { url = "https://files.pythonhosted.org/packages/f6/e5/db6ad59a582e285e6c7dfe71254052f6576ae16c99e23fcb65e7d57db6e7/coco_experiment-2.8.4-cp313-cp313-musllinux_1_2_x86_64.whl", hash = "sha256:0da69457871705a5e36bb6c64d1daafee379b23e503f1f397054d9d1f4abb1b6", size = 771660, upload-time = "2026-11-11T13:31:12.07Z" },
+    { url = "https://files.pythonhosted.org/packages/f4/50/4e6e9fa87066f74aad471c68f63d63b1d22ee549da4aba5ebac2937c165f/coco_experiment-2.8.4-cp313-cp313-win_amd64.whl", hash = "sha256:665cfd143baa9b565c4aff4e54835a70ffbf053b86578b7f9f3bd2adeaca230e", size = 423371, upload-time = "2026-11-11T13:31:13.32Z" },
+    { url = "https://files.pythonhosted.org/packages/52/7a/9bdf7bcdf77457c64ee9450568939506c19e69e12c2807a26e73ddc495f9/coco_experiment-2.8.4-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:eae7537c8d84330f8f1db9f99e0affba7e00cbf79230d3586c9496c16c329da1", size = 630811, upload-time = "2026-11-11T13:31:14.628Z" },
+    { url = "https://files.pythonhosted.org/packages/e9/11/26076631b82dc15ac4a2ee9aca0adbb317108cb8ba07aaecb407166104c9/coco_experiment-2.8.4-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:27ed79a42f6ca6d819584da86411b7402afaf1806f2f30472644d44970a1c371", size = 763301, upload-time = "2026-11-11T13:31:15.87Z" },
+    { url = "https://files.pythonhosted.org/packages/ce/b8/54e316d67cbb4d4de55507a6801f452b5f5daf43a63da3fab7d3699e9570/coco_experiment-2.8.4-cp314-cp314-musllinux_1_2_x86_64.whl", hash = "sha256:69becc522fea5c22c520d2904c58badc280118d22b31457057d4e9c993252d8d", size = 772624, upload-time = "2026-11-11T13:31:17.562Z" },
+    { url = "https://files.pythonhosted.org/packages/83/32/5acd5bf0584985051370a8f4c6002307369fd45b85dbc7a1b6f32a560ff0/coco_experiment-2.8.4-cp314-cp314-win_amd64.whl", hash = "sha256:976e821f99bee36c96b40b6806cd9f989d04ae56362ba4aa3b9364102b2ae4e4", size = 429015, upload-time = "2026-11-11T13:31:18.947Z" },
+    { url = "https://files.pythonhosted.org/packages/ad/d0/2c675075f08a4d602bb1cfc4dcf751fad3bd9fce4f9119bfcddafcace4d2/coco_experiment-2.8.4-cp315-cp315-macosx_11_0_arm64.whl", hash = "sha256:23984bc8e8a57f65658b8571baa481949785894f11318e863e5162f03d52468a", size = 630411, upload-time = "2026-11-11T13:31:20.404Z" },
+    { url = "https://files.pythonhosted.org/packages/4e/e1/da906f8f86810783ef618130a15493af0b767d2988c873b67227d49e463e/coco_experiment-2.8.4-cp315-cp315-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:8b15755331c80e9a59b07a00993cfc2cd04a8cbb55a50d4b63c3c0010008283c", size = 764312, upload-time = "2026-11-11T13:31:21.695Z" },
+    { url = "https://files.pythonhosted.org/packages/1d/16/798a289aff532040e5d279970cb765cc9fc7bd4c62af5641a804dea5076d/coco_experiment-2.8.4-cp315-cp315-musllinux_1_2_x86_64.whl", hash = "sha256:23c218a103945504f14ff2e2d39c8a5a3bee4a1fabeb25edd4ccf9c1b2364246", size = 773849, upload-time = "2026-11-11T13:31:23.065Z" },
+    { url = "https://files.pythonhosted.org/packages/b9/e8/7858d0e881cfbb28e57b1c03d277d719e07c58d2bfd1cb6d9a5f100f4ac3/coco_experiment-2.8.4-cp315-cp315-win_amd64.whl", hash = "sha256:09a6198eefb9621d7f90a9b3596628593cb615f1c970b1ad0c13a8306938a197", size = 428548, upload-time = "2026-11-11T13:31:24.32Z" },
 ]
 
 [[package]]
@@ -2915,7 +2957,8 @@ dependencies = [
 
 [package.optional-dependencies]
 coco = [
-    { name = "coco-experiment" },
+    { name = "coco-experiment", version = "2.8.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "coco-experiment", version = "2.8.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "cocopp" },
 ]
 plots = [
