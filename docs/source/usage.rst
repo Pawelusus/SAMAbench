@@ -215,16 +215,12 @@ Runs at once and threads
 
 One run evaluates one candidate at a time, so several runs at once are the way to use more
 cores. The numerical libraries also try to use all cores in every single run. The runs then
-get in each other's way: in a trial with 27 short runs on 12 logical processors, four at
-once took 19 seconds with one thread each. Without a limit, only 6 of the 27 had finished
-after 115 seconds.
+get in each other's way and can take many times longer.
 
 It is therefore best to keep ``--threads 1`` and to raise ``--at-once``, up to the number of
-cores. This also holds for the neural surrogates: on the same computer, ``tabicl`` made 49
-predictions per minute in four runs with one thread each, and 31 in one run with six
-threads. But they need much memory: up to 1.3 GB for each run with ``tabicl``, and 2.2 GB
-with the fast model of ``tabpfn``. If the memory is only enough for a few runs, give each of
-them more threads. Three ``tabpfn`` runs with two threads each were as fast as four with one.
+cores. This also holds for the neural surrogates. But they need much memory: up to 1.3 GB for
+each run with ``tabicl``, and 2.2 GB with the fast model of ``tabpfn``. If the memory is only
+enough for a few runs, give each of them more threads.
 
 Both numbers are saved in ``how-it-ran.json`` in the folder of every run, because they change
 how long a run takes. They do not belong to the settings: a finished run is skipped even if
