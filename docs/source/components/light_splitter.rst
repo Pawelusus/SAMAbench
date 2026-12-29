@@ -111,8 +111,6 @@ A straight cone from 0.5 to 1.2 1.558  1.515  1.443  1.505
 All widths 0.5                  4.821  4.450  4.130  4.467
 =============================== ====== ====== ====== ======
 
-Of 100 random splitters, half had a value above 4.3.
-
 The light cannot be measured perfectly. Even a single strip that simply goes on has a value of 0.003
 instead of 0.
 
@@ -138,8 +136,8 @@ calculation:
 
 This kind of simulation is called the finite-difference time-domain method, or FDTD.
 
-**One splitter takes about half a second,** and the first one a few seconds, because BeamZ prepares
-its program then. :doc:`Comparisons <../comparing>` count evaluations and not seconds, so this does
+**The first splitter of a run takes longer than the others,** because BeamZ prepares its program
+then. :doc:`Comparisons <../comparing>` count evaluations and not seconds, so this does
 not influence them.
 
 

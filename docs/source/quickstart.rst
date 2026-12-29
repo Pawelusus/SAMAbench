@@ -2,7 +2,7 @@ Quickstart
 ==========
 
 This page leads from the installation to a first comparison: does a surrogate help a genetic
-algorithm? It takes a few minutes.
+algorithm?
 
 
 Install
@@ -30,16 +30,9 @@ a smooth bowl with 2 variables, with a genetic algorithm and 100 evaluations:
 
    uv run samabench run examples/sphere_ga_baseline.json
 
-At the end, it prints a summary. The most important lines are:
-
-.. code-block:: text
-
-   "output_dir": "output/sphere_ga_baseline",
-   "objective_evaluations": 100,
-   "best_objective": 0.04927581930046118,
-
-The best possible value is 0, so 0.049 is close. The folder ``output/sphere_ga_baseline`` now holds
-every evaluation, and all settings and versions that the run used. :doc:`output` describes the
+At the end, it prints a summary. The most important line is ``best_objective``, the lowest value
+that the run has found. The best possible one is 0. The folder ``output/sphere_ga_baseline`` now
+holds every evaluation, and all settings and versions that the run used. :doc:`output` describes the
 files.
 
 A second run of the same command is refused, because every run needs a folder of its own. Delete
@@ -60,24 +53,17 @@ A single run can be good by chance. So run both configs with ten seeds each, fou
    uv run samabench run examples/sphere_ga_baseline.json examples/sphere_ga_ps_rbf.json \
        --seeds 1-10 --at-once 4 --output output/first-study
 
-This takes less than a minute. Then compare them:
+Then compare them:
 
 .. code-block:: bash
 
    uv run samabench compare output/first-study
 
-This is the first of the three tables that it prints, with some columns left out here:
+This prints three tables. The first one sorts the setups by the median of their results, and lower
+is better. The second one says whether the first setup is really better or perhaps only had luck.
+The third one shows how fast the setups were. :doc:`comparing` explains every number.
 
-.. code-block:: text
-
-   Place    surrogate    strategy        Runs      Median    Middle half of the runs
-   ---------------------------------------------------------------------------------
-       1    rbf          preselection      10    0.000126       1.49e-05 to 0.000579
-       2    none         baseline          10      0.0165          0.00513 to 0.0422
-
-Lower is better. The surrogate helps a lot here: with it, the median result is about 130 times
-closer to the best possible value. ``sphere`` is an easy function to learn, though. On others,
-the difference can be smaller, or a surrogate can even do harm.
+``sphere`` is the easiest problem. What you see there says little about others.
 
 
 Change something
