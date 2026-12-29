@@ -82,8 +82,8 @@ The run writes these files to the config's `output_dir`:
 
 | File | Content |
 |---|---|
-| `resolved-config.json` | The config the run used |
-| `provenance.json` | Random seeds, software versions, hardware and thread settings, start and end time |
+| `resolved-config.json` | The config the run used, with every parameter |
+| `provenance.json` | Random seeds, software versions, all settings of the surrogate, hardware and thread settings, start and end time |
 | `evaluations.jsonl` | One line per objective evaluation |
 | `predictions.jsonl` | One line per prediction, only with a surrogate |
 | `surrogate-updates.jsonl` | One line per surrogate fit, only with a surrogate |
