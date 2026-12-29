@@ -1,12 +1,28 @@
-"""Appends lines to the JSONL files of a run."""
+"""Appends lines to the JSONL files of a run, and reads them."""
 
 import json
 import os
 from collections.abc import Generator, Iterable, Mapping
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
 
 from samabench.errors import IssueCode, OutputError
+
+
+def read_rows(path: Path) -> list[dict[str, Any]]:
+    """Read the content of every line.
+
+    Args:
+        path: The file. If it is missing, it counts as empty.
+
+    Returns:
+        The content of the lines, in order. A last line that was cut off is left out.
+    """
+    if not path.exists():
+        return []
+    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    return [json.loads(line) for line in lines if line.endswith("\n")]
 
 
 class JsonlWriter:

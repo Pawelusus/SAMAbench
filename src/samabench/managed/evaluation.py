@@ -7,7 +7,6 @@ from samabench.archive.measured import MeasuredArchive, is_finite_number
 from samabench.core.arrays import FloatMatrix
 from samabench.core.problem import Problem
 from samabench.core.records import MeasurementRecord
-from samabench.core.run_writer import RunWriter
 from samabench.errors import IssueCode, ObjectiveError
 
 
@@ -16,7 +15,7 @@ def evaluate_candidates(
     candidates: FloatMatrix,
     iteration: int,
     archive: MeasuredArchive,
-    writer: RunWriter,
+    save: Callable[[MeasurementRecord], None],
     add_seconds: Callable[[float], None],
 ) -> list[MeasurementRecord]:
     """Give every candidate an objective evaluation.
@@ -29,7 +28,7 @@ def evaluate_candidates(
         candidates: One candidate per row, read-only.
         iteration: The iteration that evaluates them, from 1.
         archive: Stores the measurements.
-        writer: Saves each measurement as soon as it is made.
+        save: Writes each measurement to a file as soon as it is made.
         add_seconds: Is told after each evaluation how long it took, even if it failed.
 
     Returns:
@@ -51,7 +50,7 @@ def evaluate_candidates(
         finally:
             add_seconds(perf_counter() - start)
         record = archive.append(iteration, position, candidate, value)
-        writer.measurement(record)
+        save(record)
         records.append(record)
     if failures:
         details = "; ".join(

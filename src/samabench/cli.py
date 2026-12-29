@@ -10,7 +10,7 @@ from samabench.analysis.comparison import TARGET_RULES
 from samabench.analysis.plots import EVALUATION_SCALES, KINDS, VALUE_SCALES
 from samabench.analysis.setups import PARTS
 from samabench.api import run_experiment
-from samabench.batch import run_experiments
+from samabench.batch import calculate_fitness, run_experiments
 from samabench.batch.plan import find_configs
 from samabench.errors import SAMAbenchError
 
@@ -30,6 +30,7 @@ def main() -> int:
     _add_run(commands)
     _add_compare(commands)
     _add_plot(commands)
+    _add_calculate_fitness(commands)
     args = parser.parse_args()
     try:
         exit_code: int = args.command(args)
@@ -239,6 +240,48 @@ def _plot(args: argparse.Namespace) -> int:
     )
     print("\n\n".join([*notes, f"Plots written to {args.output}"]))
     return 0
+
+
+def _add_calculate_fitness(
+    commands: "argparse._SubParsersAction[argparse.ArgumentParser]",
+) -> None:
+    """Add the command ``calculate-fitness``.
+
+    Args:
+        commands: The commands of the program.
+    """
+    parser = commands.add_parser(
+        "calculate-fitness",
+        help="calculate the real values of candidates that were only predicted",
+        description="Evaluate every candidate that the surrogate of a finished run "
+        "predicted and the run did not evaluate. compare --ranking needs these values. They "
+        "can be many more than the evaluations of the run. The same command continues after "
+        "an interruption.",
+    )
+    add = parser.add_argument
+    text = "a folder that contains the folders of runs, at any depth"
+    add("folders", nargs="+", type=Path, metavar="FOLDER", help=text)
+    text = "runs to work on at the same time (default: 1)"
+    add("--at-once", type=int, default=1, metavar="N", help=text)
+    parser.set_defaults(command=_calculate_fitness, parser=parser)
+
+
+def _calculate_fitness(args: argparse.Namespace) -> int:
+    """Calculate the missing values of finished runs.
+
+    Args:
+        args: The arguments of the command.
+
+    Returns:
+        The exit code.
+    """
+    try:
+        result = calculate_fitness(*args.folders, at_once=args.at_once)
+    except KeyboardInterrupt:
+        message = "Stopped. The same command continues with the values that are left.\n"
+        args.parser.exit(130, message)
+    print(result)
+    return 2 if result.failed else 0
 
 
 def _add_choice(parser: argparse.ArgumentParser) -> None:

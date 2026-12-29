@@ -21,6 +21,8 @@ from samabench.output.surrogate_updates import SurrogateUpdateWriter
 EVALUATIONS_FILE = "evaluations.jsonl"
 PREDICTIONS_FILE = "predictions.jsonl"
 SURROGATE_UPDATES_FILE = "surrogate-updates.jsonl"
+# Not written by a run, but by ``calculate_fitness`` after it.
+CALCULATED_FITNESS_FILE = "calculated-fitness.jsonl"
 
 
 class FileRunWriter:

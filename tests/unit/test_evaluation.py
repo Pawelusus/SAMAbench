@@ -20,7 +20,9 @@ def evaluate(
     writer: Any,
     add_seconds: Callable[[float], None] = lambda seconds: None,
 ) -> list[Any]:
-    return evaluate_candidates(problem, CANDIDATES, 4, archive, writer, add_seconds)
+    return evaluate_candidates(
+        problem, CANDIDATES, 4, archive, writer.measurement, add_seconds
+    )
 
 
 @pytest.fixture
