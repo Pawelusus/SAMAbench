@@ -108,7 +108,15 @@ shows what else such a problem can need:
 - **One thread.** Several runs at once would otherwise compete for the same processor cores,
   and the last digits of a value would depend on the number of threads.
 
-If a simulation needs another package, see "Optional packages" in :doc:`../extending`.
+``src/samabench/problems/battery_design.py`` adds two more:
+
+- **A value for a failed simulation.** A single candidate whose equations cannot be solved would
+  otherwise end the whole run. The battery gives it 0, which is worse than every working cell.
+  Only the simulation's own error counts as a failure. Any other error still ends the run, because
+  it is a mistake in the code.
+- **Another package.** The simulation needs PyBaMM, so the problem names an extra. See "Optional
+  packages" in :doc:`../extending`. The class gets the simulation as a function. Its tests use a
+  simple one instead, so they are fast and do not need the package.
 
 
 Testing it
