@@ -21,6 +21,7 @@ Start with the :doc:`quickstart`.
    components
    output
    comparing
+   grouping
    plotting
    reproducibility
 

@@ -26,14 +26,17 @@ The command
    uv run samabench plot output/study --kind curves --output plots/curves.pdf
 
 ``--kind KIND``
-   What to draw: :ref:`curves <plot-curves>`, :ref:`boxes <plot-boxes>` or
-   :ref:`times <plot-times>`. This option is required.
+   What to draw: :ref:`curves <plot-curves>`, :ref:`boxes <plot-boxes>`,
+   :ref:`times <plot-times>` or a :ref:`heatmap <heatmap>`. This option is required.
 ``--output FILE``
    The PDF. Its folder is created if it is missing, and an existing file is replaced. This option is
    required.
 ``--where PART=VALUE``
    Draw only some of the runs. The option can be given several times and works as in
    :ref:`compare <filters>`.
+``--rows PART``, ``--columns PART``
+   The two parts of the setup that a :ref:`heatmap <heatmap>` compares. It needs both, and no other
+   kind has them.
 ``--best PART``
    Show only the best setup for each value of a part, such as each surrogate. See
    :ref:`fewer-setups`.
@@ -159,6 +162,15 @@ behind it means that the runs did not save how long the evaluations took, so thi
 
 The setup with the best result is at the top. A long bar at the bottom therefore belongs to a setup
 that is slow and not good either.
+
+
+Heat maps
+---------
+
+``--kind heatmap`` is different from the other three. It does not show setups on one problem, but the
+average places of all combinations of two parts over all problems, in a single plot. It is
+explained together with the groups that it compares, on :ref:`another page <heatmap>`. The rest of this
+page is about the other kinds.
 
 
 Telling the setups apart
