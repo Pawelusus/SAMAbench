@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from samabench.analysis.groups import compare_values
+from samabench.analysis.ranking import SetupRanking, rank_setups
 from samabench.analysis.results import (
     ProblemResults,
     Results,
@@ -131,6 +132,7 @@ def compare(
     target: str = "median",
     pairs: bool = False,
     times: bool = False,
+    ranking: bool = False,
 ) -> Comparison:
     """Compare setups by the best objective values that their runs found.
 
@@ -150,6 +152,8 @@ def compare(
             it, only the tests of the first setup are shown.
         times: Whether to add a table that says how long the runs worked on fitting,
             predicting and evaluating.
+        ranking: Whether to add a table that says how well the surrogates ranked the
+            candidates. It needs the values that ``calculate_fitness`` saves.
 
     Returns:
         The tables for each problem, the average places over all problems, and notes.
@@ -168,10 +172,10 @@ def compare(
             raise ComparisonError(
                 f"unknown part {by!r}; possible are: {', '.join(PARTS)}"
             )
-        if target != "median" or pairs or times:
+        if target != "median" or pairs or times or ranking:
             raise ComparisonError(
                 f"a comparison by {by} has tables of its own, so it cannot be combined with "
-                "target, pairs or times"
+                "target, pairs, times or ranking"
             )
     results = collect_results(found)
     head = {
@@ -182,7 +186,7 @@ def compare(
     if by is not None:
         return _compare_by_part(results, by, head)
     comparisons = [
-        _compare_on_problem(one, results.parts, head, target, pairs, times)
+        _compare_on_problem(one, results.parts, head, target, pairs, times, ranking)
         for one in results.problems
     ]
     several = len(results.problems) > 1
@@ -227,6 +231,7 @@ def _compare_on_problem(
     rule: str,
     pairs: bool,
     times: bool,
+    ranking: bool,
 ) -> ProblemComparison:
     """Compare all setups on one problem.
 
@@ -237,6 +242,7 @@ def _compare_on_problem(
         rule: How the target is chosen.
         pairs: Whether to add the table with every setup against every other.
         times: Whether to add the table with the times.
+        ranking: Whether to add the table about the ranking of candidates.
     """
     # Turned around for a maximized problem, so that lower is always better.
     sign = -1 if one.maximized else 1
@@ -267,6 +273,11 @@ def _compare_on_problem(
     if times:
         tables.append(_times_table(parts, one.setups))
         notes += time_notes(one)
+    if ranking:
+        rankings, about_ranking = rank_setups(one)
+        if rankings:
+            tables.append(_ranking_table(parts, one.setups, rankings))
+        notes += about_ranking
     return ProblemComparison(
         one.problem, {**about, **head}, tuple(tables), tuple(notes)
     )
@@ -487,6 +498,39 @@ def _times_table(parts: tuple[str, ...], results: Iterable[SetupResult]) -> Tabl
         "times",
         "How long did the runs take? (milliseconds per evaluation, over the whole run)",
         (*parts, "Fitting", "Predicting", "Evaluating"),
+        f"{'l' * len(parts)}rrr",
+        tuple(rows),
+    )
+
+
+def _ranking_table(
+    parts: tuple[str, ...],
+    results: Iterable[SetupResult],
+    rankings: Iterable[SetupRanking],
+) -> Table:
+    """Build the table that says how well the surrogates ranked candidates.
+
+    Args:
+        parts: The headings of the columns that name a setup.
+        results: The setups, the best one first.
+        rankings: The rankings of those that have one.
+    """
+    by_setup = {ranking.result.setup: ranking for ranking in rankings}
+    rows = []
+    for result in results:
+        cells = ("-", "-", "-")
+        if ranking := by_setup.get(result.setup):
+            tau, (found, evaluated, at_random) = ranking.tau(), ranking.choice()
+            cells = (
+                "-" if np.isnan(tau) else f"{tau:.2f}",
+                "-" if np.isnan(found) else f"{found:.1f} of {evaluated:.4g}",
+                "-" if np.isnan(found) else f"{at_random:.1f}",
+            )
+        rows.append((*result.names.values(), *cells))
+    return Table(
+        "ranking",
+        "How well did the surrogates rank the candidates?",
+        (*parts, "Kendall's tau", "Best ones evaluated", "At random"),
         f"{'l' * len(parts)}rrr",
         tuple(rows),
     )

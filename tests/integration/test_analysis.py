@@ -135,3 +135,33 @@ def test_plot_writes_a_heatmap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr("sys.argv", command)
     assert cli.main() == 0
     assert file.read_bytes().startswith(b"%PDF")
+
+
+def test_ranking_needs_the_calculated_fitness(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    runs = tmp_path / "runs"
+    for seed in (1, 2):
+        config = example("sphere_ga_ib_rbf", runs / str(seed))
+        config["experiment"] |= {"seed": seed, "evaluation_budget": 40}
+        run_experiment(config)
+
+    def call(*command: str) -> tuple[int, str]:
+        """Type a command and return its exit code and what it printed."""
+        monkeypatch.setattr("sys.argv", ["samabench", *command])
+        return cli.main(), capsys.readouterr().out
+
+    code, printed = call("compare", str(runs), "--ranking")
+    # Each run has four iterations with ten candidates, five of them evaluated.
+    assert code == 0 and "leaves out 2 runs, because 40 candidates" in printed
+    code, printed = call("calculate-fitness", str(runs), "--at-once", "2")
+    assert (code, printed) == (0, "Calculated: 2\n")
+    code, printed = call("compare", str(runs), "--ranking")
+    assert code == 0 and "3. How well did the surrogates rank" in printed
+    assert " of 5 " in printed and "real fitness" not in printed
+
+    file = runs / "2" / "evaluations.jsonl"
+    file.write_text(file.read_text().replace('"objective":', '"objective":1', 1))
+    (runs / "2" / "calculated-fitness.jsonl").unlink()
+    code, printed = call("calculate-fitness", str(runs))
+    assert code == 2 and "the problem has changed since the run" in printed

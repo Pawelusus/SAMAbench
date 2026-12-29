@@ -8,7 +8,7 @@ import pytest
 from samabench.analysis import Comparison, compare, filter_runs, read_runs
 from samabench.analysis.tables import Table
 from samabench.errors import ComparisonError, OutputError
-from tests.helpers import named, write_run
+from tests.helpers import named, write_ranked_run, write_run
 
 
 def write_setup(
@@ -306,6 +306,26 @@ def test_conditions_that_change_the_times_are_named(tmp_path: Path) -> None:
         "   more than one value within 1 setup"
     )
     assert "times" not in str(compare(found))
+
+
+def test_ranking_has_a_row_for_every_setup(tmp_path: Path) -> None:
+    # The predictions are right, but only one of the two best candidates was evaluated.
+    chosen = [(i, i, i in (1, 3)) for i in range(1, 6)]
+    everything = [(1, 1, True), (2, 2, True)]
+    write_ranked_run(tmp_path / "a", chosen, surrogate=named("a"))
+    write_ranked_run(tmp_path / "b", everything, surrogate=named("b"))
+    write_run(tmp_path / "c", [5, 5], surrogate=None, strategy=named("baseline"))
+    found = read_runs(tmp_path)
+    assert "ranking" not in str(compare(found))
+    comparison = compare(found, ranking=True)
+    assert [(row[0], *row[2:]) for row in rows(comparison, "ranking")] == [
+        ("a", "1.00", "1.0 of 2", "0.8"),
+        ("b", "1.00", "-", "-"),
+        ("none", "-", "-", "-"),
+    ]
+    alone = compare(filter_runs(found, ["surrogate=none"]), ranking=True)
+    assert "ranking" not in [one.name for one in alone.problems[0].tables]
+    assert "no ranking" in alone.problems[0].notes[-1]
 
 
 def test_nothing_to_compare_is_an_error(tmp_path: Path) -> None:

@@ -1,5 +1,5 @@
 import json
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -122,4 +122,46 @@ def write_run(
         (folder / name).write_text(json.dumps(content))
     lines = [json.dumps({"objective": value}) + "\n" for value in objectives]
     (folder / "evaluations.jsonl").write_text("".join(lines))
+    return folder
+
+
+def write_ranked_run(
+    folder: Path,
+    *iterations: Iterable[tuple[float, float, bool]],
+    scores: bool = False,
+    **options: Any,
+) -> Path:
+    """Write a finished run whose missing fitness values are calculated.
+
+    Each iteration has one tuple for every candidate: its prediction, its real fitness and
+    whether the run evaluated it.
+    """
+    objectives: list[float] = []
+    predictions: list[dict[str, Any]] = []
+    calculated: list[dict[str, float]] = []
+    for iteration, candidates in enumerate(iterations, start=2):
+        for prediction, fitness, evaluated in candidates:
+            number = len(predictions) + 1
+            if evaluated:
+                maximized = options.get("direction") == "maximize"
+                objectives.append(-fitness if maximized else fitness)
+            else:
+                calculated.append({"prediction_id": number, "fitness": fitness})
+            predictions.append(
+                {
+                    "prediction_id": number,
+                    "iteration": iteration,
+                    "generation": 1,
+                    "predicted_fitness": None if scores else prediction,
+                    "predicted_score": prediction if scores else None,
+                    "evaluation_id": len(objectives) if evaluated else None,
+                }
+            )
+    write_run(folder, objectives, **options)
+    for name, rows in (
+        ("predictions", predictions),
+        ("calculated-fitness", calculated),
+    ):
+        text = "".join(json.dumps(row) + "\n" for row in rows)
+        (folder / f"{name}.jsonl").write_text(text)
     return folder

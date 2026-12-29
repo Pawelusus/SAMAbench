@@ -167,6 +167,11 @@ def test_comparison_by_a_part_is_refused_if_it_has_no_groups(tmp_path: Path) -> 
         compare(found, by="surrogate")
     with pytest.raises(ComparisonError, match="part 'problem'.*: surrogate, strategy"):
         compare(found, by="problem")
-    for option in ({"target": "weakest"}, {"pairs": True}, {"times": True}):
+    for option in (
+        {"target": "weakest"},
+        {"pairs": True},
+        {"times": True},
+        {"ranking": True},
+    ):
         with pytest.raises(ComparisonError, match="by optimizer has tables of its own"):
             compare(found, by="optimizer", **option)
