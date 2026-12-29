@@ -121,6 +121,11 @@ def _add_compare(
     )
     _add_choice(parser)
     add = parser.add_argument
+    text = (
+        "compare the values of this part, always in setups that are equal in all other "
+    )
+    text += "parts; replaces the normal tables"
+    add("--by", choices=PARTS, metavar="PART", help=text)
     text = "the result to reach: the median of all setups (default) or the weakest one"
     add("--target", choices=TARGET_RULES, default="median", help=text)
     text = "also show how often every setup wins against every other"
@@ -142,7 +147,11 @@ def _compare(args: argparse.Namespace) -> int:
         The exit code.
     """
     comparison = compare(
-        _choose(args), target=args.target, pairs=args.pairs, times=args.times
+        _choose(args),
+        by=args.by,
+        target=args.target,
+        pairs=args.pairs,
+        times=args.times,
     )
     print(comparison)
     if args.latex is not None:
