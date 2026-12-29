@@ -2,6 +2,7 @@
 
 from samabench.analysis.comparison import Comparison, compare
 from samabench.analysis.filters import filter_runs
+from samabench.analysis.plots import plot
 from samabench.analysis.runs import FoundRuns, Run, UnusableRun, read_runs
 from samabench.analysis.setups import Component, Setup
 
@@ -14,5 +15,6 @@ __all__ = [
     "UnusableRun",
     "compare",
     "filter_runs",
+    "plot",
     "read_runs",
 ]

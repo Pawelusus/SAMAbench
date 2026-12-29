@@ -52,7 +52,7 @@ jobs:
           enable-cache: true
 
       - run: uv python install ${{ matrix.python-version }}
-      - run: uv sync --locked --no-default-groups --group test --extra coco --python ${{ matrix.python-version }}
+      - run: uv sync --locked --no-default-groups --group test --extra coco --extra plots --python ${{ matrix.python-version }}
       - run: uv run --no-sync pytest -m "not slow"
 
   build:

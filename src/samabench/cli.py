@@ -5,8 +5,10 @@ import json
 from dataclasses import asdict
 from pathlib import Path
 
-from samabench.analysis import compare, filter_runs, read_runs
+from samabench.analysis import FoundRuns, compare, filter_runs, plot, read_runs
 from samabench.analysis.comparison import TARGET_RULES
+from samabench.analysis.plots import EVALUATION_SCALES, KINDS, VALUE_SCALES
+from samabench.analysis.setups import PARTS
 from samabench.api import run_experiment
 from samabench.batch import run_experiments
 from samabench.batch.plan import find_configs
@@ -27,6 +29,7 @@ def main() -> int:
     commands = parser.add_subparsers(title="commands", metavar="COMMAND", required=True)
     _add_run(commands)
     _add_compare(commands)
+    _add_plot(commands)
     args = parser.parse_args()
     try:
         exit_code: int = args.command(args)
@@ -116,12 +119,8 @@ def _add_compare(
         description="Print tables that compare setups by the results of their runs, one "
         "problem after another.",
     )
+    _add_choice(parser)
     add = parser.add_argument
-    text = "a folder that contains the folders of runs, at any depth"
-    add("folders", nargs="+", type=Path, metavar="FOLDER", help=text)
-    text = "only some runs, as in surrogate=rbf or archive_management.max_size=30; "
-    text += "can be given several times"
-    add("--where", action="append", default=[], metavar="PART=VALUE", help=text)
     text = "the result to reach: the median of all setups (default) or the weakest one"
     add("--target", choices=TARGET_RULES, default="median", help=text)
     text = "also show how long fitting, predicting and evaluating took"
@@ -140,13 +139,101 @@ def _compare(args: argparse.Namespace) -> int:
     Returns:
         The exit code.
     """
-    found = filter_runs(read_runs(*args.folders), args.where)
-    comparison = compare(found, target=args.target, times=args.times)
+    comparison = compare(_choose(args), target=args.target, times=args.times)
     print(comparison)
     if args.latex is not None:
         files = comparison.write_latex(args.latex)
         print(f"\n\nLaTeX files written to {args.latex}: {len(files)}")
     return 0
+
+
+def _add_plot(
+    commands: "argparse._SubParsersAction[argparse.ArgumentParser]",
+) -> None:
+    """Add the command ``plot``.
+
+    Args:
+        commands: The commands of the program.
+    """
+    parser = commands.add_parser(
+        "plot",
+        help="draw the results of finished runs",
+        description="Draw a PDF that compares setups by the results of their runs, with "
+        "at least one page for each problem.",
+    )
+    _add_choice(parser)
+    add = parser.add_argument
+    text = "the best value after each evaluation"
+    add("--kind", choices=KINDS, required=True, help=text)
+    text = "the PDF file; an existing one is replaced"
+    add("--output", type=Path, required=True, metavar="FILE", help=text)
+    text = "a plot of its own for each value of this part of the setup; can be given "
+    text += "several times"
+    add(
+        "--split", choices=PARTS, action="append", default=[], metavar="PART", help=text
+    )
+    text = "how many of these plots are on a page at most (default: 1)"
+    add("--plots-per-page", type=int, default=1, metavar="N", help=text)
+    text = "turn the pages, so that they are wider than high"
+    add("--landscape", action="store_true", help=text)
+    text = "shade the middle half of the runs around each line"
+    add("--bands", action="store_true", help=text)
+    text = "the axis with the objective values; auto is logarithmic if all values are "
+    text += "above 0 and the largest is at least 100 times the smallest (default: auto)"
+    add("--value-scale", choices=VALUE_SCALES, default="auto", help=text)
+    text = "the axis with the evaluations (default: linear)"
+    add("--evaluation-scale", choices=EVALUATION_SCALES, default="linear", help=text)
+    text = "show curves only from this evaluation on (default: 1)"
+    add("--first-evaluation", type=int, default=1, metavar="N", help=text)
+    parser.set_defaults(command=_plot)
+
+
+def _plot(args: argparse.Namespace) -> int:
+    """Draw the results of finished runs and print what to know about the plots.
+
+    Args:
+        args: The arguments of the command.
+
+    Returns:
+        The exit code.
+    """
+    notes = plot(
+        _choose(args),
+        args.kind,
+        args.output,
+        split=args.split,
+        plots_per_page=args.plots_per_page,
+        landscape=args.landscape,
+        value_scale=args.value_scale,
+        evaluation_scale=args.evaluation_scale,
+        first_evaluation=args.first_evaluation,
+        bands=args.bands,
+    )
+    print("\n\n".join([*notes, f"Plots written to {args.output}"]))
+    return 0
+
+
+def _add_choice(parser: argparse.ArgumentParser) -> None:
+    """Add the arguments that choose finished runs.
+
+    Args:
+        parser: The command that reads them.
+    """
+    add = parser.add_argument
+    text = "a folder that contains the folders of runs, at any depth"
+    add("folders", nargs="+", type=Path, metavar="FOLDER", help=text)
+    text = "only some runs, as in surrogate=rbf or archive_management.max_size=30; "
+    text += "can be given several times"
+    add("--where", action="append", default=[], metavar="PART=VALUE", help=text)
+
+
+def _choose(args: argparse.Namespace) -> FoundRuns:
+    """Read the runs that the arguments choose.
+
+    Args:
+        args: The arguments of the command.
+    """
+    return filter_runs(read_runs(*args.folders), args.where)
 
 
 def _seeds(text: str) -> list[int]:
