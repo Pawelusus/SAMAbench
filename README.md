@@ -1,6 +1,6 @@
 # SAMAbench
 
-A benchmark library for metaheuristic optimizers assisted by surrogate models. It currently runs random search, a genetic algorithm or differential evolution, with or without a surrogate. The problems are four test functions (Sphere, Rastrigin, Ackley and Rosenbrock), a simulated beam from engineering, and optionally a simulated battery cell and the 24 functions of COCO's suite `bbob`.
+A benchmark library for metaheuristic optimizers assisted by surrogate models. It currently runs random search, a genetic algorithm or differential evolution, with or without a surrogate. The problems are four test functions (Sphere, Rastrigin, Ackley and Rosenbrock), a simulated beam from engineering, and optionally a simulated battery cell, a simulated splitter for light and the 24 functions of COCO's suite `bbob`.
 
 ## Install
 
@@ -166,13 +166,24 @@ uv run samabench run examples/battery_ga_ps_rbf.json
 
 [A battery cell](docs/source/components/battery_design.rst) explains the problem, its variables and where they come from.
 
+## Optional: The splitter
+
+The problem `light_splitter` looks for the shape that loses the least light where one strip of silicon divides into two. [BeamZ](https://github.com/beamzorg/beamz) simulates each shape, which takes about half a second. The problem needs an extra too:
+
+```bash
+uv sync --extra surrogates --extra plots --extra coco --extra battery --extra splitter
+uv run samabench run examples/splitter_ga_ps_rbf.json
+```
+
+[A splitter for light](docs/source/components/light_splitter.rst) explains the problem, its variables and where they come from.
+
 ## Test
 
 ```bash
 uv run pytest
 ```
 
-This leaves out the slow tests, which use the real TabPFN and TabICL models and simulate real battery cells. They need the packages of `surrogates` and `battery` and the weights of the models, and run only if you ask for them:
+This leaves out the slow tests, which use the real TabPFN and TabICL models and simulate battery cells and splitters. They need the packages of `surrogates`, `battery` and `splitter` and the weights of the models, and run only if you ask for them:
 
 ```bash
 uv run pytest -m slow

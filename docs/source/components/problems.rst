@@ -14,22 +14,53 @@ Name                Variables What it is
 ``cantilever_beam`` 15        A simulation: :doc:`how far a beam bends <cantilever_beam>`
 ``battery_design``  7         A simulation: :doc:`how much energy a battery cell delivers
                               <battery_design>`
+``light_splitter``  13        A simulation: :doc:`how much light a splitter loses
+                              <light_splitter>`
 ``bbob``            2 to 40   Formulas: :doc:`the 24 test functions of COCO <bbob>`
 =================== ========= ==============================================================
 
 All of these problems are minimized, except ``battery_design``, where a high value is better.
 
 **None of them is really expensive.** Surrogates are meant for problems where one evaluation takes
-minutes or hours. Here, it takes about a second for a new battery cell and a fraction of a second
-for all others. Only a battery cell that ages takes longer. The short times are intended: a
-comparison needs thousands of evaluations. It therefore counts evaluations and not seconds.
+minutes or hours. Here, it takes about a second for a new battery cell, half a second for a
+splitter and much less for all others. Only a battery cell that ages takes longer. The short times
+are intended: a comparison needs thousands of evaluations. It therefore counts evaluations and not
+seconds.
 
 .. toctree::
    :maxdepth: 1
 
    cantilever_beam
    battery_design
+   light_splitter
    bbob
+
+
+Where the calculations come from
+--------------------------------
+
+Every problem follows something published. Its page names the sources and lists what is different
+here, such as the bounds. This is who does the calculation:
+
+=================== ============================== =======================================
+Problem             Calculated by                  Part of SAMAbench
+=================== ============================== =======================================
+Four test functions SAMAbench, with known formulas Everything
+``cantilever_beam`` SAMAbench, with the method of  Everything
+                    a published program
+``battery_design``  `PyBaMM                        Setting the variables, choosing the
+                    <https://pybamm.org/>`_        discharges, and energy per volume
+``light_splitter``  `BeamZ <https://github.com/    Drawing the shape, placing the source
+                    beamzorg/beamz>`_              of light and the measurement
+``bbob``            `COCO                          Only the connection
+                    <https://coco-platform.org/>`_
+=================== ============================== =======================================
+
+The bending of the beam was compared with `scikit-fem <https://github.com/kinnala/scikit-fem>`_, an
+independent library, which gives the same results.
+
+**The simulations are for comparing optimizers, not for designing real parts.** They leave out much
+of what matters for a real beam, battery or chip, and there is no guarantee that they are correct.
 
 
 Four test functions
@@ -110,8 +141,8 @@ Name           Lowest Highest
 
 The best point is never in the middle of its space, because an optimizer that tends towards
 the middle would then look better than it is. If you set other bounds in the
-:doc:`config <../configuration>`, avoid the middle too. ``cantilever_beam``,
-``battery_design`` and ``bbob`` refuse other bounds.
+:doc:`config <../configuration>`, avoid the middle too. ``cantilever_beam``, ``battery_design``,
+``light_splitter`` and ``bbob`` refuse other bounds.
 
 
 Sources
