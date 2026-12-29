@@ -186,3 +186,5 @@ unless all variables have equally wide ranges and ``smoothing`` is 0.
 ``kriging`` needs ``unit_cube``, because the default limits of its lengths are meant for
 variables from 0 to 1. It always scales the fitness values itself, so the choice for them makes no
 difference.
+
+For ``random_forest``, scaling the candidates makes no difference.
