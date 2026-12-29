@@ -483,4 +483,5 @@ helps against misspelled names:
 Unusable runs are filtered in the same way. Those whose setup is unknown always stay in the
 list, because they could belong to the runs you chose.
 
-:doc:`api/analysis` describes all functions and classes.
+:doc:`plotting` shows how to draw the results, and :doc:`api/analysis` describes all functions and
+classes.
