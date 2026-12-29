@@ -182,3 +182,7 @@ fitness.
 
 For ``rbf``, scaling the fitness values makes no difference. Scaling the candidates does,
 unless all variables have equally wide ranges and ``smoothing`` is 0.
+
+``kriging`` needs ``unit_cube``, because the default limits of its lengths are meant for
+variables from 0 to 1. It always scales the fitness values itself, so the choice for them makes no
+difference.

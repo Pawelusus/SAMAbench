@@ -41,7 +41,7 @@ uv run samabench run examples/sphere_random_search.json
 
 The command prints a summary. If the run fails, it prints an issue code and a message instead, and exits with code 2.
 
-The folder `examples/` has more configs. `sphere_ga_baseline.json` uses a genetic algorithm, and `sphere_ga_ib_rbf.json` adds a surrogate to it, so that only the most promising candidates are evaluated. In `sphere_ga_ps_rbf.json`, the genetic algorithm also proposes three times as many candidates for the surrogate to choose from. `sphere_ga_ps_svc.json` does this with a surrogate that only tells good candidates from bad ones. In `sphere_ga_gb_rbf.json`, the genetic algorithm works with predictions alone for two of three generations. `sphere_de_ps_rbf.json` is like `sphere_ga_ps_rbf.json`, but with differential evolution.
+The folder `examples/` has more configs. `sphere_ga_baseline.json` uses a genetic algorithm, and `sphere_ga_ib_rbf.json` adds a surrogate to it, so that only the most promising candidates are evaluated. In `sphere_ga_ps_rbf.json`, the genetic algorithm also proposes three times as many candidates for the surrogate to choose from. `sphere_ga_ps_kriging.json` does the same with another surrogate, and `sphere_ga_ps_svc.json` with one that only tells good candidates from bad ones. In `sphere_ga_gb_rbf.json`, the genetic algorithm works with predictions alone for two of three generations. `sphere_de_ps_rbf.json` is like `sphere_ga_ps_rbf.json`, but with differential evolution.
 
 Two runs of the same config write identical `evaluations.jsonl` files on the same machine with the same software.
 

@@ -451,6 +451,42 @@ config with one.
 
    The model needs about 1 GB of memory.
 
+``kriging``
+   Draws a smooth function through all measured values, as ``rbf`` does, but also learns how
+   far a measurement reaches. For every variable, each fit searches for a length. If it is
+   short, only measurements nearby say something about a candidate. If it is very long, the
+   variable hardly matters. Kriging is also called a Gaussian process. The calculations are
+   done by scikit-learn's ``GaussianProcessRegressor``.
+
+   ``kernel``
+      The shape of the function. With ``matern_1_2``, it has a sharp bend at every
+      measurement. ``matern_3_2``, ``matern_5_2`` and ``squared_exponential`` are smoother,
+      in this order. The default is ``matern_5_2``.
+   ``minimum_length``, ``maximum_length``
+      The shortest and the longest length that a fit can choose, by default 0.3 and 100. The
+      first one is above 0 and below the second.
+   ``smoothing``
+      How far the function may stay away from the measured values, as a share of their
+      variance. The default is 1e-10, which is also the lowest value: the function then
+      passes through all of them.
+   ``restarts``
+      How many more times each fit searches for the lengths, each time starting from random ones.
+      The best lengths of all searches are used. The default is 0. With more, fits take longer.
+
+   **Set** ``normalization.features`` **to** ``unit_cube``. The default lengths are meant for
+   variables from 0 to 1. With other ranges, ``kriging`` can become useless.
+
+   **The shortest length matters most.** With few measurements, most lengths end exactly at
+   it. The default was chosen by trying several on ``sphere``, ``ackley``, ``rastrigin`` and
+   ``rosenbrock``. With a much lower one, ``kriging`` was worse than no surrogate on most of them.
+   Keep in mind that this can favour it on these functions, because no other surrogate was adjusted
+   to them.
+
+   It needs at least 2 measurements and no extra packages. Fits get much slower with more
+   measurements. The ``max_size`` of :ref:`archive management <archive-management>` limits their
+   number. If the search for the lengths fails, scikit-learn warns, and the best ones it has found
+   are used. A few such warnings in a run are no problem.
+
 The other three are :ref:`classification surrogates <classification-surrogates>`. They
 learn which measurements are good, and give candidates scores instead of predicting their
 fitness. They work only with the strategy ``preselection``, and the setting ``targets`` has
