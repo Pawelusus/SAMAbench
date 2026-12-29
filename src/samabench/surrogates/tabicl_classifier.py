@@ -1,5 +1,6 @@
 """The TabICL classifier, a trained model that tells good candidates from bad ones."""
 
+from collections.abc import Mapping
 from typing import Any, Literal
 
 import numpy as np
@@ -12,7 +13,14 @@ from samabench.core.surrogate import (
     estimator_settings,
 )
 from samabench.registry.builtins import surrogates
-from samabench.surrogates.tabicl import WEIGHTS, ensure_weights
+from samabench.surrogates.tabicl import (
+    WEIGHTS,
+    AtLeastOne,
+    NormMethods,
+    Positive,
+    ShuffleMethod,
+    ensure_weights,
+)
 
 
 class TabICLClassifierSurrogate(InContextSurrogateModel, ClassificationSurrogateModel):
@@ -24,12 +32,20 @@ class TabICLClassifierSurrogate(InContextSurrogateModel, ClassificationSurrogate
         seed: The seed for TabICL's random numbers.
         good_share: The share of the measurements that count as good in a fit.
         device: What the calculations run on.
+        chosen: TabICL's own settings by name.
     """
 
-    def __init__(self, seed: int, good_share: float, device: Literal["cpu"]) -> None:
+    def __init__(
+        self,
+        seed: int,
+        good_share: float,
+        device: Literal["cpu"],
+        chosen: Mapping[str, object],
+    ) -> None:
         super().__init__(good_share)
         self._seed = seed
         self._device = device
+        self._chosen = chosen
         self._classifier: Any = None
         self._context_size = 0
 
@@ -74,6 +90,7 @@ class TabICLClassifierSurrogate(InContextSurrogateModel, ClassificationSurrogate
         from tabicl import TabICLClassifier
 
         self._classifier = TabICLClassifier(
+            **self._chosen,
             model_path=ensure_weights("classifier"),
             allow_auto_download=False,
             device=self._device,
@@ -115,9 +132,21 @@ class TabICLClassifierSurrogate(InContextSurrogateModel, ClassificationSurrogate
     extra="surrogates",
 )
 def create_tabicl_classifier(
-    *, seed: int, good_share: float, device: Literal["cpu"] = "cpu"
+    *,
+    seed: int,
+    good_share: float,
+    device: Literal["cpu"] = "cpu",
+    n_estimators: AtLeastOne = 8,
+    norm_methods: NormMethods | None = None,
+    feat_shuffle_method: ShuffleMethod = "latin",
+    class_shuffle_method: ShuffleMethod = "shift",
+    outlier_threshold: Positive = 4.0,
+    softmax_temperature: Positive = 0.9,
+    average_logits: bool = True,
 ) -> TabICLClassifierSurrogate:
     """Build ``tabicl_classifier``.
+
+    From ``n_estimators`` on, the parameters are those of TabICL.
 
     Args:
         seed: The seed of the surrogate, which the run supplies.
@@ -125,7 +154,28 @@ def create_tabicl_classifier(
             than 0 and less than 1.
         device: What the calculations run on. Only ``cpu`` is possible for now, so that
             a config gives the same results on every machine.
+        n_estimators: How many times the model predicts, each time with the table arranged
+            differently, at least 1. The mean of all is used, and the time grows with it.
+        norm_methods: How the features are changed first. The predictions take turns with
+            the methods in this list. ``None`` means ``none`` and ``power``.
+        feat_shuffle_method: How the order of the features differs between the predictions.
+        class_shuffle_method: The same for the order of "good" and "bad".
+        outlier_threshold: How many standard deviations a feature may be away from its mean,
+            above 0. Values further away are moved to this limit.
+        softmax_temperature: How far the scores are moved towards 0.5, above 0. Higher
+            numbers move them closer to it.
+        average_logits: Whether the mean of the predictions is taken before they become
+            probabilities, or after it.
     """
     import tabicl  # noqa: F401  # shows at once if the package is missing
 
-    return TabICLClassifierSurrogate(seed, good_share, device)
+    chosen = {
+        "n_estimators": n_estimators,
+        "norm_methods": norm_methods,
+        "feat_shuffle_method": feat_shuffle_method,
+        "class_shuffle_method": class_shuffle_method,
+        "outlier_threshold": outlier_threshold,
+        "softmax_temperature": softmax_temperature,
+        "average_logits": average_logits,
+    }
+    return TabICLClassifierSurrogate(seed, good_share, device, chosen)
