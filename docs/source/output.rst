@@ -6,8 +6,9 @@ A run writes all its files into one folder, the ``output_dir`` of its config:
 =========================== =============================================================
 File                        Content
 =========================== =============================================================
-``resolved-config.json``    The config that the run used.
-``provenance.json``         Seeds, software, hardware, start and end time.
+``resolved-config.json``    The config that the run used, with every parameter.
+``provenance.json``         Seeds, software, hardware, all settings of the surrogate, start
+                            and end time.
 ``evaluations.jsonl``       Every objective evaluation.
 ``predictions.jsonl``       Every prediction, for a run with a surrogate.
 ``surrogate-updates.jsonl`` Every surrogate fit, for a run with a surrogate.
@@ -30,6 +31,30 @@ File                        Content
                             times depend on both.
 ``run.log``                 What the run printed: its summary, or why it failed.
 =========================== =============================================================
+
+
+.. _used-parameters:
+
+Which parameters a run used
+---------------------------
+
+Two files answer this together:
+
+``resolved-config.json``
+   Every parameter of every component, such as the optimizer and the surrogate. If a config
+   leaves a parameter out, its default is here. With ``{"population_size": 10}`` for
+   ``differential_evolution``, for example, this file has:
+
+   .. code-block:: json
+
+      {"crossover_rate": 0.9, "population_size": 10, "scale_factor": 0.5}
+
+``provenance.json``
+   Every setting of the surrogate's model, in ``surrogate.settings``. Most surrogates use the
+   model of another library, which has more settings than a config can change. They are here
+   under the names of that library. See :ref:`provenance`.
+
+Optimizers have no other settings than their parameters.
 
 
 Record files
@@ -274,6 +299,8 @@ fields, and ``stop_reason`` in addition.
    The last snapshot, relative to the output folder, or ``null`` if there is none.
 
 
+.. _provenance:
+
 Provenance
 ----------
 
@@ -297,8 +324,8 @@ Field                               Content
 ``software.python``                 Version and kind of Python.
 ``software.packages``               The version of every installed package, SAMAbench
                                     included.
-``surrogate``                       Which model the surrogate is, as shown below.
-                                    ``null`` without a surrogate.
+``surrogate``                       Which model the surrogate is, with all its settings,
+                                    as shown below. ``null`` without a surrogate.
 ``hardware``                        Operating system and its kernel, model and number of
                                     processors. ``gpu`` is always ``null`` for now.
 ``threads``                         The variables that limit the threads, ``null`` where
@@ -311,7 +338,8 @@ For ``rbf``, for example, ``surrogate`` holds:
 .. code-block:: json
 
    {"family": "rbf", "model_id": "cubic", "revision": "1.18.1", "backend": "scipy",
-    "device": "cpu", "precision": "float64", "uses_in_context_learning": false}
+    "device": "cpu", "precision": "float64", "uses_in_context_learning": false,
+    "settings": {"degree": 1, "kernel": "cubic", "smoothing": 0.0}}
 
 ``family``, ``model_id``, ``revision``
    The kind of model, the exact model and its version. For ``rbf``, these are the shape of
@@ -321,6 +349,10 @@ For ``rbf``, for example, ``surrogate`` holds:
 ``uses_in_context_learning``
    Whether the model stores the measurements and reads them at every prediction, instead of
    being trained on them.
+``settings``
+   Every setting of the model, also those that a config cannot change. The names are those of
+   the library in ``backend``, or of the packages ``tabicl`` and ``tabpfn``. The value
+   ``auto`` means that the library decides by itself.
 
 Each role has random numbers of its own. If two configs differ only in their optimizer, for
 example, both start with the same initial design.

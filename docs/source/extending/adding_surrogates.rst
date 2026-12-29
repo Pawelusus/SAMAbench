@@ -38,6 +38,11 @@ Create ``src/samabench/surrogates/nearest_measurement.py``:
                uses_in_context_learning=False,
            )
 
+       @property
+       def settings(self) -> dict[str, object]:
+           """Every setting of its model: it has none."""
+           return {}
+
        def fit(self, X: FloatMatrix, y: FloatVector) -> None:
            """Remember the measurements.
 
@@ -79,6 +84,9 @@ What a run expects
   run cannot be repeated.
 - ``metadata`` describes the exact model, for example with the version of the package it
   comes from.
+- ``settings`` names every setting of the model with its value, also those that a config
+  cannot change. A run saves them in ``provenance.json``. For a model with the interface of
+  scikit-learn, return ``estimator_settings(model)`` from ``samabench.core.surrogate``.
 
 A run checks the predictions and the number of measurements. If something is wrong, it ends
 with an error that names the surrogate.
@@ -122,7 +130,7 @@ prefers candidates that are closer to a good measurement than to a bad one:
    class NearestGood(ClassificationSurrogateModel):
        """Compares the distances to the closest good and the closest bad measurement."""
 
-       # metadata as above
+       # metadata and settings as above
 
        def fit(self, X: FloatMatrix, good: BoolVector) -> None:
            """Remember the measurements.

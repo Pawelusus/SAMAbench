@@ -74,8 +74,8 @@ A problem calculates the values of candidates and names its search space. The pa
 A strategy says how many evaluations each iteration needs, and selects the candidates. The
 page :doc:`extending/adding_strategies` has a complete example.
 
-A surrogate has to inherit from ``SurrogateModel``. It needs ``metadata``, ``fit`` and
-``predict``. One that only tells good candidates from bad ones inherits from
+A surrogate has to inherit from ``SurrogateModel``. It needs ``metadata``, ``settings``,
+``fit`` and ``predict``. One that only tells good candidates from bad ones inherits from
 ``ClassificationSurrogateModel`` instead and has ``score`` in place of ``predict``. If a
 surrogate cannot learn from every set of measurements, it also needs ``unusable_rows``,
 which says why. A model that stores the measurements and reads them again for every
