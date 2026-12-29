@@ -37,7 +37,7 @@ class Problem(Protocol):
 
     @property
     def space_replaceable(self) -> bool:
-        """Whether a config may name another search space."""
+        """Whether a config may name another space than ``default_space``."""
 
     def evaluate_batch(self, X: FloatMatrix) -> Sequence[float]:
         """Calculate the objective value of candidates.
