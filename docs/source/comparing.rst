@@ -483,39 +483,4 @@ helps against misspelled names:
 Unusable runs are filtered in the same way. Those whose setup is unknown always stay in the
 list, because they could belong to the runs you chose.
 
-
-Reference
----------
-
-.. autofunction:: samabench.analysis.compare
-
-.. autoclass:: samabench.analysis.Comparison
-   :members: write_latex
-
-.. autoclass:: samabench.analysis.comparison.ProblemComparison
-   :no-members:
-
-.. autoclass:: samabench.analysis.tables.Table
-   :no-members:
-
-.. autofunction:: samabench.analysis.read_runs
-
-.. autofunction:: samabench.analysis.filter_runs
-
-.. autoclass:: samabench.analysis.FoundRuns
-   :no-members:
-
-.. autoclass:: samabench.analysis.Run
-   :no-members:
-
-.. autoclass:: samabench.analysis.UnusableRun
-   :no-members:
-
-.. autoclass:: samabench.analysis.Setup
-   :no-members:
-
-.. autoclass:: samabench.analysis.Component
-   :no-members:
-
-.. autoexception:: samabench.errors.ComparisonError
-   :no-members:
+:doc:`api/analysis` describes all functions and classes.
