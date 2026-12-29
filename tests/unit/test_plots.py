@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 
 from samabench.analysis import plot, read_runs
-from samabench.analysis.plots import draw_pages
+from samabench.analysis.plots import draw_heatmap, draw_pages
 from samabench.errors import ComparisonError, IssueCode, OutputError, SAMAbenchError
 from tests.helpers import named, write_run
 
@@ -294,6 +294,49 @@ def test_markers_are_spread_evenly_along_the_axis(tmp_path: Path) -> None:
     assert log.lines[0].get_markevery() == [0, 6, 30, 124, 500]
 
 
+def test_heatmap_shows_the_average_place_of_every_combination(tmp_path: Path) -> None:
+    pytest.importorskip("matplotlib", reason="needs samabench[plots]")
+    values = {("rbf", 30): 1.0, ("rbf", 50): 2.0, ("svc", 30): 3.0}
+    write_variants(tmp_path / "1", values)
+    for problem, on_it in (("ackley", (2.0, 3.0, 1.0)), ("griewank", (2.0, 1.0))):
+        for (surrogate, size), value in zip(values, on_it, strict=False):
+            write_run(
+                tmp_path / problem / f"{surrogate}-{size}",
+                [value],
+                problem=named(problem, dimension=2),
+                surrogate=named(surrogate),
+                archive_management=named("best_measured", max_size=size),
+            )
+    parts = ("surrogate", "archive_management")
+    (page,), notes = draw_heatmap(read_runs(tmp_path), *parts)
+    (axes,) = page.axes
+    names = [label.get_text() for label in axes.get_yticklabels()]
+    assert names == ["rbf", "svc"] and axes.yaxis_inverted()
+    names = [label.get_text() for label in axes.get_xticklabels()]
+    assert names == ["best_measured(max_size=30)", "best_measured(max_size=50)"]
+    # Without griewank, where a combination is missing. The last cell stays empty.
+    cells = {text.get_position(): text.get_text() for text in axes.texts}
+    assert cells == {(0.5, 0.5): "1.5", (1.5, 0.5): "2.5", (0.5, 1.5): "2.0"}
+    text = page.get_supxlabel().replace("\n", " ")
+    assert "3 combinations, from 1 (always the best) to 3 (always the worst)" in text
+    assert "2 of 3 groups. Empty: no runs to compare." in text
+    assert notes == ()
+
+
+def test_heatmap_needs_a_group_with_all_combinations(tmp_path: Path) -> None:
+    pytest.importorskip("matplotlib", reason="needs samabench[plots]")
+    for optimizer, names in (("x", ("rbf", "svc")), ("y", ("rbf", "tabicl"))):
+        for name in names:
+            write_run(
+                tmp_path / optimizer / name,
+                optimizer=named(optimizer),
+                surrogate=named(name),
+                strategy=named(name),
+            )
+    with pytest.raises(ComparisonError, match="lacks: tabicl with tabicl"):
+        draw_heatmap(read_runs(tmp_path), "surrogate", "strategy")
+
+
 @pytest.mark.parametrize(
     "lowest,scale", [(1.0, "log"), (1.01, "linear"), (0.0, "linear")]
 )
@@ -329,10 +372,14 @@ def test_file_is_the_same_for_the_same_runs(tmp_path: Path) -> None:
         plot(found, "boxes", files[0] / "c.pdf")
 
 
+BOTH = {"rows": "surrogate", "columns": "strategy"}
+TWICE = {"rows": "strategy", "columns": "strategy"}
+
+
 @pytest.mark.parametrize(
     "kind,options,message",
     [
-        ("lines", {}, "kind of plot 'lines'.*: curves, boxes, times"),
+        ("lines", {}, "kind of plot 'lines'.*: curves, boxes, times, heatmap"),
         ("curves", {"split": "problem"}, "part 'problem'.*: surrogate, strategy"),
         ("curves", {"value_scale": "cubic"}, "scale 'cubic'.*: auto, linear, log"),
         ("curves", {"evaluation_scale": "auto"}, "scale 'auto'.*: linear, log"),
@@ -347,6 +394,15 @@ def test_file_is_the_same_for_the_same_runs(tmp_path: Path) -> None:
         ("times", {"bands": True}, "only curves have.*not times"),
         ("boxes", {"first_evaluation": 3}, "only curves have.*not boxes"),
         ("times", {"value_scale": "log"}, "times has no logarithmic axis"),
+        ("boxes", {"columns": "strategy"}, "only a heatmap has rows.*not boxes"),
+        ("heatmap", {"rows": "strategy"}, "needs one part.*and another one"),
+        ("heatmap", TWICE, "needs one part.*and another one"),
+        ("heatmap", BOTH | {"rows": "seed"}, "part 'seed'.*: surrogate, strategy"),
+        ("heatmap", BOTH | {"split": "optimizer"}, "cannot be split"),
+        ("heatmap", BOTH | {"best": "optimizer"}, "cannot be split"),
+        ("heatmap", BOTH | {"value_scale": "log"}, "cannot be split"),
+        ("heatmap", BOTH | {"horizontal": True}, "only boxes.*not heatmap"),
+        ("heatmap", BOTH | {"bands": True}, "only curves.*not heatmap"),
     ],
 )
 def test_wrong_options_are_refused(

@@ -118,3 +118,20 @@ def test_plot_writes_a_file(
     assert "\n\nLeft out: 1 run\n" in printed
     assert printed.endswith(f"\n\nPlots written to {file}\n")
     assert file.read_bytes().startswith(b"%PDF")
+
+
+def test_plot_writes_a_heatmap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("matplotlib", reason="needs samabench[plots]")
+    for surrogate in ("rbf", "svc"):
+        for optimizer in ("a", "b"):
+            write_run(
+                tmp_path / "runs" / surrogate / optimizer,
+                surrogate=named(surrogate),
+                optimizer=named(optimizer),
+            )
+    file = tmp_path / "heatmap.pdf"
+    command = ["samabench", "plot", str(tmp_path / "runs"), "--kind", "heatmap"]
+    command += ["--output", str(file), "--rows", "surrogate", "--columns", "optimizer"]
+    monkeypatch.setattr("sys.argv", command)
+    assert cli.main() == 0
+    assert file.read_bytes().startswith(b"%PDF")
