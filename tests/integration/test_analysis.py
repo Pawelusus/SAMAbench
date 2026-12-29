@@ -72,10 +72,11 @@ def test_plot_writes_a_file(
     command += ["--where", "surrogate=svc", "--split", "surrogate"]
     command += ["--value-scale", "log", "--evaluation-scale", "log", "--bands"]
     command += ["--split", "strategy", "--plots-per-page", "2", "--landscape"]
-    command += ["--first-evaluation", "2"]
+    command += ["--best", "surrogate", "--first-evaluation", "2"]
     monkeypatch.setattr("sys.argv", command)
     assert cli.main() == 0
     printed = capsys.readouterr().out
-    assert printed.startswith("Left out: 1 run\n")
+    assert printed.startswith("For each value of surrogate, ")
+    assert "\n\nLeft out: 1 run\n" in printed
     assert printed.endswith(f"\n\nPlots written to {file}\n")
     assert file.read_bytes().startswith(b"%PDF")

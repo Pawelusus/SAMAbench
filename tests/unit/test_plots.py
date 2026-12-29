@@ -241,6 +241,41 @@ def test_plots_stand_in_columns_if_a_page_has_many(
     assert [bool(axes.get_xlabel()) for axes in plots].count(True) == columns
 
 
+def test_only_the_best_setup_for_each_value_of_a_part_is_shown(tmp_path: Path) -> None:
+    values = {("rbf", 30): 4.0, ("rbf", 50): 3.0, ("svc", 30): 1.0, ("svc", 50): 2.0}
+    write_variants(tmp_path, values)
+    (axes,) = draw(tmp_path, "curves", best="surrogate")
+    assert lines(axes) == {
+        "svc, best_measured(max_size=30)": [1],
+        "rbf, best_measured(max_size=50)": [3],
+    }
+    # The best one of each plot, not of the whole problem.
+    split = ["archive_management"]
+    pages = draw(tmp_path, "curves", best="surrogate", split=split)
+    assert [lines(axes) for axes in pages] == [
+        {"svc": [1], "rbf": [4]},
+        {"svc": [2], "rbf": [3]},
+    ]
+    _, notes = draw_pages(read_runs(tmp_path), "curves", best="surrogate")
+    assert "only the setup with the best median" in notes[-1]
+
+
+def test_lines_are_solid_if_all_on_a_page_have_the_same_style(tmp_path: Path) -> None:
+    for strategy, value in (("individual_based", 2.0), ("preselection", 1.0)):
+        for name in ("rbf", "svc"):
+            write_run(
+                tmp_path / strategy / name,
+                [value],
+                surrogate=named(name),
+                strategy=named(strategy),
+            )
+    (axes,) = draw(tmp_path, "curves")
+    assert len({line.get_linestyle() for line in axes.lines[:4]}) == 2
+    (axes,) = draw(tmp_path, "curves", best="surrogate")
+    assert list(lines(axes)) == ["rbf, preselection", "svc, preselection"]
+    assert {line.get_linestyle() for line in axes.lines} == {"-"}
+
+
 def test_lines_that_look_the_same_are_mentioned(tmp_path: Path) -> None:
     pytest.importorskip("matplotlib", reason="needs samabench[plots]")
     write_setups(tmp_path, **{f"model_{i}": [[float(i)]] for i in range(12)})
