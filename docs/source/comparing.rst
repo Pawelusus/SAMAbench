@@ -59,47 +59,65 @@ each problem:
 
    uv run samabench compare output/study
 
-This is a part of what it prints for six surrogates on Rastrigin with 10 variables:
+This is a part of what it prints for three surrogates. **All results on this page are invented**,
+so that you can check every number by hand:
 
 .. code-block:: text
 
-   RASTRIGIN
+   PROBLEM_1
 
-   Compared after:    500 evaluations
-   Setups:            6
-   Filter:            strategy=preselection
+   Compared after:    100 evaluations
+   Setups:            3
+   Comparisons:       3 (every setup with every other)
    The same in all:   preselection, best_measured, genetic_algorithm, every_iteration, latin_hypercube
 
 
    1. Final results (lower is better)
 
-      Place    surrogate            Runs    Median    Middle half of the runs
-      -----------------------------------------------------------------------
-          1    tabicl_classifier      10      26.1               22.0 to 36.6
-          2    tabicl                 10      27.3               18.1 to 32.3
-          3    tabpfn                 10      28.6               24.3 to 32.7
-          4    tabpfn_classifier      10      31.3               26.6 to 34.6
-          5    svc                    10      32.3               26.5 to 38.5
-          6    rbf                    10      45.4               41.8 to 47.8
+      Place    surrogate    Runs    Median    Middle half of the runs
+      ---------------------------------------------------------------
+          1    model_a         5      3.00               2.00 to 4.00
+          2    model_b         5      5.00               3.00 to 6.00
+          3    model_c         5      12.0               11.0 to 13.0
 
 
-   2. How often and how fast was the target reached? (target: 29.9, rule: median)
+   2. Is the first setup really better? (model_a against each other one)
 
-      surrogate            Reached    Average evaluations
-      ---------------------------------------------------
-      tabicl_classifier    6 of 10                    386
-      tabicl               7 of 10                    345
-      tabpfn               5 of 10                    294
-      tabpfn_classifier    4 of 10                    413
-      svc                  5 of 10                    410
-      rbf                  1 of 10                    453
+      surrogate    Difference    Wins of the first        p    Significant
+      --------------------------------------------------------------------
+      model_b           +2.00          64% (16/25)    0.516             no
+      model_c           +9.00         100% (25/25)    0.024            yes
+
+
+   3. How often and how fast was the target reached? (target: 5.00, rule: median)
+
+      surrogate    Reached    Average evaluations
+      -------------------------------------------
+      model_a       4 of 5                     55
+      model_b       3 of 5                     30
+      model_c       0 of 5                      -
+
+Each setup has five runs, and these are their results:
+
+=========== ======================
+Setup       Results of its runs
+=========== ======================
+``model_a`` 1, 2, 3, 4 and 9
+``model_b`` 2, 3, 5, 6 and 7
+``model_c`` 10, 11, 12, 13 and 14
+=========== ======================
+
+If there are several problems, a table with the :ref:`average places <average-places>` follows
+at the end.
 
 ``--where PART=VALUE``
    Compare only some of the runs. The option can be given several times, and
    :ref:`filters` explains what it can choose.
 ``--target RULE``
-   How the target of the second table is chosen: ``median``, which is the default, or
+   How the target of the third table is chosen: ``median``, which is the default, or
    ``weakest``.
+``--pairs``
+   Add a table that compares every setup with every other. See :ref:`pairs`.
 ``--times``
    Add a table that shows how long the runs worked. See :ref:`times`.
 ``--latex FOLDER``
@@ -118,6 +136,9 @@ What stands above the tables
    first 100 evaluations of every run count, and a line below the tables says so.
 ``Setups``
    How many setups have runs on this problem.
+``Comparisons``
+   How many pairs of setups were tested. This number decides how much the
+   :ref:`p-values <p-values>` are corrected.
 ``Filter``
    What was chosen with ``--where``.
 ``The same in all``
@@ -152,22 +173,135 @@ results of all runs of a setup:
    than the second one. A wide range means that the result depends much on chance. If higher
    is better, it is the other way round.
 
-**Example.** Setup A has three runs with the results 1, 3 and 8, and setup B has 2, 4 and 5.
-Lower is better. The medians are 3 and 4, so A has the first place. The middle half of A goes
-from 2 to 5.5, that of B from 3 to 4.5. (With so few runs, the limits lie between two results:
-2 is halfway between 1 and 3.) A is a little better, but B is more reliable.
+**Example.** The five results of ``model_a`` are 1, 2, 3, 4 and 9. The one in the middle is 3, so
+this is the median. The middle half goes from 2 to 4. The 9 is a very bad run, but it changes
+neither of these numbers. If a limit lies between two results, a value between them is used.
 
 **A better place does not prove that a setup is better.** With other seeds, the order could
-be different. In the table above, the first five medians are close together and their ranges
-overlap. Only ``rbf`` is clearly apart.
+be different. In the table above, the medians of ``model_a`` and ``model_b`` are close together and
+their ranges overlap. Only ``model_c`` is clearly apart. The second table says how sure this is.
 
 Numbers have three digits, and more if two different medians would look the same otherwise.
+
+
+Is the first setup really better?
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The second table compares the setup with the first place with each other one. Each row names the
+other setup:
+
+``Difference``
+   The median of the other setup minus the median of the first. If lower is better, "+9.00"
+   means that the other setup is worse by 9. If higher is better, the numbers are negative.
+``Wins of the first``
+   Every run of the first setup is compared with every run of the other one. The better result
+   wins, and an equal result is half a win for each side. With 5 runs each, there are 25
+   comparisons. "64% (16/25)" means that the first setup won 16 of them. Two equally good
+   setups win about 50% each.
+``p``
+   How well chance alone could explain these wins. See the next section.
+``Significant``
+   "yes" if p is below 0.05.
+
+**Example.** ``model_a`` is compared with ``model_b``, whose results are 2, 3, 5, 6 and 7:
+
+================= ==================================================== =====
+Result of model_a Against the five results of model_b                  Wins
+================= ==================================================== =====
+1                 Better than all of them                              5
+2                 Better than four, equal to one                       4.5
+3                 Better than three, equal to one                      3.5
+4                 Better than three                                    3
+9                 Better than none                                     0
+================= ==================================================== =====
+
+Together, these are 16 of 25, or 64%.
+
+**The place and the wins can disagree.** The place comes from the medians alone, while the wins
+look at all runs. Suppose that one setup has the results 3, 3, 3, 9 and 9, and another one 1, 2, 4, 5
+and 6. The medians are 3 and 4, so the first one has the better place. But it wins only 9 of 25
+comparisons, because its two bad runs lose against everything. In such a case, neither of the two
+is clearly better.
+
+
+.. _p-values:
+
+What the p-value says
+~~~~~~~~~~~~~~~~~~~~~
+
+Two setups that are equally good almost never have equal results, because chance decides a part
+of them. The p-value answers one question: **if both setups were equally good, how often would
+the wins be at least as one-sided as they are here?** A small p means that chance hardly
+explains the result. By convention, a difference is called significant if p is below 0.05.
+
+It is calculated with the Wilcoxon rank-sum test, which is also called the Mann-Whitney U test:
+
+1. All results of both setups are sorted together. Each gets its rank, from 1 for the lowest.
+   Equal results share the average of their ranks.
+2. The ranks of the first setup are added up.
+3. If both setups were equally good, every way to divide the ranks between them would be equally
+   likely. The p-value is the share of all these ways whose sum is at least as far from the
+   middle as the real one.
+
+SAMAbench counts all ways and uses no approximation. The test looks only at the order of the
+results. It does not matter how they are distributed, and one extremely bad run counts no more
+than any other last place.
+
+**Example.** ``model_a`` and ``model_c`` have five runs each. There are 252 ways to give five of the
+ten ranks to ``model_a``. It wins every comparison, so its ranks are 1 to 5. Only one other way is as
+clear, the one in which ``model_c`` gets these ranks. So p is 2/252 = 0.0079 before the correction
+that is explained below.
+
+With three runs each, there are only 20 ways, and the smallest possible p is 2/20 = 0.1. **With
+three seeds, no difference can ever be significant**, however large it is.
+
+**Every p in the tables is already corrected.** Of 100 tests between equally good setups, about
+five have a p below 0.05 just by chance. The more setups are compared, the more of these false
+findings appear. The method of Holm prevents this: the smallest of all p-values is multiplied by
+the number of tests, the second smallest by one less, and so on. None becomes smaller than the one
+before it, and none is larger than 1. In the example, three pairs were tested, so the 0.0079 becomes
+3 x 0.0079 = 0.024.
+
+All pairs of setups count for this, not only those in the table. The setup with the first place was
+chosen because of the same results, so it had a chance to win against every other one. This is why
+the example is corrected for three tests, although the table shows only two.
+
+**What p does not say:**
+
+* It does not say how large the difference is. With many runs, even a tiny difference is
+  significant. Look at the columns ``Difference`` and ``Wins of the first`` for this.
+* It belongs to the wins and not to the difference of the medians. If the first setup wins less
+  than 50%, a small p speaks for the other setup.
+* A large p does not prove that two setups are equally good. Perhaps there are only too few runs.
+* 50% wins do not always mean that two setups behave alike. A setup whose runs are either very
+  good or very bad wins about half of the comparisons against one that is always in between.
+* It holds for this problem, this budget and these parameters, and not in general.
+
+**If no difference can be significant**, a line below the table says so:
+
+.. code-block:: text
+
+   With 5 seeds and 10 comparisons, no difference can be significant.
+   Use more seeds, or compare fewer setups that you chose before looking at the results.
+
+With 5 seeds, this happens from 5 setups on, because every pair is a test. More seeds help the
+most. A filter also reduces the number of tests, but **choose it before you look at the
+results**. If you pick the best and the worst of many setups from a table and compare only these
+two, you will often find a "significant" difference, even if all setups are equally good.
+
+**To check a finding**, repeat it with new seeds. Write these runs to another folder and compare
+only them, so that the results that gave you the idea do not count again:
+
+.. code-block:: bash
+
+   uv run samabench run configs/ --seeds 11-20 --output output/check
+   uv run samabench compare output/check --where surrogate=model_a --where surrogate=model_c
 
 
 Reaching a target
 ~~~~~~~~~~~~~~~~~
 
-The final results do not say how fast a setup was. The second table therefore counts how many
+The final results do not say how fast a setup was. The third table therefore counts how many
 evaluations the runs needed to find a value that is at least as good as a target. The target is
 calculated from the first table:
 
@@ -186,17 +320,44 @@ Rule        Target
    The mean number of evaluations until the target was reached, **only of the runs that
    reached it**. If there are none, it is a dash.
 
-**Example.** In the example with A and B, the rule ``median`` gives the target 3.5, halfway
-between the medians 3 and 4. Two runs of A reach it, the first one after 20 evaluations and the
-second one after 40. The third run ends with 8 and never reaches it. The table shows "2 of 3" and
-an average of 30.
+**Example.** The medians are 3, 5 and 12, so the rule ``median`` gives the target 5. Four runs of
+``model_a`` reach it, after 40, 50, 60 and 70 evaluations. The fifth run ends with 9 and never reaches
+it. The table shows "4 of 5" and an average of 55.
 
-**Always read both columns together.** The third run of A does not change the 30, although it
+**Always read both columns together.** The fifth run of ``model_a`` does not change the 55, although it
 failed. A setup that reaches the target once, by luck and early, has a very good average. In the
-table above, ``tabpfn`` has the lowest average with 294, but only half of its runs got there.
+table above, ``model_b`` has the lowest average with 30, but only three of its five runs got there.
 
 **Do not compare these numbers with those of another table.** The target depends on the setups
 that are compared. Another filter gives another target.
+
+
+.. _pairs:
+
+Every setup against every other
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The second table shows only the tests of the first setup. ``--pairs`` adds a table with all of
+them:
+
+.. code-block:: text
+
+   4. How often does each setup win against each other one? (wins of the row, and p)
+
+      No.    surrogate            1            2             3
+      --------------------------------------------------------
+        1    model_a              -    64% 0.516    100% 0.024
+        2    model_b      36% 0.516            -    100% 0.024
+        3    model_c       0% 0.024     0% 0.024             -
+
+Each column belongs to the setup with this number. A cell shows how often the setup of the row wins
+against the setup of the column, and the p-value of this pair. So ``model_b`` wins 36% of the
+comparisons with ``model_a``, which wins the other 64%. The p-values are the same as
+in the second table. They do not become larger with ``--pairs``, because all pairs are always
+corrected for.
+
+The table has one column for every setup. With more than about ten setups, it is wider than most
+screens, so choose fewer with ``--where``.
 
 
 .. _times:
@@ -204,17 +365,17 @@ that are compared. Another filter gives another target.
 Times
 ~~~~~
 
-With ``--times``, a third table shows how long the runs worked. This example compares two
-surrogates on ``cantilever_beam``, with three runs of 100 evaluations each:
+With ``--times``, another table shows how long the runs worked:
 
 .. code-block:: text
 
-   3. How long did the runs take? (milliseconds per evaluation, over the whole run)
+   4. How long did the runs take? (milliseconds per evaluation, over the whole run)
 
       surrogate    Fitting    Predicting    Evaluating
       ------------------------------------------------
-      rbf           0.0127       0.00586          21.6
-      tabicl          24.5           156          19.8
+      model_a        0.500          1.00          20.0
+      model_b         30.0           150          20.0
+      model_c         10.0          10.0          20.0
 
 ``Fitting``
    The time in which the surrogate was fitted to measurements. It is a dash without a
@@ -229,7 +390,7 @@ Each number is the total time of a run, divided by the number of its evaluations
 shows the median of the runs. Runs without a saved time do not count for it. The time in which
 the optimizer and SAMAbench itself worked is not included.
 
-**Is a surrogate worth its time?** In the example, ``tabicl`` works for 180 milliseconds until
+**Is a surrogate worth its time?** In the example, ``model_b`` works for 180 milliseconds until
 the next candidate is evaluated, and the evaluation takes only 20. In the same time, a run
 without a surrogate could evaluate ten candidates. If one evaluation took a minute, the 180
 milliseconds would not matter, and only the number of evaluations would count.
@@ -257,6 +418,56 @@ that can be compared, run all setups with one command. The computer should do no
 the meantime.
 
 
+.. _average-places:
+
+Average places
+~~~~~~~~~~~~~~
+
+If there are at least two problems, one table at the end compares the setups over all of them:
+
+.. code-block:: text
+
+   ALL PROBLEMS
+
+   Problems:          4
+   Setups:            3
+
+
+   1. Average places (1 is the best)
+
+      Average place    surrogate
+      --------------------------
+               1.25    model_a
+               2.25    model_b
+               2.50    model_c
+
+      Friedman test: p = 0.174. No clear sign that the setups differ over these 4 problems.
+      This does not prove that they are equal.
+
+On each problem, the setups get places by their medians, as in the first table. The number is the
+average of these places. ``model_a`` is first on three problems and second on one, so it has
+(1 + 1 + 1 + 2) / 4 = 1.25. Objective values cannot be averaged over problems, because the
+problem with the largest values would decide everything. Places can, but they do not say whether a
+setup won by much or by little.
+
+**Only setups that ran on every problem take part.** Otherwise, a setup that ran only on the easy
+problems would have an advantage. The places are given again without the others, so they can differ
+from those in the first tables. A line below names the setups that are missing, and the problems
+that they did not run on.
+
+**The Friedman test** asks whether the places differ more than chance explains. If all setups were
+equally good, every order would be equally likely on each problem. Its p-value is the
+probability of average places that are at least as far apart as these:
+
+* If p is below 0.05, the setups are not all equally good. The test does not say which ones
+  differ.
+* Otherwise, there is no clear sign of a difference. This does not prove that there is none. With
+  few problems, the test notices only very clear differences.
+
+The test needs at least three setups and three problems. If there are fewer, a line says so. Its
+p-value is an approximation, which is better the more problems there are.
+
+
 Notes below the tables
 ~~~~~~~~~~~~~~~~~~~~~~
 
@@ -268,6 +479,8 @@ Some lines appear only if there is something to say. They do not stop the compar
    folder away, or leave it out with ``--where``.
 **The setups have different numbers of runs**
    Setups with fewer runs are judged less reliably. Perhaps some runs are still missing.
+**There is only one setup**
+   The second table is missing, because there is nothing to compare this setup with.
 **The times cannot be compared directly**
    Only with ``--times``. The runs worked under different :ref:`conditions <times>`. The line
    says how many setups had which one.
@@ -291,8 +504,21 @@ Tables for LaTeX
 ~~~~~~~~~~~~~~~~
 
 With ``--latex tables``, the command also writes one file for each table into the folder
-``tables``, such as ``rastrigin-results.tex`` and ``rastrigin-target.tex``, and
-``rastrigin-times.tex`` with ``--times``. Files with the same names are replaced. Each holds a ``tabular`` environment that needs no extra package:
+``tables``:
+
+========================== ==============================================================
+File                       Table
+========================== ==============================================================
+``rastrigin-results``      The final results on Rastrigin.
+``rastrigin-comparison``   The first setup against each other one.
+``rastrigin-target``       Reaching the target.
+``rastrigin-pairs``        Every setup against every other, with ``--pairs``.
+``rastrigin-times``        The times, with ``--times``.
+``average-places``         The average places, if there are at least two problems.
+========================== ==============================================================
+
+All names end in ``.tex``. Files with the same names are replaced. Each holds a ``tabular``
+environment that needs no extra package:
 
 .. code-block:: latex
 
@@ -303,7 +529,8 @@ With ``--latex tables``, the command also writes one file for each table into th
    \end{table}
 
 The first lines of a file are comments that LaTeX does not show. They repeat what stands above
-the tables, so you can still find out later how a table was made.
+the tables, so you can still find out later how a table was made. In ``average-places.tex``, they
+also hold the result of the Friedman test.
 
 
 Comparing from Python
@@ -319,8 +546,9 @@ Comparing from Python
    print(comparison)
    comparison.write_latex("output/tables")
 
-``comparison.problems`` holds the tables of each problem, with their rows as text.
-``times=True`` adds the table with the times.
+``comparison.problems`` holds the tables of each problem, with their rows as text, and
+``comparison.all_problems`` the average places. ``pairs=True`` adds the table with every setup
+against every other, and ``times=True`` the one with the times.
 
 
 Reading runs

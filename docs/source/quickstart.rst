@@ -66,7 +66,7 @@ This takes less than a minute. Then compare them:
 
    uv run samabench compare output/first-study
 
-This is the first of the two tables that it prints, with some columns left out here:
+This is the first of the three tables that it prints, with some columns left out here:
 
 .. code-block:: text
 
