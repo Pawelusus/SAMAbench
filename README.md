@@ -1,6 +1,6 @@
 # SAMAbench
 
-A benchmark library for metaheuristic optimizers assisted by surrogate models. It currently runs random search, a genetic algorithm or differential evolution, with or without a surrogate. The problems are four test functions (Sphere, Rastrigin, Ackley and Rosenbrock), one from engineering, a simulated cantilever beam, and optionally the 24 functions of COCO's suite `bbob`.
+A benchmark library for metaheuristic optimizers assisted by surrogate models. It currently runs random search, a genetic algorithm or differential evolution, with or without a surrogate. The problems are four test functions (Sphere, Rastrigin, Ackley and Rosenbrock), a simulated beam from engineering, and optionally a simulated battery cell and the 24 functions of COCO's suite `bbob`.
 
 ## Install
 
@@ -146,7 +146,7 @@ uv run python -c "from samabench.surrogates.tabicl import ensure_weights; ensure
 
 ## Optional: COCO's test functions
 
-The problem `bbob` gives you the 24 test functions with which [COCO](https://coco-platform.org/) compares optimizers. They need one more extra. Name the others too, because uv removes the packages of every extra that you leave out:
+The problem `bbob` gives you the 24 test functions with which [COCO](https://coco-platform.org/) compares optimizers. They need one more extra. Name all others that you use too, because uv removes the packages of every extra that you leave out:
 
 ```bash
 uv sync --extra surrogates --extra plots --extra coco
@@ -155,13 +155,24 @@ uv run samabench run examples/bbob_ga_ps_rbf.json
 
 [Components](docs/source/components.rst) explains the functions and their instances.
 
+## Optional: The battery
+
+The problem `battery_design` looks for the layers of a battery cell that deliver the most energy for their size. [PyBaMM](https://pybamm.org/) simulates each cell, which takes about a second. With the parameter `cycles`, the cell ages first, which takes longer. The problem needs an extra too:
+
+```bash
+uv sync --extra surrogates --extra plots --extra coco --extra battery
+uv run samabench run examples/battery_ga_ps_rbf.json
+```
+
+[A battery cell](docs/source/components/battery_design.rst) explains the problem, its variables and where they come from.
+
 ## Test
 
 ```bash
 uv run pytest
 ```
 
-This leaves out the slow tests, which use the real TabPFN and TabICL models. They need the packages and weights of the models, and run only if you ask for them:
+This leaves out the slow tests, which use the real TabPFN and TabICL models and simulate real battery cells. They need the packages of `surrogates` and `battery` and the weights of the models, and run only if you ask for them:
 
 ```bash
 uv run pytest -m slow

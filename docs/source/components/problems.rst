@@ -12,19 +12,23 @@ Name                Variables What it is
 ``ackley``          1 or more A formula: a hole in a wavy plain
 ``rosenbrock``      2 or more A formula: a curved valley
 ``cantilever_beam`` 15        A simulation: :doc:`how far a beam bends <cantilever_beam>`
+``battery_design``  7         A simulation: :doc:`how much energy a battery cell delivers
+                              <battery_design>`
 ``bbob``            2 to 40   Formulas: :doc:`the 24 test functions of COCO <bbob>`
 =================== ========= ==============================================================
 
-All of these problems are minimized.
+All of these problems are minimized, except ``battery_design``, where a high value is better.
 
-**None of them is expensive.** Surrogates are meant for problems where one evaluation takes minutes
-or hours. Here, it takes a fraction of a second, even for the beam. That is intended: a comparison
-needs thousands of evaluations. It therefore counts evaluations and not seconds.
+**None of them is really expensive.** Surrogates are meant for problems where one evaluation takes
+minutes or hours. Here, it takes about a second for a new battery cell and a fraction of a second
+for all others. Only a battery cell that ages takes longer. The short times are intended: a
+comparison needs thousands of evaluations. It therefore counts evaluations and not seconds.
 
 .. toctree::
    :maxdepth: 1
 
    cantilever_beam
+   battery_design
    bbob
 
 
@@ -106,8 +110,8 @@ Name           Lowest Highest
 
 The best point is never in the middle of its space, because an optimizer that tends towards
 the middle would then look better than it is. If you set other bounds in the
-:doc:`config <../configuration>`, avoid the middle too. ``cantilever_beam`` and ``bbob`` refuse
-other bounds.
+:doc:`config <../configuration>`, avoid the middle too. ``cantilever_beam``,
+``battery_design`` and ``bbob`` refuse other bounds.
 
 
 Sources
