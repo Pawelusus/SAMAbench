@@ -1,11 +1,13 @@
 """The TabPFN surrogate, a trained model that learns in context."""
 
 import hashlib
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import numpy as np
+from pydantic import Field
 
 from samabench.core.arrays import FloatMatrix, FloatVector
 from samabench.core.surrogate import (
@@ -18,6 +20,11 @@ from samabench.errors import ComponentError, IssueCode
 from samabench.registry.builtins import surrogates
 
 ModelName = Literal["fast", "normal"]
+
+# What TabPFN accepts for its settings.
+AtLeastOne = Annotated[int, Field(ge=1)]
+Positive = Annotated[float, Field(gt=0)]
+Auto = Literal["auto"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,11 +66,19 @@ class TabPFN(InContextSurrogateModel, SurrogateModel):
         seed: The seed for TabPFN's random numbers.
         device: What the calculations run on.
         model: Which of the two models it uses.
+        chosen: TabPFN's own settings by name.
     """
 
-    def __init__(self, seed: int, device: Literal["cpu"], model: ModelName) -> None:
+    def __init__(
+        self,
+        seed: int,
+        device: Literal["cpu"],
+        model: ModelName,
+        chosen: Mapping[str, object],
+    ) -> None:
         self._seed = seed
         self._device = device
+        self._chosen = chosen
         self._model: ModelName = model
         self._regressor: Any = None
         self._context_size = 0
@@ -114,6 +129,7 @@ class TabPFN(InContextSurrogateModel, SurrogateModel):
 
         self._regressor = TabPFNRegressor.create_default_for_version(
             ModelVersion(WEIGHTS[self._model].version),
+            **self._chosen,
             model_path=ensure_weights(self._model),
             device=self._device,
             random_state=self._seed,
@@ -200,8 +216,11 @@ def create_tabpfn(
     seed: int,
     model: ModelName = "fast",
     device: Literal["cpu"] = "cpu",
+    n_estimators: AtLeastOne | Auto = "auto",
+    softmax_temperature: Positive | Auto = "auto",
+    average_before_softmax: bool | Auto = "auto",
 ) -> TabPFN:
-    """Build ``tabpfn``.
+    """Build ``tabpfn``. From ``n_estimators`` on, the parameters are those of TabPFN.
 
     Args:
         seed: The seed of the surrogate, which the run supplies.
@@ -209,7 +228,21 @@ def create_tabpfn(
             quicker than ``normal``.
         device: What the calculations run on. Only ``cpu`` is possible for now, so that
             a config gives the same results on every machine.
+        n_estimators: How many times the model predicts, each time with the table arranged
+            differently, at least 1. The mean of all is used, and the time grows with it.
+            ``auto`` means 8, or more for tables with very many features.
+        softmax_temperature: How evenly the model spreads the probabilities over the
+            possible values, above 0. Higher numbers spread them more. ``auto`` uses the
+            value stored with the weights.
+        average_before_softmax: Whether the mean of the predictions is taken before they
+            become probabilities, or after it. ``auto`` uses the choice stored with the
+            weights.
     """
     import tabpfn  # noqa: F401  # shows at once if the package is missing
 
-    return TabPFN(seed, device, model)
+    chosen = {
+        "n_estimators": n_estimators,
+        "softmax_temperature": softmax_temperature,
+        "average_before_softmax": average_before_softmax,
+    }
+    return TabPFN(seed, device, model, chosen)

@@ -1,10 +1,12 @@
 """The TabICL surrogate, a trained model that learns in context."""
 
 import hashlib
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import numpy as np
+from pydantic import Field
 
 from samabench.core.arrays import FloatMatrix, FloatVector
 from samabench.core.surrogate import (
@@ -17,6 +19,13 @@ from samabench.errors import ComponentError, IssueCode
 from samabench.registry.builtins import surrogates
 
 Task = Literal["regressor", "classifier"]
+
+# What TabICL accepts for its settings.
+AtLeastOne = Annotated[int, Field(ge=1)]
+Positive = Annotated[float, Field(gt=0)]
+NormMethod = Literal["none", "power", "quantile", "quantile_rtdl", "robust"]
+NormMethods = Annotated[list[NormMethod], Field(min_length=1)]
+ShuffleMethod = Literal["none", "shift", "random", "latin"]
 
 # The weight file this version of SAMAbench uses for each task, and its SHA-256.
 WEIGHTS: dict[Task, tuple[str, str]] = {
@@ -43,11 +52,15 @@ class TabICL(InContextSurrogateModel, SurrogateModel):
     Args:
         seed: The seed for TabICL's random numbers.
         device: What the calculations run on.
+        chosen: TabICL's own settings by name.
     """
 
-    def __init__(self, seed: int, device: Literal["cpu"]) -> None:
+    def __init__(
+        self, seed: int, device: Literal["cpu"], chosen: Mapping[str, object]
+    ) -> None:
         self._seed = seed
         self._device = device
+        self._chosen = chosen
         self._regressor: Any = None
         self._context_size = 0
 
@@ -100,6 +113,7 @@ class TabICL(InContextSurrogateModel, SurrogateModel):
         from tabicl import TabICLRegressor
 
         self._regressor = TabICLRegressor(
+            **self._chosen,
             model_path=ensure_weights(),
             allow_auto_download=False,
             device=self._device,
@@ -167,14 +181,35 @@ def ensure_weights(task: Task = "regressor") -> Path:
 
 
 @surrogates.register("tabicl", example={"device": "cpu"}, extra="surrogates")
-def create_tabicl(*, seed: int, device: Literal["cpu"] = "cpu") -> TabICL:
-    """Build ``tabicl``.
+def create_tabicl(
+    *,
+    seed: int,
+    device: Literal["cpu"] = "cpu",
+    n_estimators: AtLeastOne = 8,
+    norm_methods: NormMethods | None = None,
+    feat_shuffle_method: ShuffleMethod = "latin",
+    outlier_threshold: Positive = 4.0,
+) -> TabICL:
+    """Build ``tabicl``. From ``n_estimators`` on, the parameters are those of TabICL.
 
     Args:
         seed: The seed of the surrogate, which the run supplies.
         device: What the calculations run on. Only ``cpu`` is possible for now, so that
             a config gives the same results on every machine.
+        n_estimators: How many times the model predicts, each time with the table arranged
+            differently, at least 1. The mean of all is used, and the time grows with it.
+        norm_methods: How the features are changed first. The predictions take turns with
+            the methods in this list. ``None`` means ``none`` and ``power``.
+        feat_shuffle_method: How the order of the features differs between the predictions.
+        outlier_threshold: How many standard deviations a feature may be away from its mean,
+            above 0. Values further away are moved to this limit.
     """
     import tabicl  # noqa: F401  # shows at once if the package is missing
 
-    return TabICL(seed, device)
+    chosen = {
+        "n_estimators": n_estimators,
+        "norm_methods": norm_methods,
+        "feat_shuffle_method": feat_shuffle_method,
+        "outlier_threshold": outlier_threshold,
+    }
+    return TabICL(seed, device, chosen)

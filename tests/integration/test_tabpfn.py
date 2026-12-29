@@ -170,9 +170,17 @@ def test_model_is_built_from_the_chosen_file(
     file: str,
     version: str,
 ) -> None:
-    surrogate = create(name, seed=7, **parameters)
+    chosen: dict[str, object] = {
+        "n_estimators": 2,
+        "softmax_temperature": 0.5,
+        "average_before_softmax": True,
+    }
+    if name == "tabpfn_classifier":
+        chosen["balance_probabilities"] = True
+    surrogate = create(name, seed=7, **parameters, **chosen)
     surrogate.prepare()
-    settings = {"version": version, "device": "cpu", "random_state": 7}
+    fixed = {"version": version, "device": "cpu", "random_state": 7}
+    settings = {**chosen, **fixed}
     assert surrogate.settings == settings
     options = getattr(surrogate, attribute).options
     assert options == {**settings, "model_path": loading.folder / file}
@@ -180,6 +188,15 @@ def test_model_is_built_from_the_chosen_file(
     metadata = surrogate.metadata
     assert (metadata.family, metadata.model_id) == (name, file)
     assert metadata.revision == hashlib.sha256(RIGHT_BYTES).hexdigest()
+
+
+@pytest.mark.parametrize("name", ["n_estimators", "softmax_temperature"])
+def test_value_outside_its_range_is_refused(
+    loading: FakeModelLoading, name: str
+) -> None:
+    value: dict[str, Any] = {name: 0}
+    with pytest.raises(ComponentError, match=f"{name}.*should"):
+        create(**value)
 
 
 def test_measurements_become_the_context(loading: FakeModelLoading) -> None:

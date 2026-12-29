@@ -74,8 +74,9 @@ def hub(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakeHub:
     return fake
 
 
-def create(name: str = "tabicl", seed: int = 1) -> Any:
-    parameters = {"good_share": 0.3} if name == "tabicl_classifier" else {}
+def create(name: str = "tabicl", seed: int = 1, **parameters: object) -> Any:
+    if name == "tabicl_classifier":
+        parameters["good_share"] = 0.3
     return surrogates.create(name, parameters, seed=seed)
 
 
@@ -104,9 +105,20 @@ def test_classifier_needs_the_package_too(monkeypatch: pytest.MonkeyPatch) -> No
 def test_model_is_built_from_one_exact_weight_file(
     hub: FakeHub, name: str, attribute: str, file: str
 ) -> None:
-    surrogate = create(name, seed=7)
+    chosen: dict[str, object] = {
+        "n_estimators": 2,
+        "norm_methods": ["robust"],
+        "feat_shuffle_method": "random",
+        "outlier_threshold": 3.0,
+    }
+    if name == "tabicl_classifier":
+        chosen["class_shuffle_method"] = "none"
+        chosen["softmax_temperature"] = 0.5
+        chosen["average_logits"] = False
+    surrogate = create(name, seed=7, **chosen)
     surrogate.prepare()
-    settings = {"allow_auto_download": False, "device": "cpu", "random_state": 7}
+    fixed = {"allow_auto_download": False, "device": "cpu", "random_state": 7}
+    settings = {**chosen, **fixed}
     assert surrogate.settings == settings
     options = getattr(surrogate, attribute).options
     assert options == {**settings, "model_path": hub.file}
@@ -114,6 +126,18 @@ def test_model_is_built_from_one_exact_weight_file(
     metadata = surrogate.metadata
     assert (metadata.family, metadata.model_id) == (name, file)
     assert metadata.revision == hashlib.sha256(RIGHT_BYTES).hexdigest()
+
+
+@pytest.mark.parametrize(
+    "name,value",
+    [("n_estimators", 0), ("norm_methods", []), ("outlier_threshold", 0)],
+)
+def test_value_outside_its_range_is_refused(
+    hub: FakeHub, name: str, value: object
+) -> None:
+    chosen: dict[str, Any] = {name: value}
+    with pytest.raises(ComponentError, match=f"{name}.*should"):
+        create(**chosen)
 
 
 def test_wrong_weight_file_is_refused_and_named(hub: FakeHub) -> None:
