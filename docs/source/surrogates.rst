@@ -131,13 +131,16 @@ has this one:
 ``all selected measurements have the same fitness``
    None of them is better than the others, so none can count as good.
 
-``rbf`` has three:
+``rbf`` has four:
 
 ``too few distinct rows``
    Too many of the measured candidates are equal.
 ``rows lie in a lower-dimensional subspace``
    The candidates do not spread in every direction. With two variables, for example, they
    all lie on one line, or almost.
+``rows do not determine the polynomial``
+   The same for a ``degree`` above 1, which needs more than that: with two variables and
+   ``degree`` 2, for example, the candidates must not all lie on one circle.
 ``the RBF system is singular``
    Some candidates are so close to each other that the equations have no solution.
 

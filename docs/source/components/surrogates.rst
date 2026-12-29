@@ -25,16 +25,38 @@ Name                  Kind of model                           Predicts       Ext
 -------
 
 Draws a smooth function through all measured values: a linear function plus one term for
-each measurement, which grows with the cube of the distance to it. RBF stands for radial
-basis function. The calculations are done by SciPy's ``RBFInterpolator``.
+each measurement, which depends on the distance to it. RBF stands for radial basis function.
+The calculations are done by SciPy's ``RBFInterpolator``, which explains the `formulas of the
+kernels <https://docs.scipy.org/doc/scipy/reference/generated/scipy.interpolate.RBFInterpolator.html>`_.
 
+``kernel``
+   How the term of a measurement depends on the distance. With ``cubic``, the default, it grows
+   with the cube of the distance. ``linear``, ``thin_plate_spline`` and ``quintic`` grow more
+   slowly or more quickly. The term of ``gaussian``, ``inverse_multiquadric`` and
+   ``inverse_quadratic`` fades away with the distance, and that of ``multiquadric`` grows almost
+   evenly.
+``epsilon``
+   How quickly the term changes with the distance, above 0. ``gaussian``, ``multiquadric``,
+   ``inverse_multiquadric`` and ``inverse_quadratic`` need it, and it has no default for them. The
+   others need none: for them, it only changes what ``smoothing`` means.
+``degree``
+   The highest power in the function to which the terms are added: 0 for a constant, 1 for a
+   linear function, 2 for one with squares. With ``null``, the default, it is the lowest one that
+   suits the kernel: 1 for ``cubic`` and ``thin_plate_spline``, 2 for ``quintic`` and 0 for the
+   others. A lower one is refused.
+``neighbors``
+   How many of the closest measurements each prediction uses. The default, ``null``, means all of
+   them. The number has to be large enough for ``degree``, which means at least 11 with 10 variables
+   and a linear function. If the closest ones all lie on one line or plane, the run stops with an
+   error, so do not choose it too low.
 ``smoothing``
    How far the function may stay away from the measured values, at least 0. With 0, the
    default, it passes through all of them. The higher the number, the closer it gets to
-   a linear function.
+   the function without the terms.
 
-It needs at least one measurement more than the problem has variables, and they must not
-all lie on one line or plane. If they do, the fit is :ref:`skipped <skipped-fits>`. Of
+With a linear function, it needs at least one measurement more than the problem has variables,
+and they must not all lie on one line or plane. With ``degree`` 2, it needs many more: 66 with 10
+variables. If the measurements are not enough, the fit is :ref:`skipped <skipped-fits>`. Of
 several equal candidates, only the first is used.
 
 Fits get much slower with more measurements. The ``max_size`` of
@@ -54,8 +76,20 @@ every prediction. The prediction is the mean of the values it thinks are possibl
    ``normal``, which is larger, slower and needs more memory.
 ``device``
    What the calculations run on. Only ``cpu`` is possible for now, which is the default.
+``n_estimators``
+   How many times the network predicts, each time with the table arranged differently. The mean of
+   all is used, and the time grows with the number. The default, ``auto``, means 8 times, or more
+   for tables with very many variables.
+``softmax_temperature``
+   How evenly the network spreads the probabilities over the values it thinks are possible, above
+   0. Higher numbers spread them more. The default, ``auto``, uses the number stored with the
+   weights.
+``average_before_softmax``
+   Whether the mean of the predictions is taken before they become probabilities (``true``) or
+   after it (``false``). The default, ``auto``, uses the choice stored with the weights.
 
-It needs at least 2 measurements and takes at most 5000. It needs extra packages and a
+The last three have the names that TabPFN uses. It needs at least 2 measurements and takes at
+most 5000. It needs extra packages and a
 file with the weights of the network. Each of the two models has its own file. The README
 explains how to get them, and what the licence of the weights allows.
 
@@ -92,8 +126,22 @@ thinks are possible.
 
 ``device``
    What the calculations run on. Only ``cpu`` is possible for now, which is the default.
+``n_estimators``
+   How many times the network predicts, each time with the table arranged differently. The mean of
+   all is used, and the time grows with the number. The default is 8.
+``norm_methods``
+   How the variables are changed before the network sees them: a list with one or more of ``none``,
+   ``power``, ``quantile``, ``quantile_rtdl`` and ``robust``. The predictions take turns with them.
+   The default, ``null``, means ``none`` and ``power``.
+``feat_shuffle_method``
+   How the order of the variables differs between the predictions: ``latin``, which is the default,
+   ``shift``, ``random`` or ``none``.
+``outlier_threshold``
+   How far a variable may be away from its mean, in standard deviations, above 0. Values further
+   away are moved to this limit. The default is 4.
 
-It needs at least 2 measurements and takes at most 48,000. It was trained on tables with
+The last four have the names that TabICL uses. It needs at least 2 measurements and takes at most
+48,000. It was trained on tables with
 300 to 48,000 rows, and `its authors <https://github.com/soda-inria/tabicl>`_ have not
 tested it with smaller ones. In most runs, the first fits have fewer measurements than
 that.
@@ -235,6 +283,21 @@ names and defaults of scikit-learn:
 ``kernel``
    The shape of the boundary: ``rbf``, which is the default, ``linear``, ``poly`` or
    ``sigmoid``.
+``degree``
+   The highest power in the kernel ``poly``, at least 0. The default is 3. The other kernels do not
+   use it.
+``coef0``
+   The constant in the kernels ``poly`` and ``sigmoid``. The default is 0. The other kernels do not
+   use it.
+``shrinking``
+   Whether a fit may leave out measurements that seem not to matter. This is usually faster, and
+   the default is ``true``.
+``tol``
+   How exact a fit has to be before it stops, above 0. The default is 0.001, and lower is more
+   exact.
+``max_iter``
+   The most steps of one fit, at least 1. The default is 1,000,000. This one is not from
+   scikit-learn, which has no limit.
 
 **Other values of** ``kernel`` **and** ``gamma`` **can make it much worse.** In a small
 test on four functions with 10 variables, it had to find the 10 best of 90 candidates.
@@ -243,21 +306,36 @@ to ``auto``, it found fewer than 2, and picking at random finds about 1.
 
 It needs at least 2 measurements and no extra packages. With the defaults, a fit to 500
 measurements takes a small fraction of a second. Some settings need far more steps, such
-as the kernel ``linear`` with a large ``C``. After 1,000,000 steps, a fit is stopped.
+as the kernel ``linear`` with a large ``C``. After ``max_iter`` steps, a fit is stopped.
 scikit-learn then warns, and the unfinished model is used.
 
 
 ``tabicl_classifier``
 ~~~~~~~~~~~~~~~~~~~~~
 
-The classifier of TabICL 2. The score is the probability that a candidate is good. It has
-the parameter ``device``, the limits and the memory use of ``tabicl``, but a file with
-weights of its own. The README explains how to get it.
+The classifier of TabICL 2. The score is the probability that a candidate is good. It has all
+parameters, the limits and the memory use of ``tabicl``, but a file with weights of its own. The
+README explains how to get it. It also has these parameters of TabICL:
+
+``class_shuffle_method``
+   How the order of "good" and "bad" differs between the predictions, with the same choices as
+   ``feat_shuffle_method``. The default is ``shift``.
+``softmax_temperature``
+   How far the scores are moved towards 0.5, above 0. Higher numbers move them closer to it. The
+   default is 0.9.
+``average_logits``
+   Whether the mean of the predictions is taken before they become probabilities (``true``, the
+   default) or after it (``false``).
 
 
 ``tabpfn_classifier``
 ~~~~~~~~~~~~~~~~~~~~~
 
-TabPFN 3.5 as a classifier. The score is the probability that a candidate is good. It has
-the parameters ``model`` and ``device`` of ``tabpfn``, uses the same files with weights,
-and has the same limits. It also needs about as much time and memory.
+TabPFN 3.5 as a classifier. The score is the probability that a candidate is good. It has all
+parameters of ``tabpfn``, uses the same files with weights, and has the same limits. It also needs
+about as much time and memory. It has one more parameter of TabPFN:
+
+``balance_probabilities``
+   Whether the scores are corrected for the different numbers of good and bad measurements. The
+   default is ``false``. The order of the candidates stays the same, so this only changes the
+   scores in ``predictions.jsonl``.
