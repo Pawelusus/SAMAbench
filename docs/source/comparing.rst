@@ -120,6 +120,9 @@ at the end.
    Add a table that compares every setup with every other. See :ref:`pairs`.
 ``--times``
    Add a table that shows how long the runs worked. See :ref:`times`.
+``--ranking``
+   Add a table that says how well the surrogates told good candidates from bad ones. It needs values
+   that another command calculates first. See :ref:`ranking`.
 ``--by PART``
    Compare the values of one part, such as all surrogates, instead of whole setups. This prints other
    tables. See :doc:`grouping`.
@@ -421,6 +424,111 @@ that can be compared, run all setups with one command. The computer should do no
 the meantime.
 
 
+.. _ranking:
+
+How well the surrogates ranked candidates
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The tables above say how good a setup is. ``--ranking`` helps to explain why. A surrogate does not
+have to predict exact values. It has to tell good candidates from bad ones, so that the
+evaluations are spent on the good ones. The table says how well it did that:
+
+.. code-block:: text
+
+   4. How well did the surrogates rank the candidates?
+
+      surrogate    Kendall's tau    Best ones evaluated    At random
+      --------------------------------------------------------------
+      model_a               0.80               1.0 of 2          0.8
+      model_b               0.40               2.0 of 2          0.8
+      model_c              -1.00               0.0 of 2          0.8
+
+**First, calculate the missing values.** A run knows the real value of a candidate only if it
+evaluated it. To judge a prediction, the real values of the other candidates are needed too. The
+evaluated ones alone would mislead, because they are those that the surrogate liked best. This
+command calculates what is missing:
+
+.. code-block:: bash
+
+   uv run samabench calculate-fitness output/study
+   uv run samabench compare output/study --ranking
+
+It evaluates every candidate that was only predicted, and saves the values to a
+:ref:`file of their own <calculated-fitness>` in the folder of each run. Nothing else in the folder
+changes, and these values never count as evaluations of the run. ``--ranking`` then reads every
+prediction, so ``compare`` takes longer with it.
+
+.. warning::
+
+   **These can be many more evaluations than the run itself made.** A run with ``preselection`` that
+   predicts 90 candidates in each iteration and evaluates 10 of them leaves out 80, so the command
+   makes about eight evaluations for each one of the run. This is fine for test functions. For an
+   expensive problem, it can take much longer than the run. The command prints an estimate when it
+   starts. Leave such problems out by giving it only the folders of the others.
+
+``--at-once N``
+   Work on several runs at the same time. The default is 1.
+
+After an interruption, the same command continues where it stopped. Before it calculates anything,
+it evaluates one candidate of each run again. If the value differs from the saved one, the problem has
+changed since the run, for example with another version of a library. The command then leaves this run
+out, goes on with the others, and ends with the exit code 2.
+
+``Kendall's tau``
+   Whether the predicted order of the candidates is the real one. It takes every pair of candidates
+   and asks whether the better prediction belongs to the better candidate. 1 means that all pairs are
+   right, 0 that half of them are, as with random predictions, and -1 that all are wrong.
+``Best ones evaluated``
+   Whether the strategy picked the right candidates. If a run evaluates 10 candidates in each
+   iteration, this is how many of them belong to the 10 that were really the best.
+``At random``
+   How many of the best ones it would have found by picking at random. A surrogate is only useful
+   if the number to the left is clearly higher.
+
+**Example.** ``model_a`` predicted five candidates, and the two with the best predictions were
+evaluated:
+
+========== ========== =========
+Prediction Real value Evaluated
+========== ========== =========
+10         12         yes
+20         35         yes
+30         20         no
+40         50         no
+50         60         no
+========== ========== =========
+
+Five candidates make ten pairs. Only one is in the wrong order: 20 was predicted for 35, and 30 for 20.
+Kendall's tau is the number of right pairs minus the number of wrong ones, divided by all pairs:
+(9 - 1) / 10 = 0.80. Pairs with equal values count for neither side, and the variant tau-b makes up for
+them. The two best candidates are those with 12 and 20, and one of them was
+evaluated, so it is 1 of 2. Two random picks out of five would find 2 x 2 / 5 = 0.8 of them.
+
+**Both numbers are needed, because they can disagree.** ``model_b`` has a lower tau, but it found
+both of the best candidates. It put the three bad ones in the wrong order, which costs nothing, because
+none of them was evaluated.
+
+Both are calculated for every iteration. For a run, the table takes the median of all tau values
+and the mean of the best ones evaluated. For a setup, it takes the median of its runs.
+
+**Read the numbers with care:**
+
+* A better ranking does not always lead to a better result. The optimizer also needs new candidates
+  that are worth finding.
+* Compare "Best ones evaluated" only between setups with the same number "At random". To pick 10 of 30
+  is easier than to pick 10 of 90.
+* With ``individual_based``, the optimizer continues with the predictions of the other candidates, so
+  tau says more there.
+* With ``preselection`` and ``"selection": "per_group"``, even a perfect surrogate misses some of the
+  best, because the strategy picks the best ones of each group and not of all candidates.
+* The dash means that there is nothing to say. ``generation_based`` evaluates all candidates of a
+  generation or none, so it never picks. A setup without a surrogate has no predictions.
+
+For a surrogate that :ref:`gives scores <classification-surrogates>`, the scores are the predictions,
+and a higher one is better. If all predictions in an iteration are equal, there is no order and no tau.
+A line below the tables says how often this happened.
+
+
 .. _average-places:
 
 Average places
@@ -517,6 +625,7 @@ File                       Table
 ``rastrigin-target``       Reaching the target.
 ``rastrigin-pairs``        Every setup against every other, with ``--pairs``.
 ``rastrigin-times``        The times, with ``--times``.
+``rastrigin-ranking``      The ranking of candidates, with ``--ranking``.
 ``average-places``         The average places, if there are at least two problems.
 ========================== ==============================================================
 

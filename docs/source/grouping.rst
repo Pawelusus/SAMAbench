@@ -99,8 +99,8 @@ The command
 
 ``--by`` takes any of the six parts: ``surrogate``, ``strategy``, ``archive_management``,
 ``optimizer``, ``training_strategy`` or ``initial_design``. These tables replace the normal ones, so
-``--by`` cannot be combined with ``--target``, ``--pairs`` or ``--times``. ``--where`` and ``--latex``
-work as :doc:`always <comparing>`. The LaTeX files have names such as ``by-surrogate-pairs.tex``.
+``--by`` cannot be combined with ``--target``, ``--pairs``, ``--times`` or ``--ranking``. ``--where``
+and ``--latex`` work as :doc:`always <comparing>`. The LaTeX files have names such as ``by-surrogate-pairs.tex``.
 
 
 Average places

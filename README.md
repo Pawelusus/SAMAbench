@@ -74,7 +74,7 @@ Each run writes to a folder of its own, such as `output/study/sphere_ga/seed-1`.
 uv run samabench compare output/study
 ```
 
-For each problem, this prints which setup (surrogate, strategy, optimizer and so on) found the best values, whether the first one is significantly better than the others, and how often and how fast each one reached a common target. For several problems, it also prints the average places. `--where surrogate=rbf` compares only some of the runs, `--pairs` tests every setup against every other, `--by surrogate` compares the surrogates in setups that are equal in everything else, `--times` also shows how long the surrogates and the evaluations took, and `--latex tables` also writes the tables for LaTeX. [Comparing runs](docs/source/comparing.rst) and [Comparing one part of the setup](docs/source/grouping.rst) explain every number.
+For each problem, this prints which setup (surrogate, strategy, optimizer and so on) found the best values, whether the first one is significantly better than the others, and how often and how fast each one reached a common target. For several problems, it also prints the average places. `--where surrogate=rbf` compares only some of the runs, `--pairs` tests every setup against every other, `--by surrogate` compares the surrogates in setups that are equal in everything else, `--times` also shows how long the surrogates and the evaluations took, `--ranking` how well the surrogates told good candidates from bad ones (after `samabench calculate-fitness output/study`), and `--latex tables` also writes the tables for LaTeX. [Comparing runs](docs/source/comparing.rst) and [Comparing one part of the setup](docs/source/grouping.rst) explain every number.
 
 ### Plot the results
 
@@ -83,7 +83,7 @@ uv sync --extra surrogates --extra plots
 uv run samabench plot output/study --kind curves --output plots/curves.pdf
 ```
 
-This draws the best value after each evaluation, with a page for each problem. `--kind boxes` shows the final result of every run, `--kind times` how long the surrogates and the evaluations took, and `--kind heatmap --rows surrogate --columns strategy` how well every combination of the two worked over all problems. `--where` chooses runs as above, `--best surrogate` shows only the best setup of each surrogate, and `--split strategy` gives every strategy a plot of its own. The first command installs matplotlib; name all other extras that you use too, because uv removes the packages of every extra that you leave out. [Plotting runs](docs/source/plotting.rst) explains how to read the plots.
+This draws the best value after each evaluation, with a page for each problem. `--kind boxes` shows the final result of every run, `--kind times` how long the surrogates and the evaluations took, `--kind ranking` how well the surrogates ranked candidates, and `--kind heatmap --rows surrogate --columns strategy` how well every combination of the two worked over all problems. `--where` chooses runs as above, `--best surrogate` shows only the best setup of each surrogate, and `--split strategy` gives every strategy a plot of its own. The first command installs matplotlib; name all other extras that you use too, because uv removes the packages of every extra that you leave out. [Plotting runs](docs/source/plotting.rst) explains how to read the plots.
 
 ## Output folder
 

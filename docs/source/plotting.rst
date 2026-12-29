@@ -27,7 +27,8 @@ The command
 
 ``--kind KIND``
    What to draw: :ref:`curves <plot-curves>`, :ref:`boxes <plot-boxes>`,
-   :ref:`times <plot-times>` or a :ref:`heatmap <heatmap>`. This option is required.
+   :ref:`times <plot-times>`, :ref:`ranking <plot-ranking>` or a :ref:`heatmap <heatmap>`. This
+   option is required.
 ``--output FILE``
    The PDF. Its folder is created if it is missing, and an existing file is replaced. This option is
    required.
@@ -164,10 +165,42 @@ The setup with the best result is at the top. A long bar at the bottom therefore
 that is slow and not good either.
 
 
+.. _plot-ranking:
+
+Ranking
+-------
+
+``--kind ranking`` shows how well the surrogates told good candidates from bad ones, and whether they
+got better or worse during the run. :ref:`ranking` explains both numbers. As there,
+``samabench calculate-fitness`` has to calculate the missing values first.
+
+There are two pages where the other kinds have one:
+
+1. Kendall's tau, which compares the predicted order of the candidates with the real one.
+2. The share of the best candidates that were evaluated. The dotted line is what a random choice would
+   reach. If strategies choose from different numbers of candidates, each has a dotted line of its
+   own.
+
+Horizontal axis
+   The number of objective evaluations, as in :ref:`plot-curves`. The values that
+   ``calculate-fitness`` calculated do not count.
+Point
+   One tenth of the run. The point at 300 of 500 evaluations stands for the iterations that ended after
+   251 to 300. It is the median of the runs, and each run is summed up as in the table of
+   ``compare --ranking``. Single iterations would differ too much to see anything.
+
+The first point is missing if the initial design takes the first tenth, because nothing is predicted
+there. A setup without a surrogate has no line. ``generation_based`` has none on the second page,
+because it never chooses between candidates.
+
+**Look for lines that fall.** Late in a run, the candidates can be so similar that it gets harder to
+tell them apart. A surrogate whose line reaches the dotted one no longer helps to choose.
+
+
 Heat maps
 ---------
 
-``--kind heatmap`` is different from the other three. It does not show setups on one problem, but the
+``--kind heatmap`` is different from the other kinds. It does not show setups on one problem, but the
 average places of all combinations of two parts over all problems, in a single plot. It is
 explained together with the groups that it compares, on :ref:`another page <heatmap>`. The rest of this
 page is about the other kinds.
@@ -176,8 +209,8 @@ page is about the other kinds.
 Telling the setups apart
 ------------------------
 
-Names show only the parts in which the setups differ. In ``curves`` and ``boxes``, every setup also
-has a look of its own:
+Names show only the parts in which the setups differ. In ``curves``, ``boxes`` and ``ranking``, every
+setup also has a look of its own:
 
 ============================================= ===================================================
 Part of the setup                             What shows it
@@ -280,8 +313,8 @@ Value      Axis
 ``--evaluation-scale`` is for the axis with the evaluations in ``curves``. It is ``linear`` by
 default. ``log`` gives the first evaluations more room, as in the plots of COCO.
 
-``times`` always has a linear axis. On a logarithmic one, the lengths of the pieces of a bar would
-mean nothing.
+``times`` and ``ranking`` always have linear axes. On a logarithmic one, the lengths of the pieces of a
+bar would mean nothing, and Kendall's tau can be below 0.
 
 
 What the command prints
