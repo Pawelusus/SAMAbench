@@ -175,6 +175,28 @@ is always at least one of each kind. ``fit`` never sees their fitness.
 ``src/samabench/surrogates/svc.py`` is a complete example.
 
 
+.. _surrogate-colour:
+
+Its colour in plots
+-------------------
+
+``samabench plot`` gives a new surrogate a free colour. This can be another one in the next plot,
+because it depends on which other surrogates are in it. To give yours the same colour in every plot,
+add its name to ``SURROGATE_COLORS`` in ``src/samabench/analysis/style.py``:
+
+.. code-block:: python
+
+   SURROGATE_COLORS = {
+       "tabicl": "#257de0",
+       ...
+       "nearest_good": "#7a5c00",
+   }
+
+Choose a colour that differs clearly from the others there. This step is optional. Optimizers,
+strategies and all other components need nothing like it, because lines and markers show them.
+:doc:`../plotting` explains how.
+
+
 Testing it
 ----------
 

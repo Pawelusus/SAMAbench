@@ -76,6 +76,15 @@ uv run samabench compare output/study
 
 For each problem, this prints which setup (surrogate, strategy, optimizer and so on) found the best values, and how often and how fast each one reached a common target. `--where surrogate=rbf` compares only some of the runs, `--times` also shows how long the surrogates and the evaluations took, and `--latex tables` also writes the tables for LaTeX. [Comparing runs](docs/source/comparing.rst) explains every number.
 
+### Plot the results
+
+```bash
+uv sync --extra surrogates --extra plots
+uv run samabench plot output/study --kind curves --output plots/curves.pdf
+```
+
+This draws the best value after each evaluation, with a page for each problem. `--kind boxes` shows the final result of every run, and `--kind times` how long the surrogates and the evaluations took. `--where` chooses runs as above, `--best surrogate` shows only the best setup of each surrogate, and `--split strategy` gives every strategy a plot of its own. The first command installs matplotlib; name all other extras that you use too, because uv removes the packages of every extra that you leave out. [Plotting runs](docs/source/plotting.rst) explains how to read the plots.
+
 ## Output folder
 
 The run writes these files to the config's `output_dir`:

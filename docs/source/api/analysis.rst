@@ -1,7 +1,7 @@
 Reading and comparing runs
 ==========================
 
-:doc:`../comparing` shows how to use these.
+:doc:`../comparing` and :doc:`../plotting` show how to use these.
 
 .. autofunction:: samabench.analysis.compare
 
@@ -13,6 +13,8 @@ Reading and comparing runs
 
 .. autoclass:: samabench.analysis.tables.Table
    :no-members:
+
+.. autofunction:: samabench.analysis.plot
 
 .. autofunction:: samabench.analysis.read_runs
 

@@ -104,6 +104,7 @@ See all problems, optimizers and surrogates with their      :doc:`components`
 parameters
 Run a large experiment overnight                            :ref:`many-runs`
 Understand the tables of ``compare``                        :doc:`comparing`
+Draw the results                                            :doc:`plotting`
 Repeat a run exactly                                        :doc:`reproducibility`
 Add an optimizer or a surrogate of your own                 :doc:`extending`
 =========================================================== ================================

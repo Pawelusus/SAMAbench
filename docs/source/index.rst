@@ -7,7 +7,7 @@ the evaluations made so far and predicts which new candidates are worth one.
 
 One config file describes one experiment: a problem, an optimizer, a surrogate, and the rules
 by which they work together. SAMAbench runs it, saves everything that happened, and compares
-the results of many runs.
+the results of many runs in tables and plots.
 
 Start with the :doc:`quickstart`.
 
@@ -21,6 +21,7 @@ Start with the :doc:`quickstart`.
    components
    output
    comparing
+   plotting
    reproducibility
 
 .. toctree::
