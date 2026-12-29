@@ -17,6 +17,9 @@ File                        Content
 ``failed.json``             Why a run failed.
 =========================== =============================================================
 
+``samabench calculate-fitness`` can add one more file after the run,
+:ref:`calculated-fitness.jsonl <calculated-fitness>`.
+
 A folder with neither ``final.json`` nor ``failed.json`` belongs to a run that is still
 going or was killed.
 
@@ -130,6 +133,26 @@ maximized.
 ``evaluation_id``
    The candidate's measurement in ``evaluations.jsonl``, or ``null`` if the candidate was
    not evaluated.
+
+
+.. _calculated-fitness:
+
+``calculated-fitness.jsonl``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+No run writes this file. ``samabench calculate-fitness`` adds it later, because
+:ref:`the ranking of candidates <ranking>` needs it. It has one line for every prediction whose
+candidate was not evaluated:
+
+.. code-block:: json
+
+   {"prediction_id": 2, "fitness": 4.7}
+
+``prediction_id``
+   The prediction in ``predictions.jsonl``.
+``fitness``
+   The real fitness of its candidate. It was calculated after the run, so the run did not know it, and
+   it does not count as an evaluation.
 
 
 ``surrogate-updates.jsonl``

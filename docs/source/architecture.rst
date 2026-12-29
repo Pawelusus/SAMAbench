@@ -23,7 +23,9 @@ Run writer          Saves what happens.
 =================== =====================================================================
 
 Only the managed algorithm calls the problem. No evaluation can therefore be forgotten in
-the count or in the archive.
+the count or in the archive. The one exception comes after a run: ``samabench calculate-fitness``
+evaluates candidates that the run only predicted, to :ref:`judge the predictions <ranking>`. These
+values are in a file of their own and are not part of the run.
 
 
 The loop
