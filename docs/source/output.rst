@@ -339,7 +339,8 @@ For ``rbf``, for example, ``surrogate`` holds:
 
    {"family": "rbf", "model_id": "cubic", "revision": "1.18.1", "backend": "scipy",
     "device": "cpu", "precision": "float64", "uses_in_context_learning": false,
-    "settings": {"degree": 1, "kernel": "cubic", "smoothing": 0.0}}
+    "settings": {"degree": 1, "epsilon": 1.0, "kernel": "cubic", "neighbors": null,
+                 "smoothing": 0.0}}
 
 ``family``, ``model_id``, ``revision``
    The kind of model, the exact model and its version. For ``rbf``, these are the shape of
