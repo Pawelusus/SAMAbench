@@ -5,6 +5,7 @@ from scipy.stats import mannwhitneyu
 from samabench.analysis.statistics import (
     correct_p_values,
     count_wins,
+    explain_friedman_test,
     explain_too_few_runs,
     rank_sum_test,
 )
@@ -71,3 +72,36 @@ def test_too_few_runs_for_a_significant_difference(
     sizes: list[int], expected: str
 ) -> None:
     assert explain_too_few_runs(sizes) == expected
+
+
+@pytest.mark.parametrize(
+    "places,expected",
+    [
+        (
+            [[1, 2]] * 4,
+            "There is no Friedman test, because it needs at least 3 setups and 3 problems. "
+            "Here are 2 setups and 4 problems.",
+        ),
+        # The statistic is 12 / (3 x 3 x 4) x (3² + 6² + 9²) - 3 x 3 x 4 = 6, and with two
+        # degrees of freedom p is exp(-6 / 2).
+        (
+            [[1, 2, 3]] * 3,
+            "Friedman test: p = 0.0498. The setups are not all equal.\n"
+            "This does not say which ones differ.",
+        ),
+        (
+            [[2, 2, 2]] * 3,
+            "Friedman test: p = 1.000. No clear sign that the setups differ over these 3 "
+            "problems.\nThis does not prove that they are equal.",
+        ),
+        (
+            [[1, 2, 3]] * 7,
+            "Friedman test: p <0.001. The setups are not all equal.\n"
+            "This does not say which ones differ.",
+        ),
+    ],
+)
+def test_friedman_test_says_what_it_means(
+    places: list[list[float]], expected: str
+) -> None:
+    assert explain_friedman_test(np.array(places, dtype=float)) == expected
