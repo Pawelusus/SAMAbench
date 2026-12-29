@@ -7,7 +7,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from textwrap import fill
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 
@@ -36,12 +36,14 @@ _ABOVE = 0.45  # a title of up to two lines
 _BELOW = 0.6  # the numbers and the name of the horizontal axis
 _LEFT = 1.1  # the same for the vertical axis
 _RIGHT = 0.4  # the numbers of the lines
+_NAMES = 3.2  # the names of setups on the left
 _LEGEND = 2.4  # a legend of up to 12 lines
 _BETWEEN = 0.7  # from one plot to the next one below it
 _BESIDE = 0.5  # from one plot to the next one on the right
 _LEAST = 1.0  # the height of a plot, even if the page gets higher
+_LINE = 0.12  # the least height of a line of text beside a bar
 _FONT_SIZE = 10
-# With more setups than this, a page has a legend with smaller text.
+# With more setups than this, a page has smaller text and markers.
 _MANY = 12
 _GREY = "#8c8c8c"
 _SETTINGS = {
@@ -71,6 +73,7 @@ def plot(
     split: str | Sequence[str] = (),
     plots_per_page: int = 1,
     landscape: bool = False,
+    horizontal: bool = False,
     value_scale: str = "auto",
     evaluation_scale: str = "linear",
     first_evaluation: int = 1,
@@ -83,20 +86,24 @@ def plot(
 
     Args:
         found: The runs to draw, from ``read_runs`` or ``filter_runs``.
-        kind: ``curves`` for the best objective value after each evaluation.
+        kind: ``curves`` for the best objective value after each evaluation, or ``boxes``
+            for the final results.
         output: The file, whose name ends in ``.pdf``. An existing one is replaced.
         split: Parts of the setup, such as ``strategy``. Each of their values, or each
             combination, gets a plot of its own. By default, all setups are in one plot.
         plots_per_page: How many of these plots are on a page at most. Plots on the same page
             have the same axis with the objective values.
         landscape: Whether the pages are turned, so that they are wider than high.
+        horizontal: Whether ``boxes`` lie, with their names over them. By default, they stand
+            upright and have numbers, which a legend explains.
         value_scale: The axis with the objective values: ``linear``, ``log`` for a
             logarithmic one, or ``auto``, which chooses ``log`` if all values are above 0
             and the largest is at least 100 times the smallest.
-        evaluation_scale: The axis with the evaluations: ``linear`` or ``log``.
-        first_evaluation: Where the curves start. A higher number shows only the end, and
+        evaluation_scale: The axis with the evaluations in ``curves``: ``linear`` or
+            ``log``.
+        first_evaluation: Where ``curves`` start. A higher number shows only the end, and
             the axis with the objective values fits to it.
-        bands: Whether to shade the middle half of the runs around each line.
+        bands: Whether ``curves`` shade the middle half of the runs around each line.
 
     Returns:
         What to know about the plots, such as the runs that were left out.
@@ -126,6 +133,14 @@ def plot(
         raise ComparisonError(
             "a page can only have several plots if they are split by a part of the setup"
         )
+    if horizontal and kind != "boxes":
+        raise ComparisonError(f"only boxes can be horizontal, not {kind}")
+    if kind != "curves" and (
+        bands or evaluation_scale == "log" or first_evaluation != 1
+    ):
+        raise ComparisonError(
+            f"only curves have bands and an axis with evaluations, not {kind}"
+        )
     output = Path(output)
     if output.suffix.lower() != ".pdf":
         raise ComparisonError(
@@ -149,6 +164,7 @@ def plot(
             split=split,
             plots_per_page=plots_per_page,
             landscape=landscape,
+            horizontal=horizontal,
             value_scale=value_scale,
             evaluation_scale=evaluation_scale,
             first_evaluation=first_evaluation,
@@ -192,7 +208,11 @@ class _Page:
         one: The results on the problem.
         plots: The setups in each plot.
         places: How many plots the page has room for. Some places can stay empty.
+        most: The largest number of setups in a plot, on any page.
+        lines: The largest number of lines that the names of the setups in a plot need, on
+            any page.
         landscape: Whether the page is wider than high.
+        horizontal: Whether boxes lie.
         value_scale: One of ``VALUE_SCALES``.
         evaluation_scale: One of ``EVALUATION_SCALES``.
         first_evaluation: Where curves start.
@@ -202,7 +222,10 @@ class _Page:
     one: ProblemResults
     plots: list[_Plot]
     places: int
+    most: int
+    lines: int
     landscape: bool = False
+    horizontal: bool = False
     value_scale: str = "auto"
     evaluation_scale: str = "linear"
     first_evaluation: int = 1
@@ -257,15 +280,21 @@ def draw_pages(
             contents.append((one, plots))
         notes += [f"{one.problem}: {note}" for note in one.notes]
     every = [plot for _, plots in contents for plot in plots]
-    if any(len(set(p.looks)) < len(p.looks) for p in every):
+    if kind == "curves" and any(len(set(p.looks)) < len(p.looks) for p in every):
         notes.append(
             "Some lines in the same plot look the same, because a part of the setups has "
             "more values than there are looks for it. The numbers at their ends still tell "
             "them apart. --where and --split show fewer setups at once."
         )
     places = max(len(plots) for _, plots in contents)
+    most = max(len(plot.names) for plot in every)
+    lines = max(
+        len(plot.names) * max(_wrap(name).count("\n") + 1 for name in plot.names)
+        for plot in every
+    )
     figures = [
-        _KINDS[kind](_Page(one, plots, places, **options)) for one, plots in contents
+        _KINDS[kind](_Page(one, plots, places, most, lines, **options))
+        for one, plots in contents
     ]
     return figures, (*notes, *results.notes)
 
@@ -306,7 +335,9 @@ def _draw_curves(page: _Page) -> Figure:
             f"the plot of {one.problem} can start at an evaluation from 1 to {last}, not "
             f"at {first}"
         )
-    figure, all_axes, columns = _new_page(page)
+    figure, all_axes, columns = _new_page(
+        page, legend="lines", sharex=True, sharey=True
+    )
     evaluations = np.arange(first, last + 1)
     # Small plots have fewer markers.
     markers = 5 if columns == 1 else 3
@@ -346,7 +377,7 @@ def _draw_curves(page: _Page) -> Figure:
     for axes in all_axes[-columns:]:
         axes.set_xlabel("Evaluations")
     _name_values(figure, all_axes, f"Best objective value\n({_better(one)} is better)")
-    _choose_scale(all_axes, page)
+    _choose_scale(all_axes, "y", page)
     for axes, in_plot in zip(all_axes, page.plots, strict=True):
         _number_lines(axes, in_plot, page.numbers())
     return figure
@@ -386,18 +417,93 @@ def _number_lines(axes: Axes, plot: _Plot, numbers: Mapping[str, int]) -> None:
         )
 
 
+def _draw_boxes(page: _Page) -> Figure:
+    """Draw the final results, with a box for each setup and a dot for each run.
+
+    Args:
+        page: What to draw.
+    """
+    upright = not page.horizontal
+    many = page.most * page.places > _MANY
+    if upright:
+        figure, all_axes, columns = _new_page(page, legend="markers", sharey=True)
+    else:
+        left = _NAMES if many else 0.2
+        figure, all_axes, columns = _new_page(page, left=left, sharex=True)
+    numbers = page.numbers()
+    for axes, in_plot in zip(all_axes, page.plots, strict=True):
+        for place, (result, look) in enumerate(
+            zip(in_plot.results, in_plot.looks, strict=True)
+        ):
+            axes.boxplot(
+                [result.final],
+                orientation="vertical" if upright else "horizontal",
+                positions=[place],
+                widths=0.6 if upright or many else 0.45,
+                whis=(0, 100),
+                showfliers=False,
+                patch_artist=True,
+                manage_ticks=False,
+                boxprops={
+                    "facecolor": f"{look.color}40",
+                    "edgecolor": _GREY,
+                    "lw": 0.8,
+                },
+                medianprops={"color": "black", "lw": 2},
+                whiskerprops={"color": _GREY, "lw": 0.8},
+                capprops={"color": _GREY, "lw": 0.8},
+            )
+            # Equal results are not on top of each other.
+            runs = len(result.final)
+            across = place + (np.arange(runs) - (runs - 1) / 2) * 0.35 / runs
+            axes.plot(
+                *((across, result.final) if upright else (result.final, across)),
+                **_line(look) | {"ls": "none", "ms": 4 if many else 6},
+            )
+        places = range(len(in_plot.names))
+        if upright:
+            axes.set_xticks(places, [str(numbers[name]) for name in in_plot.names])
+            # Smaller numbers if there is no room for two digits below each box.
+            room = axes.get_window_extent().width / figure.dpi * 72 / page.most
+            axes.tick_params(axis="x", length=0, labelsize=min(_FONT_SIZE, room / 1.5))
+            axes.grid(visible=False, axis="x")
+        elif many:
+            _list_names(axes, in_plot, page.lines)
+        else:
+            _list_names(axes, in_plot, page.lines, over=True)
+    one = page.one
+    text = f"after {one.budget} evaluations"
+    better = f"({_better(one)} is better)"
+    if upright:
+        _name_values(figure, all_axes, f"Best objective value\n{text}\n{better}")
+    else:
+        all_axes[-1].set_xlabel(f"Best objective value {text}\n{better}")
+    _choose_scale(all_axes, "y" if upright else "x", page)
+    return figure
+
+
 # How each kind of plot is drawn.
-_KINDS = {"curves": _draw_curves}
+_KINDS = {"curves": _draw_curves, "boxes": _draw_boxes}
 KINDS = tuple(_KINDS)
 
 
 def _new_page(
     page: _Page,
+    *,
+    left: float = _LEFT,
+    legend: str = "",
+    sharex: bool = False,
+    sharey: bool = False,
 ) -> tuple[Figure, list[Axes], int]:
     """Create a page with empty plots, which have the same size on every page.
 
     Args:
         page: What will be drawn.
+        left: The room to the left of the plots.
+        legend: What the legend below the plots shows, ``lines`` or ``markers``. Without it,
+            there is no legend, and the names of the setups need room beside the plots.
+        sharex: Whether all plots have the same horizontal axis.
+        sharey: Whether all plots have the same vertical axis.
 
     Returns:
         The page, its plots and the number of columns.
@@ -405,53 +511,86 @@ def _new_page(
     from matplotlib.figure import Figure
 
     width, height = _PAGE[::-1] if page.landscape else _PAGE
-    if page.landscape:
+    if not legend:
+        columns = 1
+    elif page.landscape:
         columns = min(page.places, 2) if page.places < 5 else 3
     else:
         columns = 1 if page.places < 4 else 2
     rows = -(-page.places // columns)
     around = _ABOVE + _BELOW + _BETWEEN * (rows - 1)
-    high = max((height - around - _LEGEND) / rows, _LEAST)
-    wide = (width - _LEFT - _RIGHT - _BESIDE * (columns - 1)) / columns
+    room = height - around - (_LEGEND if legend else 0)
+    high = max(room / rows, _LEAST if legend else _LINE * page.lines)
+    wide = (width - left - _RIGHT - _BESIDE * (columns - 1)) / columns
     figure = Figure(figsize=(width, height))
-    names = _add_legend(figure, page)
-    around += names.get_window_extent().height / figure.dpi
+    names = _add_legend(figure, page, legend == "lines") if legend else None
+    if names is not None:
+        around += names.get_window_extent().height / figure.dpi
     height = max(height, around + high * rows)
     figure.set_figheight(height)
     all_axes: list[Axes] = []
     for index, in_plot in enumerate(page.plots):
         row, column = divmod(index, columns)
         bottom = height - _ABOVE - high - row * (high + _BETWEEN)
-        start = _LEFT + column * (wide + _BESIDE)
+        start = left + column * (wide + _BESIDE)
         axes = figure.add_axes(
             (start / width, bottom / height, wide / width, high / height),
-            sharex=all_axes[0] if all_axes else None,
-            sharey=all_axes[0] if all_axes else None,
+            sharex=all_axes[0] if sharex and all_axes else None,
+            sharey=all_axes[0] if sharey and all_axes else None,
         )
-        axes.tick_params(labelleft=column == 0)
+        axes.tick_params(labelleft=not sharey or column == 0)
         # About 11 letters are an inch wide.
         axes.set_title(_wrap(in_plot.title, int(11 * (wide + _RIGHT))), loc="left")
         all_axes.append(axes)
-    names.set_bbox_to_anchor((0.1 / width, (bottom - _BELOW) / height))
+    if names is not None:
+        names.set_bbox_to_anchor((0.1 / width, (bottom - _BELOW) / height))
     return figure, all_axes, columns
 
 
-def _wrap(name: str, longest: int) -> str:
+def _wrap(name: str, longest: int = 42) -> str:
     """Divide a long name into lines.
 
     Args:
-        name: The name of a plot.
+        name: The name of a setup or a plot.
         longest: How many letters a line can have.
     """
     return fill(name, longest, break_long_words=False, break_on_hyphens=False)
 
 
-def _add_legend(figure: Figure, page: _Page) -> Legend:
+def _list_names(axes: Axes, plot: _Plot, lines: int, over: bool = False) -> None:
+    """Write the names of the setups to the left of a plot, the best one at the top.
+
+    Args:
+        axes: The plot.
+        plot: The setups in it.
+        lines: How many lines of text need room beside the plot.
+        over: Whether the names stand in the plot instead, over each setup.
+    """
+    places = range(len(plot.names))
+    axes.set_yticks(places, [] if over else [_wrap(name) for name in plot.names])
+    axes.set_ylim(len(plot.names) - 0.5, -0.75 if over else -0.5)
+    room = axes.get_window_extent().height / axes.figure.dpi * 72 / lines
+    axes.tick_params(axis="y", length=0, labelsize=min(_FONT_SIZE, room / 1.2))
+    axes.grid(visible=False, axis="y")
+    if over:
+        for place, name in zip(places, plot.names, strict=True):
+            axes.annotate(
+                name,
+                (0, place - 0.27),
+                xytext=(4, 0),
+                xycoords=("axes fraction", "data"),
+                textcoords="offset points",
+                va="bottom",
+            )
+
+
+def _add_legend(figure: Figure, page: _Page, lines: bool) -> Legend:
     """Explain the numbers and looks of the setups.
 
     Args:
         figure: The page.
         page: What is on it.
+        lines: Whether the setups are lines and not only markers.
     """
     from matplotlib.lines import Line2D
 
@@ -460,16 +599,17 @@ def _add_legend(figure: Figure, page: _Page) -> Legend:
         for plot in page.plots
         for name, look in zip(plot.names, plot.looks, strict=True)
     }
+    style = {} if lines else {"ls": "none"}
     numbers = page.numbers()
     for columns in (4, 3, 2, 1):
         legend = figure.legend(
-            [Line2D([], [], **_line(looks[name])) for name in numbers],
+            [Line2D([], [], **_line(looks[name]) | style) for name in numbers],
             [f"{number}  {name}" for name, number in numbers.items()],
             loc="upper left",
             ncols=columns,
             title="Best setup first" if len(page.plots) == 1 else None,
             alignment="left",
-            handlelength=4,
+            handlelength=4 if lines else 1,
             fontsize=8 if len(numbers) > _MANY else _FONT_SIZE,
             borderaxespad=0,
         )
@@ -498,17 +638,20 @@ def _name_values(figure: Figure, all_axes: Sequence[Axes], text: str) -> None:
     )
 
 
-def _choose_scale(all_axes: Sequence[Axes], page: _Page) -> None:
+def _choose_scale(
+    all_axes: Sequence[Axes], axis: Literal["x", "y"], page: _Page
+) -> None:
     """Set the scale of the axis with the objective values.
 
     Args:
         all_axes: The plots of a page, which share this axis.
+        axis: Which one it is.
         page: Says which scale it should have.
 
     Raises:
         ComparisonError: If it should be logarithmic, but some values are not above 0.
     """
-    limits = [axes.dataLim.intervaly for axes in all_axes]
+    limits = [getattr(axes.dataLim, f"interval{axis}") for axes in all_axes]
     lowest, highest = np.min(limits), np.max(limits)
     scale = page.value_scale
     if scale == "log" and lowest <= 0:
@@ -518,7 +661,7 @@ def _choose_scale(all_axes: Sequence[Axes], page: _Page) -> None:
         )
     if scale == "auto":
         scale = "log" if lowest > 0 and highest >= 100 * lowest else "linear"
-    all_axes[0].set_yscale(scale)
+    all_axes[0].set(**{f"{axis}scale": scale})
 
 
 def _line(look: Look) -> dict[str, Any]:
