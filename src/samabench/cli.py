@@ -183,7 +183,10 @@ def _add_plot(
     _add_choice(parser)
     add = parser.add_argument
     text = "the best value after each evaluation, the final results, how long the runs "
-    text += "took, or the average places of two parts of the setup"
+    text += (
+        "took, how well the surrogates ranked candidates (needs calculate-fitness), or "
+    )
+    text += "the average places of two parts of the setup"
     add("--kind", choices=KINDS, required=True, help=text)
     text = "the PDF file; an existing one is replaced"
     add("--output", type=Path, required=True, metavar="FILE", help=text)

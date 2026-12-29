@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from textwrap import fill
 from typing import TYPE_CHECKING, Any, Literal
@@ -18,6 +18,7 @@ from samabench.analysis.groups import (
     explain_no_group,
     find_groups,
 )
+from samabench.analysis.ranking import SetupRanking, rank_setups
 from samabench.analysis.results import (
     ProblemResults,
     SetupResult,
@@ -25,9 +26,10 @@ from samabench.analysis.results import (
     time_notes,
 )
 from samabench.analysis.runs import FoundRuns
-from samabench.analysis.setups import PARTS
+from samabench.analysis.setups import PARTS, Setup
 from samabench.analysis.style import Look, choose_looks
 from samabench.analysis.tables import number_text
+from samabench.core.arrays import FloatVector
 from samabench.errors import ComparisonError, IssueCode, OutputError, SAMAbenchError
 
 if TYPE_CHECKING:
@@ -106,8 +108,10 @@ def plot(
     Args:
         found: The runs to draw, from ``read_runs`` or ``filter_runs``.
         kind: ``curves`` for the best objective value after each evaluation, ``boxes`` for
-            the final results, ``times`` for how long the runs worked, or ``heatmap`` for
-            the average places of every combination of two parts.
+            the final results, ``times`` for how long the runs worked, ``ranking`` for how
+            well the surrogates ranked candidates, or ``heatmap`` for the average places of
+            every combination of two parts. ``ranking`` has two pages where the others have
+            one, and needs the values that ``calculate_fitness`` saves.
         output: The file, whose name ends in ``.pdf``. An existing one is replaced.
         rows: The part of the setup whose values are the rows of a ``heatmap``.
         columns: The part whose values are its columns. Except for these two parts and
@@ -123,7 +127,8 @@ def plot(
             upright and have numbers, which a legend explains.
         value_scale: The axis with the objective values: ``linear``, ``log`` for a
             logarithmic one, or ``auto``, which chooses ``log`` if all values are above 0
-            and the largest is at least 100 times the smallest. ``times`` is always linear.
+            and the largest is at least 100 times the smallest. ``times`` and ``ranking``
+            are always linear.
         evaluation_scale: The axis with the evaluations in ``curves``: ``linear`` or
             ``log``.
         first_evaluation: Where ``curves`` start. A higher number shows only the end, and
@@ -180,11 +185,8 @@ def plot(
         raise ComparisonError(
             f"only curves have bands and an axis with evaluations, not {kind}"
         )
-    if kind == "times" and value_scale == "log":
-        raise ComparisonError(
-            "times has no logarithmic axis, because the lengths of the pieces of a bar "
-            "would mean nothing there"
-        )
+    if kind in ("times", "ranking") and value_scale == "log":
+        raise ComparisonError(f"{kind} has no logarithmic axis")
     output = Path(output)
     if output.suffix.lower() != ".pdf":
         raise ComparisonError(
@@ -265,6 +267,8 @@ class _Page:
         evaluation_scale: One of ``EVALUATION_SCALES``.
         first_evaluation: Where curves start.
         bands: Whether curves shade the middle half of the runs.
+        rankings: How well the surrogate of each setup ranked candidates. Only the kind
+            ``ranking`` needs it.
     """
 
     one: ProblemResults
@@ -278,6 +282,7 @@ class _Page:
     evaluation_scale: str = "linear"
     first_evaluation: int = 1
     bands: bool = False
+    rankings: Mapping[Setup, SetupRanking] = field(default_factory=dict)
 
     def numbers(self) -> dict[str, int]:
         """Give every setup on the page a number, the best one of the first plot first."""
@@ -306,14 +311,25 @@ def draw_pages(
 
     Returns:
         The pages, and what to know about them.
+
+    Raises:
+        ComparisonError: If there is nothing to draw, or an option does not fit to the runs.
     """
     results = collect_results(found)
     shown = [part for part in results.parts if part not in split]
     looks = choose_looks({run.setup for run in found.runs}, shown)
-    contents: list[tuple[ProblemResults, list[_Plot]]] = []
+    contents: list[tuple[ProblemResults, list[_Plot], dict[Setup, SetupRanking]]] = []
     notes = []
     for one in results.problems:
-        groups = _split(one.setups, split)
+        about = [*one.notes, *(time_notes(one) if kind == "times" else ())]
+        rankings, setups = {}, one.setups
+        if kind == "ranking":
+            ranked, about_ranking = rank_setups(one)
+            about += about_ranking
+            rankings = {ranking.result.setup: ranking for ranking in ranked}
+            setups = tuple(ranking.result for ranking in ranked)
+        notes += [f"{one.problem}: {note}" for note in about]
+        groups = _split(setups, split)
         if best is not None:
             groups = [(value, _keep_best(group, best)) for value, group in groups]
         for start in range(0, len(groups), plots_per_page):
@@ -337,32 +353,32 @@ def draw_pages(
                         ],
                     )
                 )
-            contents.append((one, plots))
-        about = [*one.notes, *(time_notes(one) if kind == "times" else ())]
-        notes += [f"{one.problem}: {note}" for note in about]
+            contents.append((one, plots, rankings))
+    if not contents:
+        raise ComparisonError("\n".join(["there is nothing to draw", *notes]))
     if best is not None:
         notes.append(
             f"For each value of {best}, a plot shows only the setup with the best median. "
             "It was chosen by the same results that the plot shows, so it looks a little "
             "better than it is."
         )
-    every = [plot for _, plots in contents for plot in plots]
+    every = [plot for _, plots, _ in contents for plot in plots]
     if kind == "curves" and any(len(set(p.looks)) < len(p.looks) for p in every):
         notes.append(
             "Some lines in the same plot look the same, because a part of the setups has "
             "more values than there are looks for it. The numbers at their ends still tell "
             "them apart. --where, --split and --best show fewer setups at once."
         )
-    places = max(len(plots) for _, plots in contents)
+    places = max(len(plots) for _, plots, _ in contents)
     most = max(len(plot.names) for plot in every)
     lines = max(
         len(plot.names) * max(_wrap(name).count("\n") + 1 for name in plot.names)
         for plot in every
     )
-    figures = [
-        _KINDS[kind](_Page(one, plots, places, most, lines, **options))
-        for one, plots in contents
-    ]
+    figures = []
+    for one, plots, rankings in contents:
+        page = _Page(one, plots, places, most, lines, rankings=rankings, **options)
+        figures += _KINDS[kind](page)
     return figures, (*notes, *results.notes)
 
 
@@ -397,11 +413,14 @@ def _keep_best(setups: Sequence[SetupResult], part: str) -> list[SetupResult]:
     return [result for result in setups if result in first.values()]
 
 
-def _draw_curves(page: _Page) -> Figure:
+def _draw_curves(page: _Page) -> list[Figure]:
     """Draw the best objective value after each evaluation.
 
     Args:
         page: What to draw.
+
+    Returns:
+        One page.
 
     Raises:
         ComparisonError: If the runs end before the first evaluation to show.
@@ -457,22 +476,98 @@ def _draw_curves(page: _Page) -> Figure:
     _name_values(figure, all_axes, f"Best objective value\n({_better(one)} is better)")
     _choose_scale(all_axes, "y", page)
     for axes, in_plot in zip(all_axes, page.plots, strict=True):
-        _number_lines(axes, in_plot, page.numbers())
+        ends = [result.median for result in in_plot.results]
+        _number_lines(axes, in_plot, page.numbers(), ends)
+    return [figure]
+
+
+def _draw_ranking(page: _Page) -> list[Figure]:
+    """Draw how well the surrogates ranked candidates during the run.
+
+    Args:
+        page: What to draw.
+
+    Returns:
+        A page with Kendall's tau, and one with the share of the best candidates that were
+        evaluated. A page without any line is left out.
+    """
+    order = (
+        "Kendall's tau between prediction and\nfitness (1: same order, 0: no relation)"
+    )
+    choice = "Share of the best candidates that\nwere evaluated (higher is better)"
+    figures = [
+        _draw_shares(page, SetupRanking.tau_curve, order),
+        _draw_shares(page, SetupRanking.found_curve, choice, at_random=True),
+    ]
+    return [figure for figure in figures if figure is not None]
+
+
+def _draw_shares(
+    page: _Page,
+    curve: Callable[[SetupRanking, int], tuple[FloatVector, FloatVector]],
+    name: str,
+    at_random: bool = False,
+) -> Figure | None:
+    """Draw one of the two numbers about the ranking.
+
+    Args:
+        page: What to draw.
+        curve: Calculates the line of a setup.
+        name: What stands beside the vertical axis.
+        at_random: Whether a dotted line shows what a random choice would reach.
+
+    Returns:
+        The page, or ``None`` if no setup has a line.
+    """
+    budget = page.one.budget
+    curves = {setup: curve(one, budget) for setup, one in page.rankings.items()}
+    plots = []
+    for in_plot in page.plots:
+        rows = zip(in_plot.names, in_plot.results, in_plot.looks, strict=True)
+        # Strategies that do not choose have no line for their choice.
+        kept = [row for row in rows if len(curves[row[1].setup][0])]
+        if kept:
+            names, results, looks = map(list, zip(*kept, strict=True))
+            plots.append(replace(in_plot, names=names, results=results, looks=looks))
+    if not plots:
+        return None
+    page = replace(page, plots=plots)
+    figure, all_axes, columns = _new_page(
+        page, legend="lines", sharex=True, sharey=True
+    )
+    for axes, in_plot in zip(all_axes, plots, strict=True):
+        axes.set_xlim(0, budget)
+        axes.axhline(0, color=_GREY, lw=0.8)
+        rows = zip(in_plot.names, in_plot.results, in_plot.looks, strict=True)
+        for setup_name, result, look in rows:
+            axes.plot(*curves[result.setup], label=setup_name, **_line(look))
+            if at_random:
+                _, evaluated, expected = page.rankings[result.setup].choice()
+                axes.axhline(expected / evaluated, color=_GREY, ls=":", lw=1.5)
+    for axes in all_axes[-columns:]:
+        axes.set_xlabel("Evaluations")
+    _name_values(figure, all_axes, name)
+    for axes, in_plot in zip(all_axes, plots, strict=True):
+        ends = [float(curves[result.setup][1][-1]) for result in in_plot.results]
+        _number_lines(axes, in_plot, page.numbers(), ends)
     return figure
 
 
-def _number_lines(axes: Axes, plot: _Plot, numbers: Mapping[str, int]) -> None:
+def _number_lines(
+    axes: Axes, plot: _Plot, numbers: Mapping[str, int], values: Sequence[float]
+) -> None:
     """Write the number of each setup to the right of a plot, connected to its line.
 
     Args:
         axes: The plot. Its scales, limits and height must be final.
         plot: The setups in it.
         numbers: The number of each name.
+        values: Where the line of each setup ends.
     """
     axes.set_ylim(axes.get_ylim())
     last = axes.get_xlim()[1]
     to_place = axes.transData + axes.transAxes.inverted()
-    ends = to_place.transform([(last, result.median) for result in plot.results])[:, 1]
+    ends = to_place.transform([(last, value) for value in values])[:, 1]
     order = np.argsort(ends, kind="stable")
     # Numbers stand next to the ends of their lines, but never on top of each other. If
     # there is not enough room for that, they are smaller.
@@ -495,11 +590,14 @@ def _number_lines(axes: Axes, plot: _Plot, numbers: Mapping[str, int]) -> None:
         )
 
 
-def _draw_boxes(page: _Page) -> Figure:
+def _draw_boxes(page: _Page) -> list[Figure]:
     """Draw the final results, with a box for each setup and a dot for each run.
 
     Args:
         page: What to draw.
+
+    Returns:
+        One page.
     """
     upright = not page.horizontal
     many = page.most * page.places > _MANY
@@ -557,14 +655,17 @@ def _draw_boxes(page: _Page) -> Figure:
     else:
         all_axes[-1].set_xlabel(f"Best objective value {text}\n{better}")
     _choose_scale(all_axes, "y" if upright else "x", page)
-    return figure
+    return [figure]
 
 
-def _draw_times(page: _Page) -> Figure:
+def _draw_times(page: _Page) -> list[Figure]:
     """Draw how long the runs worked for one evaluation.
 
     Args:
         page: What to draw.
+
+    Returns:
+        One page.
     """
     figure, all_axes, _ = _new_page(page, left=_NAMES, top=0.3, sharex=True)
     text = "Milliseconds per evaluation"
@@ -594,11 +695,16 @@ def _draw_times(page: _Page) -> Figure:
     all_axes[-1].set_xlabel(text)
     bars, _ = all_axes[0].get_legend_handles_labels()
     figure.legend(handles=bars, loc="upper left", ncols=len(_TIMES))
-    return figure
+    return [figure]
 
 
 # How each kind of plot that has pages for every problem is drawn.
-_KINDS = {"curves": _draw_curves, "boxes": _draw_boxes, "times": _draw_times}
+_KINDS = {
+    "curves": _draw_curves,
+    "boxes": _draw_boxes,
+    "times": _draw_times,
+    "ranking": _draw_ranking,
+}
 KINDS = (*_KINDS, "heatmap")
 
 
