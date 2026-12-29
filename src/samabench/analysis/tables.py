@@ -8,6 +8,7 @@ _LATEX = {
     "\\": r"\textbackslash{}",
     "~": r"\textasciitilde{}",
     "^": r"\textasciicircum{}",
+    "<": r"\textless{}",
     **{character: f"\\{character}" for character in "&%$#_{}"},
 }
 
@@ -23,6 +24,7 @@ class Table:
         alignment: One letter for each column, as in LaTeX: ``l`` for left and ``r`` for
             right.
         rows: The rows, each with one text for every column.
+        note: What to know when reading it, shown below it.
     """
 
     name: str
@@ -30,9 +32,10 @@ class Table:
     columns: tuple[str, ...]
     alignment: str
     rows: tuple[tuple[str, ...], ...]
+    note: str = ""
 
     def __str__(self) -> str:
-        """Write the table with aligned columns, without its title."""
+        """Write the table with aligned columns and its note, without its title."""
         lines = (self.columns, *self.rows)
         widths = [max(map(len, cells)) for cells in zip(*lines, strict=True)]
         rule = "-" * (sum(widths) + 4 * (len(widths) - 1))
@@ -43,7 +46,9 @@ class Table:
             ).rstrip()
             for line in lines
         )
-        return "\n".join(f"   {line}" for line in (header, rule, *rows))
+        note = ["", *self.note.splitlines()] if self.note else []
+        written = (header, rule, *rows, *note)
+        return "\n".join(f"   {line}".rstrip() for line in written)
 
     def latex(self, comments: Iterable[str]) -> str:
         """Write the table as a ``tabular`` environment, which needs no package.
@@ -56,7 +61,7 @@ class Table:
             for line in (self.columns, *self.rows)
         )
         lines = [
-            *(f"% {comment}" for comment in comments),
+            *(f"% {comment}" for comment in (*comments, *self.note.splitlines())),
             rf"\begin{{tabular}}{{{self.alignment}}}",
             r"\hline",
             header,
@@ -97,4 +102,4 @@ def _escape(text: str) -> str:
     Args:
         text: The text of one cell.
     """
-    return re.sub(r"[\\~^&%$#_{}]", lambda found: _LATEX[found[0]], text)
+    return re.sub(r"[\\~^<&%$#_{}]", lambda found: _LATEX[found[0]], text)

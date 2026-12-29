@@ -14,6 +14,13 @@ from samabench.analysis.results import (
     time_notes,
 )
 from samabench.analysis.runs import FoundRuns
+from samabench.analysis.statistics import (
+    SIGNIFICANT,
+    PairTests,
+    compare_pairs,
+    explain_too_few_runs,
+    p_value_text,
+)
 from samabench.analysis.tables import Table, count_text, number_text
 from samabench.core.arrays import FloatVector
 from samabench.errors import ComparisonError, IssueCode, OutputError
@@ -102,12 +109,16 @@ class Comparison:
 
 
 def compare(
-    found: FoundRuns, *, target: str = "median", times: bool = False
+    found: FoundRuns,
+    *,
+    target: str = "median",
+    times: bool = False,
 ) -> Comparison:
     """Compare setups by the best objective values that their runs found.
 
     On each problem, all runs are compared after the same number of evaluations, the
-    smallest budget among them.
+    smallest budget among them. Every setup is tested against every other with the exact
+    Wilcoxon rank-sum test, and the p-values are corrected with the method of Holm.
 
     Args:
         found: The runs to compare, from ``read_runs`` or ``filter_runs``.
@@ -133,6 +144,7 @@ def compare(
         "Filter": ", ".join(found.filters),
         "The same in all": ", ".join(results.same),
     }
+    head = {name: value for name, value in head.items() if value}
     comparisons = [
         _compare_on_problem(one, results.parts, head, target, times)
         for one in results.problems
@@ -152,7 +164,7 @@ def _compare_on_problem(
     Args:
         one: The results on the problem.
         parts: The parts in which the setups differ.
-        head: What to say above the tables, if it is not empty.
+        head: What to say above the tables, besides the numbers of this problem.
         rule: How the target is chosen.
         times: Whether to add the table with the times.
     """
@@ -161,10 +173,10 @@ def _compare_on_problem(
     medians = np.array([result.median for result in one.setups])
     digits = _digits(medians)
     target = float(np.median(medians) if rule == "median" else medians[-1])
-    head = {
+    size = len(one.setups)
+    about = {
         "Compared after": count_text(one.budget, "evaluation"),
-        "Setups": str(len(one.setups)),
-        **{name: value for name, value in head.items() if value},
+        "Setups": str(size),
     }
     described = f"{number_text(target, digits)}, rule: {rule}"
     tables = [
@@ -172,10 +184,20 @@ def _compare_on_problem(
         _target_table(parts, one.setups, sign, target, described),
     ]
     notes = list(one.notes)
+    if size > 1:
+        about["Comparisons"] = (
+            f"{size * (size - 1) // 2} (every setup with every other)"
+        )
+        tests = compare_pairs([sign * result.final for result in one.setups])
+        tables.insert(1, _comparison_table(parts, one.setups, tests))
+    else:
+        notes.append("There is only one setup, so there is nothing to compare it with.")
     if times:
         tables.append(_times_table(parts, one.setups))
         notes += time_notes(one)
-    return ProblemComparison(one.problem, head, tuple(tables), tuple(notes))
+    return ProblemComparison(
+        one.problem, {**about, **head}, tuple(tables), tuple(notes)
+    )
 
 
 def _results_table(
@@ -212,6 +234,42 @@ def _results_table(
         ("Place", *parts, "Runs", "Median", "Middle half of the runs"),
         f"r{'l' * len(parts)}rrr",
         tuple(rows),
+    )
+
+
+def _comparison_table(
+    parts: tuple[str, ...], results: Sequence[SetupResult], tests: PairTests
+) -> Table:
+    """Build the table that compares the first setup with each other one.
+
+    Args:
+        parts: The headings of the columns that name a setup.
+        results: The setups, the best one first.
+        tests: The tests of all setups against each other.
+    """
+    first = results[0]
+    rows = []
+    for number, other in enumerate(results[1:], start=1):
+        difference = other.median - first.median
+        comparisons = len(first.final) * len(other.final)
+        wins, p_value = tests.wins[0, number], tests.p_values[0, number]
+        rows.append(
+            (
+                *other.names.values(),
+                f"{'+' if difference > 0 else ''}{number_text(difference, 3)}",
+                f"{wins / comparisons:.0%} ({wins:.10g}/{comparisons})",
+                p_value_text(p_value),
+                "yes" if p_value < SIGNIFICANT else "no",
+            )
+        )
+    return Table(
+        "comparison",
+        "Is the first setup really better? "
+        f"({', '.join(first.names.values())} against each other one)",
+        (*parts, "Difference", "Wins of the first", "p", "Significant"),
+        f"{'l' * len(parts)}rrrr",
+        tuple(rows),
+        explain_too_few_runs([len(result.final) for result in results]),
     )
 
 
