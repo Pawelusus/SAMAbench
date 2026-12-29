@@ -52,6 +52,9 @@ class FakeRegressor:
     def create_default_for_version(cls, version: object, **options: object) -> Any:
         return cls({"version": version, **options})
 
+    def get_params(self, deep: bool) -> dict[str, object]:
+        return self.options
+
     def fit(self, X: Any, y: Any) -> None:
         self.mean = y.mean()
 
@@ -169,12 +172,10 @@ def test_model_is_built_from_the_chosen_file(
 ) -> None:
     surrogate = create(name, seed=7, **parameters)
     surrogate.prepare()
-    assert getattr(surrogate, attribute).options == {
-        "version": version,
-        "model_path": loading.folder / file,
-        "device": "cpu",
-        "random_state": 7,
-    }
+    settings = {"version": version, "device": "cpu", "random_state": 7}
+    assert surrogate.settings == settings
+    options = getattr(surrogate, attribute).options
+    assert options == {**settings, "model_path": loading.folder / file}
     assert [options["version"] for options in loading.downloads] == [version]
     metadata = surrogate.metadata
     assert (metadata.family, metadata.model_id) == (name, file)

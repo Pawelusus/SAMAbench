@@ -32,7 +32,7 @@ def test_settings_and_their_defaults_are_those_of_scikit_learn(
     parameters: dict[str, Any],
 ) -> None:
     expected = SVC(max_iter=1_000_000, **parameters)
-    assert svc(**parameters)._classifier.get_params() == expected.get_params()
+    assert svc(**parameters).settings == expected.get_params()
 
 
 def test_metadata_names_the_kernel() -> None:

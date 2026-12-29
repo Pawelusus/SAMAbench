@@ -9,7 +9,6 @@ from typing import Any
 import pytest
 
 import samabench
-from samabench.core.surrogate import SurrogateMetadata
 from samabench.errors import OutputError
 from samabench.output.atomic import atomic_json
 from samabench.runner import provenance
@@ -76,23 +75,6 @@ def test_every_field_is_present() -> None:
     hardware = {"os", "kernel", "cpu_model", "cpu_count", "gpu"}
     assert set(content["hardware"]) == hardware
     assert content["threads"]["blas"]
-
-
-def test_surrogate_is_described_by_its_metadata() -> None:
-    assert collect()["surrogate"] is None
-    metadata = SurrogateMetadata(
-        "forest", "small", "2", "numpy", "cpu", "float32", True
-    )
-    content = collect_provenance(CONFIG, role_streams(7), metadata)
-    assert content["surrogate"] == {
-        "family": "forest",
-        "model_id": "small",
-        "revision": "2",
-        "backend": "numpy",
-        "device": "cpu",
-        "precision": "float32",
-        "uses_in_context_learning": True,
-    }
 
 
 def test_config_hash_depends_on_content_and_not_on_key_order() -> None:

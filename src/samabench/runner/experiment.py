@@ -1,12 +1,11 @@
 """Runs one experiment and writes its output files."""
 
 import sys
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from samabench.config.model import AppConfig
 from samabench.core.run_writer import RunStatus, SurrogateFits
-from samabench.core.surrogate import SurrogateMetadata
 from samabench.errors import (
     ConfigurationError,
     IssueCode,
@@ -131,11 +130,12 @@ class Runner:
         _print_surrogate_warning(algorithm.status, completed=True)
         return self._summary(algorithm.status)
 
-    def _prepare_surrogate(self) -> SurrogateMetadata | None:
+    def _prepare_surrogate(self) -> dict[str, object] | None:
         """Get the surrogate ready to be fitted.
 
         Returns:
-            Which model it is, or ``None`` for a run without a surrogate.
+            Its metadata and its settings, for ``provenance.json``, or ``None`` for a run
+            without a surrogate.
 
         Raises:
             ComponentError: If the surrogate raises an error.
@@ -146,7 +146,9 @@ class Runner:
         with component_errors("the surrogate's prepare"):
             surrogate.model.prepare()
         with component_errors("the surrogate's metadata"):
-            return surrogate.model.metadata
+            metadata = surrogate.model.metadata
+        with component_errors("the surrogate's settings"):
+            return {**asdict(metadata), "settings": surrogate.model.settings}
 
     def _training_controller(self) -> SurrogateTrainingController | None:
         """Build what looks after the surrogate, or ``None`` for a run without one."""

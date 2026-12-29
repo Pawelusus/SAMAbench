@@ -1,5 +1,6 @@
 import json
 from dataclasses import asdict
+from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
@@ -117,7 +118,16 @@ def test_surrogate_run_evaluates_only_some_of_the_candidates(
     assert (chosen["strategy"], chosen["surrogate"]) == ("individual_based", "rbf")
     assert chosen["training_strategy"] == "every_iteration"
     assert chosen["archive_management"] == "most_recent"
-    assert read(out / "provenance.json")["surrogate"]["family"] == "rbf"
+    assert read(out / "provenance.json")["surrogate"] == {
+        "family": "rbf",
+        "model_id": "cubic",
+        "revision": version("scipy"),
+        "backend": "scipy",
+        "device": "cpu",
+        "precision": "float64",
+        "uses_in_context_learning": False,
+        "settings": {"kernel": "cubic", "degree": 1, "smoothing": 0.0},
+    }
     assert capsys.readouterr().err == ""
 
 

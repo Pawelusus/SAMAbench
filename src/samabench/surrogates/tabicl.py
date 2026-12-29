@@ -11,6 +11,7 @@ from samabench.core.surrogate import (
     InContextSurrogateModel,
     SurrogateMetadata,
     SurrogateModel,
+    estimator_settings,
 )
 from samabench.errors import ComponentError, IssueCode
 from samabench.registry.builtins import surrogates
@@ -63,6 +64,11 @@ class TabICL(InContextSurrogateModel, SurrogateModel):
             precision="float32",
             uses_in_context_learning=True,
         )
+
+    @property
+    def settings(self) -> dict[str, object]:
+        """Every setting of its model, also those that no config can change."""
+        return estimator_settings(self._regressor)
 
     @property
     def minimum_training_samples(self) -> int:

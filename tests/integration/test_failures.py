@@ -261,12 +261,12 @@ def test_used_folder_is_refused_before_the_surrogate_is_prepared(
     assert folder_existed == [False]
 
 
-@pytest.mark.parametrize("name", ["prepare", "metadata"])
+@pytest.mark.parametrize("name", ["prepare", "metadata", "settings"])
 def test_run_whose_surrogate_cannot_get_ready_writes_nothing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
 ) -> None:
     broken = failing(RBF.prepare, 1)
-    monkeypatch.setattr(RBF, name, property(broken) if name == "metadata" else broken)
+    monkeypatch.setattr(RBF, name, broken if name == "prepare" else property(broken))
     message = f"the surrogate's {name} raised RuntimeError: boom"
     with pytest.raises(ComponentError, match=message) as caught:
         run_experiment(example("sphere_ga_ib_rbf", tmp_path / "out"))

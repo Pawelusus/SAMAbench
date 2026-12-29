@@ -40,6 +40,7 @@ def test_share_of_good_measurements_lies_between_0_and_1(share: float) -> None:
 def test_surrogate_has_to_be_of_one_of_the_two_kinds() -> None:
     class Neither(BaseSurrogate):
         metadata = MeanSurrogate().metadata
+        settings = MeanSurrogate().settings
 
     with pytest.raises(ContractError, match="Neither has to be a SurrogateModel or"):
         SurrogateRuntime(Neither())

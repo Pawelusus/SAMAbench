@@ -9,6 +9,7 @@ from samabench.core.surrogate import (
     ClassificationSurrogateModel,
     InContextSurrogateModel,
     SurrogateMetadata,
+    estimator_settings,
 )
 from samabench.registry.builtins import surrogates
 from samabench.surrogates.tabpfn import WEIGHTS, ModelName, ensure_weights
@@ -49,6 +50,11 @@ class TabPFNClassifierSurrogate(InContextSurrogateModel, ClassificationSurrogate
             precision="float32",
             uses_in_context_learning=True,
         )
+
+    @property
+    def settings(self) -> dict[str, object]:
+        """Every setting of its model, also those that no config can change."""
+        return estimator_settings(self._classifier)
 
     @property
     def maximum_context_size(self) -> int:
