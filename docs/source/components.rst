@@ -487,6 +487,60 @@ config with one.
    number. If the search for the lengths fails, scikit-learn warns, and the best ones it has found
    are used. A few such warnings in a run are no problem.
 
+``random_forest``
+   Asks many decision trees and takes the mean of their answers. Each tree splits the search
+   space into boxes and predicts the mean of the measured values in a box. The trees differ
+   because each one learns from a random selection of the measurements. The calculations are
+   done by scikit-learn's ``RandomForestRegressor``. The parameters have its names and
+   defaults:
+
+   ``n_estimators``
+      The number of trees, at least 1. The default is 100.
+   ``bootstrap``
+      Whether each tree learns from a random selection of the measurements. The default is
+      ``true``. With ``false``, each one learns from all of them, and the trees hardly differ unless
+      ``max_features`` is below 1.
+   ``max_samples``
+      The size of that selection as a share of the measurements, above 0 and at most 1. The
+      default, ``null``, means as many as there are measurements. One measurement can be selected
+      several times.
+   ``max_features``
+      The share of the variables from which a tree can choose at each split, above 0 and at
+      most 1. ``sqrt`` and ``log2`` calculate their number. The default is 1, which means all
+      of them.
+   ``criterion``
+      What each split makes as small as possible: ``squared_error``, the default, or
+      ``absolute_error``, which gives single extreme values less weight and is slower.
+
+   The others make the trees smaller, so that single measurements have less influence. With the
+   defaults, there is no limit, and a tree grows until every box has only one value:
+
+   ``max_depth``
+      The most splits from the top of a tree down to a box, at least 1, or ``null``.
+   ``max_leaf_nodes``
+      The most boxes of a tree, at least 2, or ``null``.
+   ``min_samples_split``
+      The fewest measurements in a box that is split again. The default is 2, the lowest value.
+   ``min_samples_leaf``
+      The fewest measurements in a box. The default is 1, the lowest value.
+   ``min_weight_fraction_leaf``
+      The same as a share of all measurements, from 0, the default, to 0.5.
+   ``min_impurity_decrease``
+      How much a split has to improve the tree, at least 0, which is the default.
+   ``ccp_alpha``
+      How strongly a finished tree is simplified, at least 0. With 0, the default, it stays as it
+      is.
+
+   A prediction is a mean of measured values, so it is never better than the best
+   measurement. That is no problem for choosing candidates, because only their order counts.
+
+   **It can be worse than no surrogate.** In a test on the same four functions as for
+   ``kriging``, this happened when it learned from all measurements, but not with only the best
+   30.
+
+   It needs at least 2 measurements and no extra packages. Its fits stay fast with many
+   measurements.
+
 The other three are :ref:`classification surrogates <classification-surrogates>`. They
 learn which measurements are good, and give candidates scores instead of predicting their
 fitness. They work only with the strategy ``preselection``, and the setting ``targets`` has
