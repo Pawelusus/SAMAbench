@@ -20,7 +20,7 @@ def test_rank_sum_test_without_equal_results() -> None:
     for sizes in ((1, 1), (3, 5), (10, 10), (12, 4)):
         first, second = (random.normal(size=size) for size in sizes)
         expected = mannwhitneyu(first, second - 0.5, method="exact").pvalue
-        assert rank_sum_test(first, second - 0.5) == pytest.approx(expected)
+        assert rank_sum_test([(first, second - 0.5)]) == pytest.approx(expected)
 
 
 @pytest.mark.parametrize(
@@ -39,8 +39,21 @@ def test_rank_sum_test_without_equal_results() -> None:
 def test_rank_sum_test_with_equal_results(
     first: list[float], second: list[float], expected: float
 ) -> None:
-    p_value = rank_sum_test(np.array(first), np.array(second))
+    p_value = rank_sum_test([(np.array(first), np.array(second))])
     assert p_value == pytest.approx(expected)
+
+
+def test_rank_sum_test_adds_up_groups() -> None:
+    def p_value(*groups: tuple[list[float], list[float]]) -> float:
+        return rank_sum_test([(np.array(a), np.array(b)) for a, b in groups])
+
+    # The sum of the ranks is 1 or 2 in the first group and 1, 2 or 3 in the second. Of the
+    # six ways to combine them, one has the sum 2 and one the opposite sum 5.
+    assert p_value(([1], [2]), ([10], [20, 30])) == pytest.approx(2 / 6)
+    # Opposite results cancel out.
+    assert p_value(([1], [2]), ([20], [10])) == 1
+    # A group whose results are all equal changes nothing.
+    assert p_value(([1, 1], [2, 3]), ([7], [7, 7])) == pytest.approx(2 / 6)
 
 
 def test_p_values_are_corrected_for_their_number() -> None:
