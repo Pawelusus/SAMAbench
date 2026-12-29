@@ -160,7 +160,8 @@ def _collect_on_problem(
         grouped[run.setup].append(run)
     results = []
     for setup, of_setup in grouped.items():
-        curves = tuple(run.best_objectives[:budget] for run in of_setup)
+        best = [run.best_objectives[:budget] for run in of_setup]
+        curves = tuple(np.pad(c, (0, budget - len(c)), mode="edge") for c in best)
         final = np.array([curve[-1] for curve in curves])
         results.append(
             SetupResult(

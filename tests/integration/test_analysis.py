@@ -57,3 +57,25 @@ def test_compare_prints_and_writes_tables(
         cli.main()
     assert caught.value.code == 2
     assert "INVALID_COMPARISON: no run has surrogate=scv" in capsys.readouterr().err
+
+
+def test_plot_writes_a_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pytest.importorskip("matplotlib", reason="needs samabench[plots]")
+    for name in ("rbf", "svc", "other"):
+        write_run(tmp_path / "runs" / name, surrogate=named(name))
+    (tmp_path / "runs" / "svc" / "final.json").unlink()
+    file = tmp_path / "plots" / "sphere.pdf"
+    command = ["samabench", "plot", str(tmp_path / "runs"), "--kind", "curves"]
+    command += ["--output", str(file), "--where", "surrogate=rbf"]
+    command += ["--where", "surrogate=svc", "--split", "surrogate"]
+    command += ["--value-scale", "log", "--evaluation-scale", "log", "--bands"]
+    command += ["--split", "strategy", "--plots-per-page", "2", "--landscape"]
+    command += ["--first-evaluation", "2"]
+    monkeypatch.setattr("sys.argv", command)
+    assert cli.main() == 0
+    printed = capsys.readouterr().out
+    assert printed.startswith("Left out: 1 run\n")
+    assert printed.endswith(f"\n\nPlots written to {file}\n")
+    assert file.read_bytes().startswith(b"%PDF")
