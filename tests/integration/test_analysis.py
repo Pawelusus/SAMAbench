@@ -28,28 +28,43 @@ FINAL_RESULTS = """
    Place    surrogate    Runs    Median    Middle half of the runs
    ---------------------------------------------------------------
        1    svc             1      1.00               1.00 to 1.00
-"""
+       2    tabicl          1      2.00               2.00 to 2.00
+
+
+2. Is the first setup really better? (svc against each other one)
+
+   surrogate    Difference    Wins of the first        p    Significant
+   --------------------------------------------------------------------
+   tabicl            +1.00           100% (1/1)    1.000             no
+
+   With 1 seed and 1 comparison, no difference can be significant.
+   Use more seeds.
+
+
+3. How often"""
 
 
 def test_compare_prints_and_writes_tables(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    for name in ("rbf", "svc", "other"):
+    for name in ("rbf", "svc", "kriging"):
         write_run(tmp_path / "runs" / name, surrogate=named(name))
+    write_run(tmp_path / "runs" / "tabicl", [4, 3, 2], surrogate=named("tabicl"))
     (tmp_path / "runs" / "rbf" / "final.json").unlink()
     command = ["samabench", "compare", str(tmp_path / "runs"), "--target", "weakest"]
     options = ["--where", "surrogate=rbf", "--where", "surrogate=svc"]
-    options += ["--times", "--latex", str(tmp_path)]
+    options += ["--where", "surrogate=tabicl", "--times"]
+    options += ["--latex", str(tmp_path)]
     monkeypatch.setattr("sys.argv", [*command, *options])
     assert cli.main() == 0
     printed = capsys.readouterr().out
     assert printed.startswith("SPHERE\n\nCompared after:    3 evaluations\n")
     assert FINAL_RESULTS in printed
-    assert "2. How often" in printed and "rule: weakest" in printed
-    assert "3. How long did the runs take?" in printed
+    assert "rule: weakest" in printed
+    assert "4. How long did the runs take?" in printed
     assert "NOTES\n\nLeft out: 1 run\n" in printed
-    assert "other" not in printed
-    assert printed.endswith(f"LaTeX files written to {tmp_path}: 3\n")
+    assert "kriging" not in printed
+    assert printed.endswith(f"LaTeX files written to {tmp_path}: 4\n")
     assert (tmp_path / "sphere-results.tex").exists()
 
     monkeypatch.setattr("sys.argv", [*command, "--where", "surrogate=scv"])

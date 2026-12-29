@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 
 from samabench.analysis import Comparison, compare, filter_runs, read_runs
+from samabench.analysis.tables import Table
 from samabench.errors import ComparisonError, OutputError
 from tests.helpers import named, write_run
 
@@ -19,8 +20,14 @@ def write_setup(
         write_run(folder / name / f"seed-{seed}", objectives, seed=seed, **sections)
 
 
-def rows(comparison: Comparison, table: int, problem: int = 0) -> list[tuple[str, ...]]:
-    return list(comparison.problems[problem].tables[table].rows)
+def table(comparison: Comparison, name: str) -> Table:
+    """Find a table of the first problem."""
+    (found,) = [one for one in comparison.problems[0].tables if one.name == name]
+    return found
+
+
+def rows(comparison: Comparison, name: str) -> list[tuple[str, ...]]:
+    return list(table(comparison, name).rows)
 
 
 def update(file: Path, *keys: str, value: object) -> None:
@@ -38,12 +45,28 @@ def test_setups_are_placed_by_their_median(tmp_path: Path) -> None:
     write_setup(tmp_path, "narrow", [9, 2], [2, 9])
     write_setup(tmp_path, "wide", [9, 1], [3, 9])
     comparison = compare(read_runs(tmp_path))
-    assert comparison.problems[0].tables[0].title == "Final results (lower is better)"
-    assert rows(comparison, 0) == [
+    assert table(comparison, "results").title == "Final results (lower is better)"
+    assert rows(comparison, "results") == [
         ("1.5", "narrow", "2", "2.00", "2.00 to 2.00"),
         ("1.5", "wide", "2", "2.00", "1.50 to 2.50"),
         ("3", "worst", "2", "7.50", "7.25 to 7.75"),
     ]
+
+
+def test_every_setup_is_tested_against_every_other(tmp_path: Path) -> None:
+    write_setup(tmp_path, "a", [2], [2], [2], [8], [9])
+    write_setup(tmp_path, "b", [1], [3], [3], [3], [8])
+    write_setup(tmp_path, "c", *[[11]] * 5)
+    comparison = compare(read_runs(tmp_path))
+    first = table(comparison, "comparison")
+    assert first.title.endswith("(a against each other one)")
+    # Of the 252 ways to divide ten ranks, two are as clear as a win in every comparison.
+    # With three tests, p is 3 x 2 / 252.
+    assert first.rows == (
+        ("b", "+1.00", "50% (12.5/25)", "1.000", "no"),
+        ("c", "+9.00", "100% (25/25)", "0.024", "yes"),
+    )
+    assert first.note == ""
 
 
 @pytest.mark.parametrize(
@@ -60,9 +83,9 @@ def test_only_runs_that_reach_the_target_count_for_the_average(
     write_setup(tmp_path, "b", [4, 9, 9], [4, 9, 9])
     write_setup(tmp_path, "c", [9, 9, 9], [9, 9, 6])
     comparison = compare(read_runs(tmp_path), target=rule)
-    title = comparison.problems[0].tables[1].title
+    title = table(comparison, "target").title
     assert title.endswith(f"(target: {described}, rule: {rule})")
-    assert [row[1:] for row in rows(comparison, 1)] == expected
+    assert [row[1:] for row in rows(comparison, "target")] == expected
 
 
 def test_higher_is_better_for_a_maximized_problem(tmp_path: Path) -> None:
@@ -71,12 +94,18 @@ def test_higher_is_better_for_a_maximized_problem(tmp_path: Path) -> None:
             tmp_path / name, objectives, direction="maximize", surrogate=named(name)
         )
     comparison = compare(read_runs(tmp_path), target="weakest")
-    assert "(higher is better)" in comparison.problems[0].tables[0].title
-    assert [row[:4] for row in rows(comparison, 0)] == [
+    assert "(higher is better)" in table(comparison, "results").title
+    assert [row[:4] for row in rows(comparison, "results")] == [
         ("1", "high", "1", "5.00"),
         ("2", "low", "1", "2.00"),
     ]
-    assert rows(comparison, 1) == [("high", "1 of 1", "1"), ("low", "1 of 1", "2")]
+    assert rows(comparison, "comparison") == [
+        ("low", "-3.00", "100% (1/1)", "1.000", "no")
+    ]
+    assert rows(comparison, "target") == [
+        ("high", "1 of 1", "1"),
+        ("low", "1 of 1", "2"),
+    ]
 
 
 def test_runs_that_are_left_out_are_counted_and_listed(tmp_path: Path) -> None:
@@ -89,7 +118,7 @@ def test_runs_that_are_left_out_are_counted_and_listed(tmp_path: Path) -> None:
     (tmp_path / "unknown").mkdir()
     (tmp_path / "unknown" / "how-it-ran.json").write_text("{}")
     comparison = compare(read_runs(tmp_path))
-    assert [row[2] for row in rows(comparison, 0)] == ["2 (1 left out)", "2"]
+    assert [row[2] for row in rows(comparison, "results")] == ["2 (1 left out)", "2"]
     assert comparison.notes == (
         "Left out: 2 runs\n"
         f"   {tmp_path}/study/rbf/seed-3: unfinished\n"
@@ -141,6 +170,7 @@ def test_every_differing_part_has_a_column(tmp_path: Path) -> None:
     assert one.head == {
         "Compared after": "1 evaluation",
         "Setups": "3",
+        "Comparisons": "3 (every setup with every other)",
         "Filter": "problem=sphere, optimizer=random_search",
         "The same in all": "individual_based, random_search, every_iteration, uniform",
     }
@@ -151,7 +181,7 @@ def test_different_medians_never_look_the_same(tmp_path: Path) -> None:
     for size, value in enumerate(values, start=1):
         rule = named("most_recent", max_size=size)
         write_run(tmp_path / str(size), [value], archive_management=rule)
-    medians = [row[3] for row in rows(compare(read_runs(tmp_path)), 0)]
+    medians = [row[3] for row in rows(compare(read_runs(tmp_path)), "results")]
     assert medians == ["1.000e-09", "0.5000", "861.2", "861.4", "123456", "5.000e+06"]
 
 
@@ -205,14 +235,14 @@ def test_times_are_the_median_of_the_runs_for_one_evaluation(tmp_path: Path) -> 
     for file in tmp_path.rglob("resolved-config.json"):
         update(file, "experiment", "evaluation_budget", value=3)
     found = read_runs(tmp_path)
-    assert len(compare(found).problems[0].tables) == 2
+    assert "times" not in [one.name for one in compare(found).problems[0].tables]
     comparison = compare(found, times=True)
-    assert comparison.problems[0].tables[2].columns[-3:] == (
+    assert table(comparison, "times").columns[-3:] == (
         "Fitting",
         "Predicting",
         "Evaluating",
     )
-    assert [row[-3:] for row in rows(comparison, 2)] == [
+    assert [row[-3:] for row in rows(comparison, "times")] == [
         ("500", "0.500", "11250"),
         ("300", "450", "not saved"),
         ("-", "-", "150"),
@@ -234,7 +264,7 @@ def test_conditions_that_change_the_times_are_named(tmp_path: Path) -> None:
     found = read_runs(tmp_path)
     comparison = compare(found, times=True)
     # All evaluations count, even those after the common budget of 2.
-    assert [row[-1] for row in rows(comparison, 2)] == ["150", "150", "30.0"]
+    assert [row[-1] for row in rows(comparison, "times")] == ["150", "150", "30.0"]
     assert comparison.problems[0].notes[-1] == (
         "The times cannot be compared directly, because the runs differ in:\n"
         "   budget: 2 in 2 setups, 10 in 1 setup\n"
@@ -258,22 +288,28 @@ def test_nothing_to_compare_is_an_error(tmp_path: Path) -> None:
 
 def test_every_table_gets_a_latex_file(tmp_path: Path) -> None:
     for size in (1, 2):
-        problem, name = named("sphere", dimension=size), named("tabicl_classifier")
-        write_run(tmp_path / "runs" / str(size), problem=problem, surrogate=name)
+        problem = named("sphere", dimension=size)
+        for name, value in {"tabicl_classifier": 1, "svc": 2}.items():
+            folder = tmp_path / "runs" / str(size)
+            write_setup(folder, name, *[[value]] * 8, problem=problem)
     comparison = compare(read_runs(tmp_path / "runs"))
     files = comparison.write_latex(tmp_path / "new" / "tables")
     assert files == comparison.write_latex(tmp_path / "new" / "tables")
     assert [file.name for file in files] == [
         "sphere-dimension-1-results.tex",
+        "sphere-dimension-1-comparison.tex",
         "sphere-dimension-1-target.tex",
         "sphere-dimension-2-results.tex",
+        "sphere-dimension-2-comparison.tex",
         "sphere-dimension-2-target.tex",
     ]
     lines = files[0].read_text().splitlines()
     assert lines[:2] == [
         "% sphere(dimension=1): Final results (lower is better)",
-        "% Compared after: 3 evaluations",
+        "% Compared after: 1 evaluation",
     ]
-    assert r"1 & tabicl\_classifier & 1 & 1.00 & 1.00 to 1.00 \\" in lines
+    assert r"1 & tabicl\_classifier & 8 & 1.00 & 1.00 to 1.00 \\" in lines
+    row = r"svc & +1.00 & 100\% (64/64) & \textless{}0.001 & yes \\"
+    assert row in files[1].read_text().splitlines()
     with pytest.raises(OutputError, match="cannot write the tables"):
         comparison.write_latex(files[0])
