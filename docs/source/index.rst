@@ -1,26 +1,37 @@
-.. samabench documentation master file, created by
-   sphinx-quickstart on Mon Oct 19 02:40:48 2026.
-   You can adapt this file completely to your liking, but it should at least
-   contain the root `toctree` directive.
+SAMAbench
+=========
 
-samabench documentation
-=======================
+SAMAbench compares optimizers that are assisted by surrogate models. Such an optimizer is meant
+for problems where a single evaluation takes long, such as a simulation. A surrogate learns from
+the evaluations made so far and predicts which new candidates are worth one.
 
-Add your content using ``reStructuredText`` syntax. See the
-`reStructuredText <https://www.sphinx-doc.org/en/master/usage/restructuredtext/index.html>`_
-documentation for details.
+One config file describes one experiment: a problem, an optimizer, a surrogate, and the rules
+by which they work together. SAMAbench runs it, saves everything that happened, and compares
+the results of many runs.
 
+Start with the :doc:`quickstart`.
 
 .. toctree::
    :maxdepth: 2
-   :caption: Contents:
+   :caption: Using it
 
+   quickstart
    usage
    configuration
-   architecture
-   surrogates
    components
    output
    comparing
    reproducibility
+
+.. toctree::
+   :maxdepth: 2
+   :caption: How it works
+
+   architecture
+   surrogates
+
+.. toctree::
+   :maxdepth: 2
+   :caption: Extending it
+
    extending
