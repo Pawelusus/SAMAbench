@@ -158,6 +158,36 @@ def explain_too_few_runs(sizes: Sequence[int]) -> str:
     )
 
 
+def explain_friedman_test(places: FloatMatrix) -> str:
+    """Test whether the places of setups differ more than by chance, and say what it means.
+
+    Args:
+        places: One row for each problem, with the place of every setup on it.
+    """
+    problems, setups = places.shape
+    if min(problems, setups) < 3:
+        return (
+            "There is no Friedman test, because it needs at least 3 setups and 3 problems. "
+            f"Here are {count_text(setups, 'setup')} and "
+            f"{count_text(problems, 'problem')}."
+        )
+    from scipy.stats import friedmanchisquare
+
+    # SciPy cannot calculate it if all setups are equal on every problem.
+    equal = bool(np.all(places == places[0, 0]))
+    p_value = 1.0 if equal else float(friedmanchisquare(*places.T).pvalue)
+    sign = "" if p_value < 0.001 else "= "
+    text = f"Friedman test: p {sign}{p_value_text(p_value)}. "
+    if p_value < SIGNIFICANT:
+        return (
+            f"{text}The setups are not all equal.\nThis does not say which ones differ."
+        )
+    return (
+        f"{text}No clear sign that the setups differ over these {problems} problems.\n"
+        "This does not prove that they are equal."
+    )
+
+
 def p_value_text(p_value: float) -> str:
     """Write a p-value with three decimals.
 

@@ -9,6 +9,7 @@ import numpy as np
 
 from samabench.analysis.results import (
     ProblemResults,
+    Results,
     SetupResult,
     collect_results,
     time_notes,
@@ -18,6 +19,7 @@ from samabench.analysis.statistics import (
     SIGNIFICANT,
     PairTests,
     compare_pairs,
+    explain_friedman_test,
     explain_too_few_runs,
     p_value_text,
 )
@@ -30,10 +32,10 @@ TARGET_RULES = ("median", "weakest")
 
 @dataclass(frozen=True, slots=True)
 class ProblemComparison:
-    """The comparison of all setups on one problem.
+    """The comparison of all setups on one problem, or on all of them together.
 
     Args:
-        problem: The name of the problem.
+        problem: The name of the problem, or ``all problems``.
         head: What was compared, by the name of each piece of information.
         tables: The tables.
         notes: What to know when reading them.
@@ -64,15 +66,20 @@ class Comparison:
 
     Args:
         problems: The comparison on each problem.
+        all_problems: The average places over the problems, or ``None`` if there is only one
+            problem.
         notes: What to know about all of them, such as the runs that were left out.
     """
 
     problems: tuple[ProblemComparison, ...]
+    all_problems: ProblemComparison | None
     notes: tuple[str, ...]
 
     def __str__(self) -> str:
         """Write everything as text."""
         sections = list(map(str, self.problems))
+        if self.all_problems is not None:
+            sections.append(str(self.all_problems))
         if self.notes:
             sections.append("\n\n".join(("NOTES", *self.notes)))
         return "\n\n\n\n".join(sections)
@@ -90,13 +97,18 @@ class Comparison:
         Raises:
             OutputError: If a file cannot be written.
         """
+        named = [
+            (re.sub(r"[^\w.-]+", "-", one.problem).strip("-") + "-", one)
+            for one in self.problems
+        ]
+        if self.all_problems is not None:
+            named.append(("", self.all_problems))
         files = {}
-        for one in self.problems:
-            name = re.sub(r"[^\w.-]+", "-", one.problem).strip("-")
+        for start, one in named:
             for table in one.tables:
                 comments = [f"{one.problem}: {table.title}"]
                 comments += [f"{name}: {value}" for name, value in one.head.items()]
-                files[Path(folder, f"{name}-{table.name}.tex")] = table.latex(comments)
+                files[Path(folder, f"{start}{table.name}.tex")] = table.latex(comments)
         try:
             Path(folder).mkdir(parents=True, exist_ok=True)
             for file, text in files.items():
@@ -132,7 +144,7 @@ def compare(
             predicting and evaluating.
 
     Returns:
-        The tables for each problem, and notes.
+        The tables for each problem, the average places over all problems, and notes.
 
     Raises:
         ComparisonError: If there is no such rule, or none of the runs can be used.
@@ -152,7 +164,12 @@ def compare(
         _compare_on_problem(one, results.parts, head, target, pairs, times)
         for one in results.problems
     ]
-    return Comparison(tuple(comparisons), results.notes)
+    several = len(results.problems) > 1
+    return Comparison(
+        tuple(comparisons),
+        _compare_places(results, head) if several else None,
+        results.notes,
+    )
 
 
 def _compare_on_problem(
@@ -205,6 +222,61 @@ def _compare_on_problem(
     return ProblemComparison(
         one.problem, {**about, **head}, tuple(tables), tuple(notes)
     )
+
+
+def _compare_places(results: Results, head: Mapping[str, str]) -> ProblemComparison:
+    """Compare the places of the setups over all problems.
+
+    Args:
+        results: The results on more than one problem.
+        head: What to say above the table, besides the numbers of problems and setups.
+    """
+    names = {one.setup: one.names for each in results.problems for one in each.setups}
+    # Turned around for a maximized problem, so that lower is always better.
+    medians = {
+        each.problem: {
+            one.setup: -one.median if each.maximized else one.median
+            for one in each.setups
+        }
+        for each in results.problems
+    }
+    complete, notes = [], []
+    for setup, name in names.items():
+        if missing := [each for each in medians if setup not in medians[each]]:
+            notes.append(
+                f"   {', '.join(name.values())}: no runs on {', '.join(missing)}"
+            )
+        else:
+            complete.append(setup)
+    if notes:
+        notes = ["\n".join(["Setups that did not run on every problem:", *notes])]
+    tables = []
+    if len(complete) > 1:
+        from scipy.stats import rankdata
+
+        values = [[on_one[setup] for setup in complete] for on_one in medians.values()]
+        places = rankdata(values, axis=1)
+        rows = sorted(
+            (float(average), tuple(names[setup].values()))
+            for average, setup in zip(places.mean(axis=0), complete, strict=True)
+        )
+        tables.append(
+            Table(
+                "average-places",
+                "Average places (1 is the best)",
+                ("Average place", *results.parts),
+                f"r{'l' * len(results.parts)}",
+                tuple((f"{average:.2f}", *name) for average, name in rows),
+                explain_friedman_test(places),
+            )
+        )
+    else:
+        notes.append(
+            "There are no average places, because they need at least two setups that ran on "
+            "every problem."
+        )
+    about = {"Problems": str(len(medians)), "Setups": str(len(complete)), **head}
+    return ProblemComparison("all problems", about, tuple(tables), tuple(notes))
 
 
 def _results_table(

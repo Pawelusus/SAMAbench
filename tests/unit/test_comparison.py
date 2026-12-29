@@ -74,6 +74,32 @@ def test_every_setup_is_tested_against_every_other(tmp_path: Path) -> None:
     ]
 
 
+def test_average_places_need_runs_on_every_problem(tmp_path: Path) -> None:
+    lower = {"problem": named("ackley", dimension=2)}
+    higher = {"problem": named("sphere", dimension=2), "direction": "maximize"}
+    for name, on_ackley, on_sphere in (("a", 5, 7), ("b", 5, 6), ("c", 6, 8)):
+        write_setup(tmp_path / "1", name, [on_ackley], **lower)
+        write_setup(tmp_path / "2", name, [on_sphere], **higher)
+    write_setup(tmp_path / "1", "d", [1], **lower)
+    found = read_runs(tmp_path)
+    everything = compare(found).all_problems
+    assert everything is not None
+    assert (everything.head["Problems"], everything.head["Setups"]) == ("2", "3")
+    (places,) = everything.tables
+    # Without d, the places on ackley are 1.5, 1.5 and 3.
+    assert places.rows == (("1.75", "a"), ("2.00", "c"), ("2.25", "b"))
+    assert "Here are 3 setups and 2 problems." in places.note
+    assert everything.notes == (
+        "Setups that did not run on every problem:\n   d: no runs on sphere",
+    )
+    assert compare(filter_runs(found, ["problem=ackley"])).all_problems is None
+    alone = compare(filter_runs(found, ["surrogate=a"]))
+    assert [one.name for one in alone.problems[0].tables] == ["results", "target"]
+    assert "only one setup" in alone.problems[0].notes[-1]
+    assert alone.all_problems is not None and alone.all_problems.tables == ()
+    assert "at least two setups" in alone.all_problems.notes[-1]
+
+
 @pytest.mark.parametrize(
     "rule,described,expected",
     [
@@ -307,6 +333,7 @@ def test_every_table_gets_a_latex_file(tmp_path: Path) -> None:
         "sphere-dimension-2-results.tex",
         "sphere-dimension-2-comparison.tex",
         "sphere-dimension-2-target.tex",
+        "average-places.tex",
     ]
     lines = files[0].read_text().splitlines()
     assert lines[:2] == [
@@ -316,5 +343,6 @@ def test_every_table_gets_a_latex_file(tmp_path: Path) -> None:
     assert r"1 & tabicl\_classifier & 8 & 1.00 & 1.00 to 1.00 \\" in lines
     row = r"svc & +1.00 & 100\% (64/64) & \textless{}0.001 & yes \\"
     assert row in files[1].read_text().splitlines()
+    assert "% There is no Friedman test" in files[-1].read_text()
     with pytest.raises(OutputError, match="cannot write the tables"):
         comparison.write_latex(files[0])
