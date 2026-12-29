@@ -147,7 +147,9 @@ def test_surrogate_changes_nothing_if_every_candidate_is_evaluated(
     assert surrogate == baseline
 
 
-@pytest.mark.parametrize("name", ["sphere_ga_ps_rbf", "sphere_ga_gb_rbf"])
+@pytest.mark.parametrize(
+    "name", ["sphere_ga_ps_rbf", "sphere_ga_ps_kriging", "sphere_ga_gb_rbf"]
+)
 def test_a_third_of_the_proposed_candidates_is_evaluated(
     tmp_path: Path, name: str
 ) -> None:
