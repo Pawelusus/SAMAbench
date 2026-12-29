@@ -165,3 +165,8 @@ def test_ranking_needs_the_calculated_fitness(
     (runs / "2" / "calculated-fitness.jsonl").unlink()
     code, printed = call("calculate-fitness", str(runs))
     assert code == 2 and "the problem has changed since the run" in printed
+
+    pytest.importorskip("matplotlib", reason="needs samabench[plots]")
+    pdf = tmp_path / "ranking.pdf"
+    code, _ = call("plot", str(runs), "--kind", "ranking", "--output", str(pdf))
+    assert code == 0 and pdf.read_bytes().startswith(b"%PDF")

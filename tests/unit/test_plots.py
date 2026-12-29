@@ -8,7 +8,7 @@ import pytest
 from samabench.analysis import plot, read_runs
 from samabench.analysis.plots import draw_heatmap, draw_pages
 from samabench.errors import ComparisonError, IssueCode, OutputError, SAMAbenchError
-from tests.helpers import named, write_run
+from tests.helpers import named, write_ranked_run, write_run
 
 
 def draw(folder: Path, kind: str, **options: Any) -> list[Any]:
@@ -294,6 +294,40 @@ def test_markers_are_spread_evenly_along_the_axis(tmp_path: Path) -> None:
     assert log.lines[0].get_markevery() == [0, 6, 30, 124, 500]
 
 
+def test_ranking_has_a_page_for_the_order_and_one_for_the_choice(
+    tmp_path: Path,
+) -> None:
+    # In the first half of the run, "a" evaluates the best candidates, and later the worst.
+    good = [(1, 1, True), (2, 2, True), (3, 3, False), (4, 4, False)]
+    bad = [(4, 1, False), (3, 2, False), (2, 3, True), (1, 4, True)]
+    everything = [(1, 1, True), (2, 2, True)]
+    write_ranked_run(tmp_path / "a", *[good] * 5, *[bad] * 5, surrogate=named("a"))
+    write_ranked_run(tmp_path / "b", *[everything] * 10, surrogate=named("b"))
+    write_run(tmp_path / "c", [1] * 20, surrogate=None)
+    order, choice = draw(tmp_path, "ranking")
+    assert lines(order) == {"a": [1] * 5 + [-1] * 5, "b": [1] * 10}
+    # Without a surrogate, there is nothing to rank, and "b" evaluates every candidate.
+    assert lines(choice) == {"a": [1] * 5 + [0] * 5}
+    assert legend(order) == ["1  a", "2  b"] and legend(choice) == ["1  a"]
+    # The numbers stand at the ends of the lines.
+    places = {text.get_text(): text.get_position()[1] for text in order.texts}
+    assert places["1"] < 0.1 and places["2"] > 0.9
+    # Two of four candidates are half of the best two by chance.
+    (at_random,) = [line for line in choice.lines if line.get_linestyle() == ":"]
+    assert list(at_random.get_ydata()) == [0.5, 0.5]
+    assert inches(order) == inches(choice)
+
+
+def test_ranking_without_any_values_is_refused(tmp_path: Path) -> None:
+    pytest.importorskip("matplotlib", reason="needs samabench[plots]")
+    run = write_ranked_run(tmp_path / "a", [(1, 1, True), (2, 2, False)])
+    (run / "calculated-fitness.jsonl").unlink()
+    with pytest.raises(
+        ComparisonError, match="nothing to draw\nsphere: The ranking le"
+    ):
+        draw_pages(read_runs(tmp_path), "ranking")
+
+
 def test_heatmap_shows_the_average_place_of_every_combination(tmp_path: Path) -> None:
     pytest.importorskip("matplotlib", reason="needs samabench[plots]")
     values = {("rbf", 30): 1.0, ("rbf", 50): 2.0, ("svc", 30): 3.0}
@@ -379,7 +413,7 @@ TWICE = {"rows": "strategy", "columns": "strategy"}
 @pytest.mark.parametrize(
     "kind,options,message",
     [
-        ("lines", {}, "kind of plot 'lines'.*: curves, boxes, times, heatmap"),
+        ("lines", {}, "kind of plot 'lines'.*: curves, boxes, times, ranking, heatmap"),
         ("curves", {"split": "problem"}, "part 'problem'.*: surrogate, strategy"),
         ("curves", {"value_scale": "cubic"}, "scale 'cubic'.*: auto, linear, log"),
         ("curves", {"evaluation_scale": "auto"}, "scale 'auto'.*: linear, log"),
@@ -394,6 +428,7 @@ TWICE = {"rows": "strategy", "columns": "strategy"}
         ("times", {"bands": True}, "only curves have.*not times"),
         ("boxes", {"first_evaluation": 3}, "only curves have.*not boxes"),
         ("times", {"value_scale": "log"}, "times has no logarithmic axis"),
+        ("ranking", {"value_scale": "log"}, "ranking has no logarithmic axis"),
         ("boxes", {"columns": "strategy"}, "only a heatmap has rows.*not boxes"),
         ("heatmap", {"rows": "strategy"}, "needs one part.*and another one"),
         ("heatmap", TWICE, "needs one part.*and another one"),
