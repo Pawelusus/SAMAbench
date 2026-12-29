@@ -243,19 +243,4 @@ From Python
    for folder in result.failed:
        print((folder / "run.log").read_text())
 
-
-Reference
----------
-
-.. autofunction:: samabench.run_experiment
-
-.. autofunction:: samabench.run_experiments
-
-.. autoclass:: samabench.RunSummary
-   :no-members:
-
-.. autoclass:: samabench.batch.BatchResult
-   :no-members:
-
-.. autoexception:: samabench.errors.SAMAbenchError
-   :no-members:
+:doc:`api/running` describes both functions and what they return.

@@ -35,3 +35,4 @@ Start with the :doc:`quickstart`.
    :caption: Extending it
 
    extending
+   api/index
