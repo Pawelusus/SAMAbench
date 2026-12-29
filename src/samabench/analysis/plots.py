@@ -11,6 +11,13 @@ from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 
+from samabench.analysis.groups import (
+    all_values,
+    average_places,
+    describe_groups,
+    explain_no_group,
+    find_groups,
+)
 from samabench.analysis.results import (
     ProblemResults,
     SetupResult,
@@ -50,6 +57,10 @@ _MANY = 12
 _GREY = "#8c8c8c"
 # Two blues for the work of the surrogate, and another colour for the problem.
 _TIMES = {"Fitting": "#0f4a96", "Predicting": "#6aabf1", "Evaluating": "#f5b84b"}
+# The best and the worst place in a heat map. Numbers are white in this share of the colours
+# from the best one on, because black is easier to read in all others.
+_PLACES = ("#0f4a96", "#e8f1fb")
+_WHITE_UNTIL = 0.3
 _SETTINGS = {
     "font.size": _FONT_SIZE,
     "axes.titlesize": 11,
@@ -74,6 +85,8 @@ def plot(
     kind: str,
     output: str | Path,
     *,
+    rows: str | None = None,
+    columns: str | None = None,
     split: str | Sequence[str] = (),
     plots_per_page: int = 1,
     best: str | None = None,
@@ -87,13 +100,18 @@ def plot(
     """Draw the results of setups into a PDF, with at least one page for each problem.
 
     A page has the size of the text on an A4 page. It is only higher if the names of the
-    setups need more room. All plots in the PDF have the same size.
+    setups need more room. All plots in the PDF have the same size. A heat map is a single
+    page for all problems, only as high as its rows need.
 
     Args:
         found: The runs to draw, from ``read_runs`` or ``filter_runs``.
         kind: ``curves`` for the best objective value after each evaluation, ``boxes`` for
-            the final results, or ``times`` for how long the runs worked.
+            the final results, ``times`` for how long the runs worked, or ``heatmap`` for
+            the average places of every combination of two parts.
         output: The file, whose name ends in ``.pdf``. An existing one is replaced.
+        rows: The part of the setup whose values are the rows of a ``heatmap``.
+        columns: The part whose values are its columns. Except for these two parts and
+            ``landscape``, a heat map has no options.
         split: Parts of the setup, such as ``strategy``. Each of their values, or each
             combination, gets a plot of its own. By default, all setups are in one plot.
         plots_per_page: How many of these plots are on a page at most. Plots on the same page
@@ -117,9 +135,9 @@ def plot(
 
     Raises:
         ComparisonError: If there is no such kind, part or scale, an option does not fit
-            to the others, the runs end before the first evaluation, a logarithmic axis
-            cannot show the values, the file has another ending, or none of the runs can
-            be used.
+            to the others, a heat map finds no setups to compare, the runs end before the
+            first evaluation, a logarithmic axis cannot show the values, the file has
+            another ending, or none of the runs can be used.
         OutputError: If the file cannot be written.
         SAMAbenchError: If matplotlib is not installed.
     """
@@ -127,13 +145,26 @@ def plot(
     for value, known, what in (
         (kind, KINDS, "kind of plot"),
         *((part, PARTS, "part") for part in split),
-        (best, (None, *PARTS), "part"),
+        *((part, (None, *PARTS), "part") for part in (best, rows, columns)),
         (value_scale, VALUE_SCALES, "scale"),
         (evaluation_scale, EVALUATION_SCALES, "scale"),
     ):
         if value not in known:
             raise ComparisonError(
                 f"unknown {what} {value!r}; possible are: {', '.join(filter(None, known))}"
+            )
+    if kind != "heatmap" and (rows is not None or columns is not None):
+        raise ComparisonError(f"only a heatmap has rows and columns, not {kind}")
+    if kind == "heatmap":
+        if rows is None or columns is None or rows == columns:
+            raise ComparisonError(
+                "a heatmap needs one part of the setup for its rows and another one for its "
+                "columns"
+            )
+        if split or best is not None or value_scale != "auto":
+            raise ComparisonError(
+                "a heatmap shows the places of all setups in one plot, so it cannot be "
+                "split, show only the best ones or have a scale for values"
             )
     if plots_per_page < 1:
         raise ComparisonError(f"a page has at least 1 plot, not {plots_per_page}")
@@ -171,19 +202,22 @@ def plot(
         ) from exc
     # The settings of the user do not count, so a plot looks the same on every computer.
     with style.context(["default", _SETTINGS]):
-        figures, notes = draw_pages(
-            found,
-            kind,
-            split=split,
-            plots_per_page=plots_per_page,
-            best=best,
-            landscape=landscape,
-            horizontal=horizontal,
-            value_scale=value_scale,
-            evaluation_scale=evaluation_scale,
-            first_evaluation=first_evaluation,
-            bands=bands,
-        )
+        if rows is not None and columns is not None:
+            figures, notes = draw_heatmap(found, rows, columns, landscape=landscape)
+        else:
+            figures, notes = draw_pages(
+                found,
+                kind,
+                split=split,
+                plots_per_page=plots_per_page,
+                best=best,
+                landscape=landscape,
+                horizontal=horizontal,
+                value_scale=value_scale,
+                evaluation_scale=evaluation_scale,
+                first_evaluation=first_evaluation,
+                bands=bands,
+            )
         try:
             output.parent.mkdir(parents=True, exist_ok=True)
             # Without a date, the same results always give the same file.
@@ -264,7 +298,7 @@ def draw_pages(
 
     Args:
         found: The runs.
-        kind: One of ``KINDS``.
+        kind: One of ``KINDS``, but not ``heatmap``.
         split: The parts whose values get plots of their own.
         plots_per_page: The largest number of plots on a page.
         best: The part for whose values only the best setup is shown, or ``None``.
@@ -563,9 +597,95 @@ def _draw_times(page: _Page) -> Figure:
     return figure
 
 
-# How each kind of plot is drawn.
+# How each kind of plot that has pages for every problem is drawn.
 _KINDS = {"curves": _draw_curves, "boxes": _draw_boxes, "times": _draw_times}
-KINDS = tuple(_KINDS)
+KINDS = (*_KINDS, "heatmap")
+
+
+def draw_heatmap(
+    found: FoundRuns, rows: str, columns: str, *, landscape: bool = False
+) -> tuple[list[Figure], tuple[str, ...]]:
+    """Draw the average place of every combination of two parts, over all problems.
+
+    Args:
+        found: The runs.
+        rows: The part whose values are the rows.
+        columns: The part whose values are the columns.
+        landscape: Whether the page is as wide as an A4 page is high.
+
+    Returns:
+        A list with the page, and what to know about it.
+
+    Raises:
+        ComparisonError: If no group of setups has all combinations.
+    """
+    from matplotlib.colors import LinearSegmentedColormap
+    from matplotlib.figure import Figure
+
+    results = collect_results(found)
+    groups, notes = find_groups(results, [rows, columns])
+    combinations = all_values(groups)
+    places, used = average_places(groups, combinations)
+    if not used:
+        raise ComparisonError(
+            f"a heatmap needs setups with all combinations of {rows} and {columns} that are "
+            f"equal in everything else. {explain_no_group(groups, combinations)}"
+        )
+    # The combinations are sorted by their places, so the best row and column come first.
+    in_rows = list(dict.fromkeys(row for row, _ in places))
+    in_columns = list(dict.fromkeys(column for _, column in places))
+
+    letter = 0.08  # the width of a letter
+    width = _PAGE[landscape]
+    room = width - letter * max(map(len, in_rows)) - 0.6
+    longest = letter * max(map(len, in_columns))
+    turned = longest > room / len(in_columns)
+    height = 1.8 + 0.45 * len(in_rows) + (longest if turned else 0)
+    figure = Figure(figsize=(width, height), layout="constrained")
+    axes = figure.add_subplot()
+    grid = np.full((len(in_rows), len(in_columns)), np.nan)
+    for (row, column), place in places.items():
+        cell = in_rows.index(row), in_columns.index(column)
+        grid[cell] = place
+        share = (place - 1) / (len(places) - 1)
+        axes.text(
+            cell[1] + 0.5,
+            cell[0] + 0.5,
+            f"{place:.1f}",
+            ha="center",
+            va="center",
+            color="white" if share <= _WHITE_UNTIL else "black",
+        )
+    axes.pcolormesh(
+        grid,
+        cmap=LinearSegmentedColormap.from_list("places", _PLACES),
+        vmin=1,
+        vmax=len(places),
+        edgecolors="white",
+        linewidth=2,
+    )
+    axes.set_ylim(len(in_rows), 0)
+    axes.set_yticks(np.arange(len(in_rows)) + 0.5, in_rows)
+    axes.xaxis.tick_top()
+    axes.xaxis.set_label_position("top")
+    axes.set_xticks(
+        np.arange(len(in_columns)) + 0.5,
+        in_columns,
+        rotation="vertical" if turned else "horizontal",
+    )
+    axes.set_xlabel(columns, weight="bold", labelpad=8)
+    axes.set_ylabel(rows, weight="bold", labelpad=8)
+    axes.tick_params(length=0)
+    axes.grid(visible=False)
+    axes.spines[:].set_visible(False)
+    empty = " Empty: no runs to compare." if np.isnan(grid).any() else ""
+    text = (
+        f"Average places of {len(places)} combinations, from 1 (always the best) to "
+        f"{len(places)} (always the worst), in {describe_groups(used, groups)}.{empty}"
+    )
+    figure.supxlabel(_wrap(text, int(width / letter)), x=0.01, ha="left", fontsize=9)
+    on_problems = [f"{o.problem}: {note}" for o in results.problems for note in o.notes]
+    return [figure], (*notes, *on_problems, *results.notes)
 
 
 def _new_page(

@@ -172,15 +172,21 @@ def _add_plot(
         "plot",
         help="draw the results of finished runs",
         description="Draw a PDF that compares setups by the results of their runs, with "
-        "at least one page for each problem.",
+        "at least one page for each problem, or a heat map of two parts of the setup.",
     )
     _add_choice(parser)
     add = parser.add_argument
-    text = "the best value after each evaluation, the final results, or how long the "
-    text += "runs took"
+    text = "the best value after each evaluation, the final results, how long the runs "
+    text += "took, or the average places of two parts of the setup"
     add("--kind", choices=KINDS, required=True, help=text)
     text = "the PDF file; an existing one is replaced"
     add("--output", type=Path, required=True, metavar="FILE", help=text)
+    text = (
+        "the part whose values are the rows or columns, only for heatmap, which needs "
+    )
+    text += "both"
+    add("--rows", choices=PARTS, metavar="PART", help=text)
+    add("--columns", choices=PARTS, metavar="PART", help=text)
     text = "a plot of its own for each value of this part of the setup; can be given "
     text += "several times"
     add(
@@ -219,6 +225,8 @@ def _plot(args: argparse.Namespace) -> int:
         _choose(args),
         args.kind,
         args.output,
+        rows=args.rows,
+        columns=args.columns,
         split=args.split,
         plots_per_page=args.plots_per_page,
         best=args.best,
