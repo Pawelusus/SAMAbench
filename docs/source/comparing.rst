@@ -120,6 +120,9 @@ at the end.
    Add a table that compares every setup with every other. See :ref:`pairs`.
 ``--times``
    Add a table that shows how long the runs worked. See :ref:`times`.
+``--by PART``
+   Compare the values of one part, such as all surrogates, instead of whole setups. This prints other
+   tables. See :doc:`grouping`.
 ``--latex FOLDER``
    Also write every table to a file for LaTeX. See :ref:`latex-tables`.
 
