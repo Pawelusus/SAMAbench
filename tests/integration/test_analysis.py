@@ -53,7 +53,7 @@ def test_compare_prints_and_writes_tables(
     (tmp_path / "runs" / "rbf" / "final.json").unlink()
     command = ["samabench", "compare", str(tmp_path / "runs"), "--target", "weakest"]
     options = ["--where", "surrogate=rbf", "--where", "surrogate=svc"]
-    options += ["--where", "surrogate=tabicl", "--times"]
+    options += ["--where", "surrogate=tabicl", "--pairs", "--times"]
     options += ["--latex", str(tmp_path)]
     monkeypatch.setattr("sys.argv", [*command, *options])
     assert cli.main() == 0
@@ -61,10 +61,11 @@ def test_compare_prints_and_writes_tables(
     assert printed.startswith("SPHERE\n\nCompared after:    3 evaluations\n")
     assert FINAL_RESULTS in printed
     assert "rule: weakest" in printed
-    assert "4. How long did the runs take?" in printed
+    assert "4. How often does each setup win" in printed
+    assert "5. How long did the runs take?" in printed
     assert "NOTES\n\nLeft out: 1 run\n" in printed
     assert "kriging" not in printed
-    assert printed.endswith(f"LaTeX files written to {tmp_path}: 4\n")
+    assert printed.endswith(f"LaTeX files written to {tmp_path}: 5\n")
     assert (tmp_path / "sphere-results.tex").exists()
 
     monkeypatch.setattr("sys.argv", [*command, "--where", "surrogate=scv"])

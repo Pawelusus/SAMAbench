@@ -123,6 +123,8 @@ def _add_compare(
     add = parser.add_argument
     text = "the result to reach: the median of all setups (default) or the weakest one"
     add("--target", choices=TARGET_RULES, default="median", help=text)
+    text = "also show how often every setup wins against every other"
+    add("--pairs", action="store_true", help=text)
     text = "also show how long fitting, predicting and evaluating took"
     add("--times", action="store_true", help=text)
     text = "also write every table to a LaTeX file in this folder"
@@ -139,7 +141,9 @@ def _compare(args: argparse.Namespace) -> int:
     Returns:
         The exit code.
     """
-    comparison = compare(_choose(args), target=args.target, times=args.times)
+    comparison = compare(
+        _choose(args), target=args.target, pairs=args.pairs, times=args.times
+    )
     print(comparison)
     if args.latex is not None:
         files = comparison.write_latex(args.latex)
