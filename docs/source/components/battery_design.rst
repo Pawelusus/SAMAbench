@@ -99,7 +99,8 @@ the size of the unrolled strip. The foils always have 12 and 16 µm. `PyBOP
 designs batteries with PyBaMM, calculates the volume in the same way.
 
 Both discharges are needed. With the first one alone, thick and dense cells would win. Four new
-cells show this, with the energy of each discharge per litre:
+cells show this, with the energy of each discharge per litre. Numbers
+after a name are the seven variables:
 
 ============================================ ====== ========= =====
 Cell                                         Normal Demanding Value
@@ -107,8 +108,7 @@ Cell                                         Normal Demanding Value
 The original cell                            839    360       599.3
 Thick and dense: 120, 120, 8, 0.2, 0.2, 5, 5 915    56        485.6
 Thin and porous: 40, 40, 8, 0.5, 0.5, 5, 5   438    317       377.3
-Found by a search: 73.49, 67.82, 8.01, 0.21, 901    818       859.5
-0.44, 1.03, 1
+The original cell with particles of 1 µm      893    564       728.9
 ============================================ ====== ========= =====
 
 The thick cell stores the most, but at the high current it is empty before most of its lithium
@@ -139,7 +139,8 @@ Before the two discharges, the cell goes through this cycle again and again, at 
 Each time, some lithium reacts with the liquid at the surface of the negative particles. It stays
 there as a film, which is called SEI (solid electrolyte interphase). This lithium is lost, and the
 film makes it harder for the rest to pass. Small particles have more surface for the same amount of
-material, so they lose more. The best new cell is therefore not the best old one:
+material, so they lose more. A cell that is better when it is new can therefore be worse when it is
+old. The last row shows this, compared with the first:
 
 ============================================ ====== ========= =========
 Cell                                         New    10 cycles 20 cycles
@@ -147,8 +148,7 @@ Cell                                         New    10 cycles 20 cycles
 The original cell                            599.3  491.8     436.8
 Thick and dense: 120, 120, 8, 0.2, 0.2, 5, 5 485.6  388.1     352.3
 Thin and porous: 40, 40, 8, 0.5, 0.5, 5, 5   377.3  283.2     220.3
-Found by a search: 73.49, 67.82, 8.01, 0.21, 859.5  457.3     335.5
-0.44, 1.03, 1
+The original cell with particles of 1 µm     728.9  412.4     296.6
 ============================================ ====== ========= =========
 
 - **The cell ages very quickly.** The numbers of the film are examples from other studies and were
@@ -181,9 +181,9 @@ How it is calculated
    to 2.5 volts.
 #. The energy is voltage times current, added up over the whole discharge.
 
-**One new cell takes about a second, and one with 10 cycles about five.** That is the longest of
-all problems in SAMAbench, but still short for a simulation. :doc:`Comparisons <../comparing>`
-count evaluations and not seconds, so this does not influence them.
+**The more cycles, the longer a cell takes.** This problem takes the longest of all in SAMAbench, but
+it is still short for a simulation. :doc:`Comparisons <../comparing>` count evaluations and not
+seconds, so this does not influence them.
 
 
 What to know about it

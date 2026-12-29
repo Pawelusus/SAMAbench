@@ -133,10 +133,9 @@ Black line in the box
 Thin lines
    They reach from the box to the best and to the worst run.
 
-**Example.** Ten runs of a setup ended at 0.1, 4.6, 5.6, 6.3, 6.3, 7.9, 8.2, 20.2, 26.0 and 27.7.
-The box reaches from 5.8 to 17.2, its black line is at 7.1, and the thin lines reach to 0.1 and
-27.7. The setup usually ends near 7, but three of ten runs were much worse, and one was
-exceptionally good.
+**Example.** Five runs of a setup ended at 1, 2, 3, 4 and 9. The box reaches from 2 to 4, its black
+line is at 3, and the thin lines reach to 1 and 9. The setup usually ends near 3, but one run was
+much worse.
 
 Compare whole boxes, not only the medians. If the boxes of two setups overlap much, the order could
 be different with other seeds. The dots show what a box hides: whether a single run was much worse

@@ -218,9 +218,9 @@ cores. The numerical libraries also try to use all cores in every single run. Th
 get in each other's way and can take many times longer.
 
 It is therefore best to keep ``--threads 1`` and to raise ``--at-once``, up to the number of
-cores. This also holds for the neural surrogates. But they need much memory: up to 1.3 GB for
-each run with ``tabicl``, and 2.2 GB with the fast model of ``tabpfn``. If the memory is only
-enough for a few runs, give each of them more threads.
+cores. This also holds for the neural surrogates. But they need much memory for each run,
+which :doc:`components/surrogates` lists. If the memory is only enough for a few runs, give each of
+them more threads.
 
 Both numbers are saved in ``how-it-ran.json`` in the folder of every run, because they change
 how long a run takes. They do not belong to the settings: a finished run is skipped even if

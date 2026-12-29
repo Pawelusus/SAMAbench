@@ -22,10 +22,9 @@ Name                Variables What it is
 All of these problems are minimized, except ``battery_design``, where a high value is better.
 
 **None of them is really expensive.** Surrogates are meant for problems where one evaluation takes
-minutes or hours. Here, it takes about a second for a new battery cell, half a second for a
-splitter and much less for all others. Only a battery cell that ages takes longer. The short times
-are intended: a comparison needs thousands of evaluations. It therefore counts evaluations and not
-seconds.
+minutes or hours. Here, the formulas take almost no time and the simulations only a little. The
+slowest one is a battery cell that ages. The short times are intended: a comparison needs thousands
+of evaluations. It therefore counts evaluations and not seconds.
 
 .. toctree::
    :maxdepth: 1

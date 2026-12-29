@@ -93,21 +93,10 @@ most 5000. It needs extra packages and a
 file with the weights of the network. Each of the two models has its own file. The README
 explains how to get them, and what the licence of the weights allows.
 
-On a CPU, predictions are slow, and every generation of a run needs one. This is roughly how long
-one takes for 100 candidates with 2 variables:
-
-============ =========== ===========
-Measurements ``fast``    ``normal``
-============ =========== ===========
-50           1.3 seconds 3.5 seconds
-200          1.5 seconds 8 seconds
-500          3 seconds   18 seconds
-1000         6 seconds   38 seconds
-============ =========== ===========
-
-With 5000 measurements, even 10 candidates took 47 seconds with ``fast`` and more than 4
-minutes with ``normal``. The ``max_size`` of :ref:`archive management
-<archive-management>` keeps the number low.
+**Predictions are slow on a CPU,** and every generation of a run needs one. They take longer the more
+measurements the network reads, and the ``max_size`` of :ref:`archive management
+<archive-management>` keeps this number low. How long a run takes depends on the computer, so try a
+short one before you start many.
 
 The memory limits how many runs fit on one computer at the same time. ``fast`` needs
 about 2 GB, and almost 3 GB with 5000 measurements. ``normal`` needs about 3.5 GB.
@@ -180,11 +169,11 @@ done by scikit-learn's ``GaussianProcessRegressor``.
 **Set** ``normalization.features`` **to** ``unit_cube``. The default lengths are meant for
 variables from 0 to 1. With other ranges, ``kriging`` can become useless.
 
-**The shortest length matters most.** With few measurements, most lengths end exactly at
-it. The default was chosen by trying several on ``sphere``, ``ackley``, ``rastrigin`` and
-``rosenbrock``. With a much lower one, ``kriging`` was worse than no surrogate on most of them.
-Keep in mind that this can favour it on these functions, because no other surrogate was adjusted
-to them.
+**Be careful with a lower** ``minimum_length``. With very short lengths, a measurement says something
+only about its closest surroundings. Everywhere else, the function returns to the mean of all
+measurements, so most candidates look equally good. The default is a choice of SAMAbench: a few
+values were tried on ``sphere``, ``ackley``, ``rastrigin`` and ``rosenbrock``. No other surrogate has
+a default that was chosen like this, so it can favour ``kriging`` on these four functions.
 
 It needs at least 2 measurements and no extra packages. Fits get much slower with more
 measurements. The ``max_size`` of :ref:`archive management <archive-management>` limits their
@@ -241,9 +230,8 @@ defaults, there is no limit, and a tree grows until every box has only one value
 A prediction is a mean of measured values, so it is never better than the best
 measurement. That is no problem for choosing candidates, because only their order counts.
 
-**It can be worse than no surrogate.** In a test on the same four functions as for
-``kriging``, this happened when it learned from all measurements, but not with only the best
-30.
+**Candidates in the same box get the same prediction from a tree.** The forest therefore often
+cannot tell candidates apart that are close to each other.
 
 It needs at least 2 measurements and no extra packages. Its fits stay fast with many
 measurements.
@@ -275,8 +263,9 @@ names and defaults of scikit-learn:
    is 1. The higher the number, the closer the boundary follows the measurements.
 ``gamma``
    How quickly the influence of a measurement falls with the distance: a number above 0,
-   or ``scale`` or ``auto``, which calculate one. The default is ``scale``. The kernel
-   ``linear`` does not use it.
+   or ``scale`` or ``auto``, which calculate one. ``auto`` is 1 divided by the number of
+   variables. ``scale``, the default, also divides by the variance of the measured candidates, so
+   it fits to how close they are to each other. The kernel ``linear`` does not use it.
 ``class_weight``
    With ``balanced``, the good and the bad measurements count equally much, however many
    there are of each. With ``null``, the default, every measurement counts the same.
@@ -299,14 +288,9 @@ names and defaults of scikit-learn:
    The most steps of one fit, at least 1. The default is 1,000,000. This one is not from
    scikit-learn, which has no limit.
 
-**Other values of** ``kernel`` **and** ``gamma`` **can make it much worse.** In a small
-test on four functions with 10 variables, it had to find the 10 best of 90 candidates.
-With the defaults, it found about 4 of them. With another kernel, or with ``gamma`` set
-to ``auto``, it found fewer than 2, and picking at random finds about 1.
-
-It needs at least 2 measurements and no extra packages. With the defaults, a fit to 500
-measurements takes a small fraction of a second. Some settings need far more steps, such
-as the kernel ``linear`` with a large ``C``. After ``max_iter`` steps, a fit is stopped.
+It needs at least 2 measurements and no extra packages. With the defaults, fits are fast. Some
+settings need far more steps, such as the kernel ``linear`` with a large ``C``. After
+``max_iter`` steps, a fit is stopped.
 scikit-learn then warns, and the unfinished model is used.
 
 

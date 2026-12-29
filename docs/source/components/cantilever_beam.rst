@@ -97,8 +97,8 @@ This one has the bars (1, 0.75, -0.25, 2.1, 0.2), (1, 0.25, 0.25, 2.1, 0.2) and
    |.....####################.........................
    |################..................................
 
-Of 400 random beams, half had a value above 2.65, mostly because no bar connects the force with
-the wall.
+If no bar connects the force with the wall, only the nearly empty rest of the plate holds the
+force. The beam then bends very far and gets a bad value.
 
 
 How it is calculated
@@ -114,17 +114,14 @@ The finite element method simulates the plate:
 #. The equations are solved, which gives the movement of every corner. The one with the force is
    the result.
 
-**One candidate takes only about 20 milliseconds.** This is normal for such a small plate: a
-published program for similar ones also needs less than a second for each step of its search (see
-"The simulation" under `Sources`_).
-
-**So the problem is not expensive.** It stands in for simulations that are, where one candidate can
-take minutes or hours. A surrogate is worth its time only there, but thousands of runs would take
-very long. That is why :doc:`comparisons <../comparing>` count evaluations and not seconds: which
-surrogate needs fewer evaluations does not depend on how long one takes.
+**The problem is not expensive,** because the plate is small. It stands in for simulations that are,
+where one candidate can take minutes or hours. A surrogate is worth its time only there, but
+thousands of runs would take very long. That is why :doc:`comparisons <../comparing>` count
+evaluations and not seconds: which surrogate needs fewer evaluations does not depend on how long one
+takes.
 
 The simulation always uses a single thread. The last digits of a value would otherwise depend on
-the number of threads, and more than one is not faster.
+the number of threads.
 
 
 What to know about it

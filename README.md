@@ -120,7 +120,7 @@ The first command installs the packages, a download of about 3 GB on Linux. A la
 
 The second one downloads the weights of the fast model, a file of 334 MB. It opens a browser, where you log in to Prior Labs and accept the licence. On a machine without a browser, set `TABPFN_TOKEN` to the API key of a Prior Labs account that has accepted the licence, or copy the file from another machine. If the file is missing, the error message says where it belongs.
 
-The model runs on your own computer. After the download, it needs no internet connection, and there is no limit on how often you use it. This example takes about 12 seconds:
+The model runs on your own computer. After the download, it needs no internet connection, and there is no limit on how often you use it. This is a small example:
 
 ```bash
 uv run samabench run examples/sphere_ga_ib_tabpfn.json
@@ -141,7 +141,7 @@ uv sync --extra surrogates
 uv run python -c "from samabench.surrogates.tabicl import ensure_weights; ensure_weights()"
 ```
 
-The second command downloads the weights of `tabicl`, a file of 114 MB, to the cache folder of Hugging Face. After that, the model needs no internet connection. This example takes about half a minute:
+The second command downloads the weights of `tabicl`, a file of 114 MB, to the cache folder of Hugging Face. After that, the model needs no internet connection. This is a small example:
 
 ```bash
 uv run samabench run examples/sphere_ga_ib_tabicl.json
@@ -166,7 +166,7 @@ uv run samabench run examples/bbob_ga_ps_rbf.json
 
 ## Optional: The battery
 
-The problem `battery_design` looks for the layers of a battery cell that deliver the most energy for their size. [PyBaMM](https://pybamm.org/) simulates each cell, which takes about a second. With the parameter `cycles`, the cell ages first, which takes longer. The problem needs an extra too:
+The problem `battery_design` looks for the layers of a battery cell that deliver the most energy for their size. [PyBaMM](https://pybamm.org/) simulates each cell. With the parameter `cycles`, the cell ages first, which takes longer. The problem needs an extra too:
 
 ```bash
 uv sync --extra surrogates --extra plots --extra coco --extra battery
@@ -177,7 +177,7 @@ uv run samabench run examples/battery_ga_ps_rbf.json
 
 ## Optional: The splitter
 
-The problem `light_splitter` looks for the shape that loses the least light where one strip of silicon divides into two. [BeamZ](https://github.com/beamzorg/beamz) simulates each shape, which takes about half a second. The problem needs an extra too:
+The problem `light_splitter` looks for the shape that loses the least light where one strip of silicon divides into two. [BeamZ](https://github.com/beamzorg/beamz) simulates each shape. The problem needs an extra too:
 
 ```bash
 uv sync --extra surrogates --extra plots --extra coco --extra battery --extra splitter
