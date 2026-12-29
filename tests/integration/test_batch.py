@@ -4,6 +4,7 @@ import os
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
@@ -58,6 +59,24 @@ def test_failed_run_does_not_stop_the_others_and_only_it_is_repeated(
     aside = tmp_path / "out-unfinished" / "bad"
     assert sorted(p.name for p in aside.iterdir()) == ["seed-1-1", "seed-2-1"]
     assert (aside / "seed-1-1" / "failed.json").exists()
+
+
+def test_temporary_files_that_a_run_leaves_are_deleted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    temporary, code = tmp_path / "temporary", tmp_path / "code"
+    temporary.mkdir()
+    code.mkdir()
+    # Python imports this module at its start.
+    leave = "import tempfile; print(tempfile.mkdtemp(prefix='left-'))"
+    (code / "sitecustomize.py").write_text(leave)
+    monkeypatch.setenv("PYTHONPATH", str(code))
+    monkeypatch.setenv("TMPDIR", str(temporary))
+    monkeypatch.setattr(tempfile, "tempdir", str(temporary))
+    write(tmp_path / "configs", "run")
+    result = run_experiments(tmp_path / "configs", output=tmp_path / "out")
+    assert "left-" in (result.finished[0] / "run.log").read_text()
+    assert not list(temporary.iterdir())
 
 
 START = """
