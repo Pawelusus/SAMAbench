@@ -135,7 +135,7 @@ def test_page_is_higher_if_the_legend_needs_much_room(tmp_path: Path) -> None:
     assert inches(axes) == inches(draw(tmp_path, "boxes")[0])
 
 
-@pytest.mark.parametrize("kind", ["curves", "boxes"])
+@pytest.mark.parametrize("kind", ["curves", "boxes", "times"])
 @pytest.mark.parametrize("plots_per_page", [1, 2])
 def test_plots_have_the_same_size_on_every_page(
     tmp_path: Path, kind: str, plots_per_page: int
@@ -172,6 +172,25 @@ def test_names_stand_beside_the_boxes_if_there_are_many(tmp_path: Path) -> None:
     assert not axes.texts
     names = [label.get_text() for label in axes.get_yticklabels()]
     assert names == [f"model_{i:02}" for i in range(13)]
+
+
+def test_bars_show_the_times_one_after_another(tmp_path: Path) -> None:
+    write_setups(tmp_path, rbf=[[1, 1, 1]], svc=[[2, 2, 2]])
+    final = tmp_path / "svc" / "1" / "final.json"
+    content = json.loads(final.read_text())
+    del content["evaluation_seconds"]
+    final.write_text(json.dumps(content))
+    (axes,) = draw(tmp_path, "times")
+    bars = [
+        (bar.get_x(), bar.get_width()) for group in axes.containers for bar in group
+    ]
+    expected = [(0, 200), (0, 200), (200, 300), (200, 300), (500, 100), (500, 0)]
+    assert bars == [pytest.approx(bar) for bar in expected]
+    assert [text.get_text().strip() for text in axes.texts] == [
+        "600",
+        "500 *",
+    ]
+    assert "without evaluating" in axes.get_xlabel()
 
 
 def test_every_value_of_a_part_has_a_plot(tmp_path: Path) -> None:
@@ -278,7 +297,7 @@ def test_file_is_the_same_for_the_same_runs(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     "kind,options,message",
     [
-        ("lines", {}, "kind of plot 'lines'.*: curves, boxes"),
+        ("lines", {}, "kind of plot 'lines'.*: curves, boxes, times"),
         ("curves", {"split": "problem"}, "part 'problem'.*: surrogate, strategy"),
         ("curves", {"value_scale": "cubic"}, "scale 'cubic'.*: auto, linear, log"),
         ("curves", {"evaluation_scale": "auto"}, "scale 'auto'.*: linear, log"),
@@ -290,7 +309,9 @@ def test_file_is_the_same_for_the_same_runs(tmp_path: Path) -> None:
         ),
         ("curves", {"horizontal": True}, "only boxes can be horizontal, not curves"),
         ("boxes", {"evaluation_scale": "log"}, "only curves have.*not boxes"),
+        ("times", {"bands": True}, "only curves have.*not times"),
         ("boxes", {"first_evaluation": 3}, "only curves have.*not boxes"),
+        ("times", {"value_scale": "log"}, "times has no logarithmic axis"),
     ],
 )
 def test_wrong_options_are_refused(
