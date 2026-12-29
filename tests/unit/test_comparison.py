@@ -57,7 +57,7 @@ def test_every_setup_is_tested_against_every_other(tmp_path: Path) -> None:
     write_setup(tmp_path, "a", [2], [2], [2], [8], [9])
     write_setup(tmp_path, "b", [1], [3], [3], [3], [8])
     write_setup(tmp_path, "c", *[[11]] * 5)
-    comparison = compare(read_runs(tmp_path))
+    comparison = compare(read_runs(tmp_path), pairs=True)
     first = table(comparison, "comparison")
     assert first.title.endswith("(a against each other one)")
     # Of the 252 ways to divide ten ranks, two are as clear as a win in every comparison.
@@ -67,6 +67,11 @@ def test_every_setup_is_tested_against_every_other(tmp_path: Path) -> None:
         ("c", "+9.00", "100% (25/25)", "0.024", "yes"),
     )
     assert first.note == ""
+    assert rows(comparison, "pairs") == [
+        ("1", "a", "-", "50% 1.000", "100% 0.024"),
+        ("2", "b", "50% 1.000", "-", "100% 0.024"),
+        ("3", "c", "0% 0.024", "0% 0.024", "-"),
+    ]
 
 
 @pytest.mark.parametrize(

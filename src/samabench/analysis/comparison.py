@@ -112,6 +112,7 @@ def compare(
     found: FoundRuns,
     *,
     target: str = "median",
+    pairs: bool = False,
     times: bool = False,
 ) -> Comparison:
     """Compare setups by the best objective values that their runs found.
@@ -125,6 +126,8 @@ def compare(
         target: How the target is chosen that a run should reach: ``median`` for the
             median of the results of all setups, or ``weakest`` for the worst of them. The
             result of a setup is the median of its runs.
+        pairs: Whether to add a table that compares every setup with every other. Without
+            it, only the tests of the first setup are shown.
         times: Whether to add a table that says how long the runs worked on fitting,
             predicting and evaluating.
 
@@ -146,7 +149,7 @@ def compare(
     }
     head = {name: value for name, value in head.items() if value}
     comparisons = [
-        _compare_on_problem(one, results.parts, head, target, times)
+        _compare_on_problem(one, results.parts, head, target, pairs, times)
         for one in results.problems
     ]
     return Comparison(tuple(comparisons), results.notes)
@@ -157,6 +160,7 @@ def _compare_on_problem(
     parts: tuple[str, ...],
     head: Mapping[str, str],
     rule: str,
+    pairs: bool,
     times: bool,
 ) -> ProblemComparison:
     """Compare all setups on one problem.
@@ -166,6 +170,7 @@ def _compare_on_problem(
         parts: The parts in which the setups differ.
         head: What to say above the tables, besides the numbers of this problem.
         rule: How the target is chosen.
+        pairs: Whether to add the table with every setup against every other.
         times: Whether to add the table with the times.
     """
     # Turned around for a maximized problem, so that lower is always better.
@@ -190,6 +195,8 @@ def _compare_on_problem(
         )
         tests = compare_pairs([sign * result.final for result in one.setups])
         tables.insert(1, _comparison_table(parts, one.setups, tests))
+        if pairs:
+            tables.append(_pairs_table(parts, one.setups, tests))
     else:
         notes.append("There is only one setup, so there is nothing to compare it with.")
     if times:
@@ -270,6 +277,35 @@ def _comparison_table(
         f"{'l' * len(parts)}rrrr",
         tuple(rows),
         explain_too_few_runs([len(result.final) for result in results]),
+    )
+
+
+def _pairs_table(
+    parts: tuple[str, ...], results: Sequence[SetupResult], tests: PairTests
+) -> Table:
+    """Build the table that compares every setup with every other.
+
+    Args:
+        parts: The headings of the columns that name a setup.
+        results: The setups, the best one first.
+        tests: The tests of all setups against each other.
+    """
+    numbers = [str(number) for number in range(1, len(results) + 1)]
+    rows = []
+    for row, one in enumerate(results):
+        cells = [
+            f"{tests.wins[row, column] / (len(one.final) * len(other.final)):.0%} "
+            f"{p_value_text(tests.p_values[row, column])}"
+            for column, other in enumerate(results)
+        ]
+        cells[row] = "-"
+        rows.append((numbers[row], *one.names.values(), *cells))
+    return Table(
+        "pairs",
+        "How often does each setup win against each other one? (wins of the row, and p)",
+        ("No.", *parts, *numbers),
+        f"r{'l' * len(parts)}{'r' * len(results)}",
+        tuple(rows),
     )
 
 
