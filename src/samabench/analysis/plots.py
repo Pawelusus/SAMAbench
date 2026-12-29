@@ -15,10 +15,12 @@ from samabench.analysis.results import (
     ProblemResults,
     SetupResult,
     collect_results,
+    time_notes,
 )
 from samabench.analysis.runs import FoundRuns
 from samabench.analysis.setups import PARTS
 from samabench.analysis.style import Look, choose_looks
+from samabench.analysis.tables import number_text
 from samabench.errors import ComparisonError, IssueCode, OutputError, SAMAbenchError
 
 if TYPE_CHECKING:
@@ -46,6 +48,8 @@ _FONT_SIZE = 10
 # With more setups than this, a page has smaller text and markers.
 _MANY = 12
 _GREY = "#8c8c8c"
+# Two blues for the work of the surrogate, and another colour for the problem.
+_TIMES = {"Fitting": "#0f4a96", "Predicting": "#6aabf1", "Evaluating": "#f5b84b"}
 _SETTINGS = {
     "font.size": _FONT_SIZE,
     "axes.titlesize": 11,
@@ -86,8 +90,8 @@ def plot(
 
     Args:
         found: The runs to draw, from ``read_runs`` or ``filter_runs``.
-        kind: ``curves`` for the best objective value after each evaluation, or ``boxes``
-            for the final results.
+        kind: ``curves`` for the best objective value after each evaluation, ``boxes`` for
+            the final results, or ``times`` for how long the runs worked.
         output: The file, whose name ends in ``.pdf``. An existing one is replaced.
         split: Parts of the setup, such as ``strategy``. Each of their values, or each
             combination, gets a plot of its own. By default, all setups are in one plot.
@@ -98,7 +102,7 @@ def plot(
             upright and have numbers, which a legend explains.
         value_scale: The axis with the objective values: ``linear``, ``log`` for a
             logarithmic one, or ``auto``, which chooses ``log`` if all values are above 0
-            and the largest is at least 100 times the smallest.
+            and the largest is at least 100 times the smallest. ``times`` is always linear.
         evaluation_scale: The axis with the evaluations in ``curves``: ``linear`` or
             ``log``.
         first_evaluation: Where ``curves`` start. A higher number shows only the end, and
@@ -140,6 +144,11 @@ def plot(
     ):
         raise ComparisonError(
             f"only curves have bands and an axis with evaluations, not {kind}"
+        )
+    if kind == "times" and value_scale == "log":
+        raise ComparisonError(
+            "times has no logarithmic axis, because the lengths of the pieces of a bar "
+            "would mean nothing there"
         )
     output = Path(output)
     if output.suffix.lower() != ".pdf":
@@ -278,7 +287,8 @@ def draw_pages(
                     )
                 )
             contents.append((one, plots))
-        notes += [f"{one.problem}: {note}" for note in one.notes]
+        about = [*one.notes, *(time_notes(one) if kind == "times" else ())]
+        notes += [f"{one.problem}: {note}" for note in about]
     every = [plot for _, plots in contents for plot in plots]
     if kind == "curves" and any(len(set(p.looks)) < len(p.looks) for p in every):
         notes.append(
@@ -482,8 +492,45 @@ def _draw_boxes(page: _Page) -> Figure:
     return figure
 
 
+def _draw_times(page: _Page) -> Figure:
+    """Draw how long the runs worked for one evaluation.
+
+    Args:
+        page: What to draw.
+    """
+    figure, all_axes, _ = _new_page(page, left=_NAMES, top=0.3, sharex=True)
+    text = "Milliseconds per evaluation"
+    for axes, in_plot in zip(all_axes, page.plots, strict=True):
+        _list_names(axes, in_plot, page.lines)
+        places = range(len(in_plot.names))
+        times = [result.milliseconds() for result in in_plot.results]
+        ends = np.zeros(len(times))
+        for column, (name, color) in enumerate(_TIMES.items()):
+            widths = np.array([time[column] or 0.0 for time in times])
+            axes.barh(places, widths, 0.6, ends, color=color, label=name)
+            ends += widths
+        for place, end, (*_, evaluating) in zip(places, ends, times, strict=True):
+            star = ""
+            if evaluating is None:
+                star = " *"
+                text = "Milliseconds per evaluation\n(* without evaluating: not saved)"
+            axes.text(
+                end,
+                place,
+                f" {number_text(end, 3)}{star}",
+                va="center",
+                fontsize=axes.get_yticklabels()[0].get_fontsize(),
+            )
+        # Room for the numbers.
+        axes.margins(x=0.15)
+    all_axes[-1].set_xlabel(text)
+    bars, _ = all_axes[0].get_legend_handles_labels()
+    figure.legend(handles=bars, loc="upper left", ncols=len(_TIMES))
+    return figure
+
+
 # How each kind of plot is drawn.
-_KINDS = {"curves": _draw_curves, "boxes": _draw_boxes}
+_KINDS = {"curves": _draw_curves, "boxes": _draw_boxes, "times": _draw_times}
 KINDS = tuple(_KINDS)
 
 
@@ -491,6 +538,7 @@ def _new_page(
     page: _Page,
     *,
     left: float = _LEFT,
+    top: float = 0,
     legend: str = "",
     sharex: bool = False,
     sharey: bool = False,
@@ -500,6 +548,7 @@ def _new_page(
     Args:
         page: What will be drawn.
         left: The room to the left of the plots.
+        top: More room above the first plot.
         legend: What the legend below the plots shows, ``lines`` or ``markers``. Without it,
             there is no legend, and the names of the setups need room beside the plots.
         sharex: Whether all plots have the same horizontal axis.
@@ -518,7 +567,7 @@ def _new_page(
     else:
         columns = 1 if page.places < 4 else 2
     rows = -(-page.places // columns)
-    around = _ABOVE + _BELOW + _BETWEEN * (rows - 1)
+    around = top + _ABOVE + _BELOW + _BETWEEN * (rows - 1)
     room = height - around - (_LEGEND if legend else 0)
     high = max(room / rows, _LEAST if legend else _LINE * page.lines)
     wide = (width - left - _RIGHT - _BESIDE * (columns - 1)) / columns
@@ -531,7 +580,7 @@ def _new_page(
     all_axes: list[Axes] = []
     for index, in_plot in enumerate(page.plots):
         row, column = divmod(index, columns)
-        bottom = height - _ABOVE - high - row * (high + _BETWEEN)
+        bottom = height - top - _ABOVE - high - row * (high + _BETWEEN)
         start = left + column * (wide + _BESIDE)
         axes = figure.add_axes(
             (start / width, bottom / height, wide / width, high / height),
