@@ -75,6 +75,28 @@ def test_compare_prints_and_writes_tables(
     assert "INVALID_COMPARISON: no run has surrogate=scv" in capsys.readouterr().err
 
 
+def test_compare_by_one_part(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for name in ("rbf", "svc"):
+        write_run(tmp_path / "runs" / name, surrogate=named(name))
+    command = ["samabench", "compare", str(tmp_path / "runs"), "--by", "surrogate"]
+    monkeypatch.setattr("sys.argv", [*command, "--latex", str(tmp_path)])
+    assert cli.main() == 0
+    printed = capsys.readouterr().out
+    assert printed.startswith("BY SURROGATE\n\nCompared:          the values of surr")
+    assert "1. Average places by surrogate (1 of 1 group)" in printed
+    assert "2. How often does the first win against the second" in printed
+    names = {file.name for file in tmp_path.glob("*.tex")}
+    assert names == {"by-surrogate-places.tex", "by-surrogate-pairs.tex"}
+
+    monkeypatch.setattr("sys.argv", [*command, "--pairs"])
+    with pytest.raises(SystemExit) as caught:
+        cli.main()
+    assert caught.value.code == 2
+    assert "cannot be combined" in capsys.readouterr().err
+
+
 def test_plot_writes_a_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
+from samabench.analysis.groups import compare_values
 from samabench.analysis.results import (
     ProblemResults,
     Results,
@@ -15,6 +16,7 @@ from samabench.analysis.results import (
     time_notes,
 )
 from samabench.analysis.runs import FoundRuns
+from samabench.analysis.setups import PARTS
 from samabench.analysis.statistics import (
     SIGNIFICANT,
     PairTests,
@@ -35,7 +37,8 @@ class ProblemComparison:
     """The comparison of all setups on one problem, or on all of them together.
 
     Args:
-        problem: The name of the problem, or ``all problems``.
+        problem: The name of the problem, ``all problems``, or a text such as
+            ``by surrogate`` if the values of one part were compared.
         head: What was compared, by the name of each piece of information.
         tables: The tables.
         notes: What to know when reading them.
@@ -65,9 +68,10 @@ class Comparison:
     """The comparison of setups on one or more problems. ``str()`` gives it as text.
 
     Args:
-        problems: The comparison on each problem.
+        problems: The comparison on each problem. It is empty if the values of one part
+            were compared.
         all_problems: The average places over the problems, or ``None`` if there is only one
-            problem.
+            problem. If the values of one part were compared, it has all tables.
         notes: What to know about all of them, such as the runs that were left out.
     """
 
@@ -123,6 +127,7 @@ class Comparison:
 def compare(
     found: FoundRuns,
     *,
+    by: str | None = None,
     target: str = "median",
     pairs: bool = False,
     times: bool = False,
@@ -135,6 +140,9 @@ def compare(
 
     Args:
         found: The runs to compare, from ``read_runs`` or ``filter_runs``.
+        by: A part of the setup, such as ``surrogate``. The tables then compare its values
+            and not whole setups, always in setups that are equal in everything else. The
+            other options have to keep their defaults.
         target: How the target is chosen that a run should reach: ``median`` for the
             median of the results of all setups, or ``weakest`` for the worst of them. The
             result of a setup is the median of its runs.
@@ -147,19 +155,32 @@ def compare(
         The tables for each problem, the average places over all problems, and notes.
 
     Raises:
-        ComparisonError: If there is no such rule, or none of the runs can be used.
+        ComparisonError: If there is no such rule or part, an option does not fit to the
+            others, no two setups differ only in the part, or none of the runs can be used.
     """
     if target not in TARGET_RULES:
         raise ComparisonError(
             f"unknown rule {target!r} for the target; the rules are: "
             f"{', '.join(TARGET_RULES)}"
         )
+    if by is not None:
+        if by not in PARTS:
+            raise ComparisonError(
+                f"unknown part {by!r}; possible are: {', '.join(PARTS)}"
+            )
+        if target != "median" or pairs or times:
+            raise ComparisonError(
+                f"a comparison by {by} has tables of its own, so it cannot be combined with "
+                "target, pairs or times"
+            )
     results = collect_results(found)
     head = {
         "Filter": ", ".join(found.filters),
         "The same in all": ", ".join(results.same),
     }
     head = {name: value for name, value in head.items() if value}
+    if by is not None:
+        return _compare_by_part(results, by, head)
     comparisons = [
         _compare_on_problem(one, results.parts, head, target, pairs, times)
         for one in results.problems
@@ -169,6 +190,33 @@ def compare(
         tuple(comparisons),
         _compare_places(results, head) if several else None,
         results.notes,
+    )
+
+
+def _compare_by_part(
+    results: Results, part: str, head: Mapping[str, str]
+) -> Comparison:
+    """Compare the values of one part of the setup.
+
+    Args:
+        results: The results of all setups.
+        part: The part.
+        head: What to say above the tables, besides the problems and budgets.
+    """
+    tables, notes = compare_values(results, part)
+    budgets = sorted({one.budget for one in results.problems})
+    after = " or ".join(map(str, budgets))
+    about = {
+        "Compared": f"the values of {part}, in setups that are equal in all other parts",
+        "Compared after": f"{after} evaluations",
+        "Problems": ", ".join(one.problem for one in results.problems),
+        **head,
+    }
+    on_problems = [f"{o.problem}: {note}" for o in results.problems for note in o.notes]
+    return Comparison(
+        (),
+        ProblemComparison(f"by {part}", about, tuple(tables), tuple(notes)),
+        (*on_problems, *results.notes),
     )
 
 
