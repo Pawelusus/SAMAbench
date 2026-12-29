@@ -1,0 +1,25 @@
+{
+  "schema_version": 2,
+  "experiment": {
+    "name": "splitter_ga_ps_rbf",
+    "seed": 1,
+    "evaluation_budget": 100,
+    "snapshot_interval": 10,
+    "output_dir": "output/splitter_ga_ps_rbf"
+  },
+  "problem": {"name": "light_splitter", "parameters": {}},
+  "initial_design": {"name": "latin_hypercube", "parameters": {"size": 30}},
+  "optimizer": {"name": "genetic_algorithm", "parameters": {"population_size": 30}},
+  "strategy": {
+    "name": "preselection",
+    "parameters": {
+      "screening_factor": 3,
+      "selection": "global",
+      "evaluations_per_iteration": 10
+    }
+  },
+  "surrogate": {"name": "rbf", "parameters": {}},
+  "normalization": {"features": "unit_cube", "targets": "standard"},
+  "training_strategy": {"name": "every_iteration", "parameters": {}},
+  "archive_management": {"name": "all_measurements", "parameters": {}}
+}
