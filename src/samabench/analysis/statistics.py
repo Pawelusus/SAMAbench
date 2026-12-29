@@ -1,6 +1,6 @@
 """Tests whether setups really differ, or whether chance can explain their results."""
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 from itertools import combinations
@@ -38,7 +38,7 @@ def compare_pairs(results: Sequence[FloatVector]) -> PairTests:
     wins = np.array([[count_wins(one, other) for other in results] for one in results])
     p_values = np.ones_like(wins)
     pairs = tuple(np.triu_indices(len(results), k=1))
-    tests = [rank_sum_test(one, other) for one, other in combinations(results, 2)]
+    tests = [rank_sum_test([pair]) for pair in combinations(results, 2)]
     p_values[pairs] = correct_p_values(tests)
     return PairTests(wins, np.minimum(p_values, p_values.T))
 
@@ -57,16 +57,16 @@ def count_wins(first: FloatVector, second: FloatVector) -> float:
     return float(np.sum(difference < 0) + np.sum(difference == 0) / 2)
 
 
-def rank_sum_test(first: FloatVector, second: FloatVector) -> float:
-    """Calculate the exact p-value of the Wilcoxon rank-sum test.
+def rank_sum_test(groups: Iterable[tuple[FloatVector, FloatVector]]) -> float:
+    """Calculate the exact p-value of the Wilcoxon rank-sum test, for one or more groups.
 
-    All results are ranked together, and equal ones share the average of their ranks. If
-    both setups were equally good, every way to divide the ranks between them would be
-    equally likely.
+    In each group, all results are ranked together, and equal ones share the average of
+    their ranks. If both sides were equally good, every way to divide the ranks between
+    them would be equally likely. The sums of the ranks are added up over the groups, so
+    results of different groups are never compared.
 
     Args:
-        first: The results of one setup.
-        second: The results of the other one.
+        groups: The results of one side and of the other one in each group.
 
     Returns:
         The share of all ways to divide the ranks that differ from an even division at
@@ -74,12 +74,16 @@ def rank_sum_test(first: FloatVector, second: FloatVector) -> float:
     """
     from scipy.stats import rankdata
 
-    # Doubled, because an average rank can end in one half.
-    ranks = np.rint(2 * rankdata(np.concatenate([first, second]))).astype(np.int64)
-    chances = _rank_sum_chances(len(first), tuple(sorted(ranks.tolist())))
-    even = len(first) * (len(ranks) + 1)
-    distance = abs(int(ranks[: len(first)].sum()) - even)
-    as_clear = np.abs(np.arange(len(chances)) - even) >= distance
+    chances = np.ones(1)
+    even = real = 0
+    for first, second in groups:
+        # Doubled, because an average rank can end in one half.
+        ranks = np.rint(2 * rankdata(np.concatenate([first, second]))).astype(np.int64)
+        in_group = _rank_sum_chances(len(first), tuple(sorted(ranks.tolist())))
+        chances = np.convolve(chances, in_group)
+        even += len(first) * (len(ranks) + 1)
+        real += int(ranks[: len(first)].sum())
+    as_clear = np.abs(np.arange(len(chances)) - even) >= abs(real - even)
     return min(1.0, float(chances[as_clear].sum()))
 
 
