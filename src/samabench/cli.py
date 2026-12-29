@@ -175,6 +175,8 @@ def _add_plot(
     )
     text = "how many of these plots are on a page at most (default: 1)"
     add("--plots-per-page", type=int, default=1, metavar="N", help=text)
+    text = "only the best setup for each value of this part, as in surrogate"
+    add("--best", choices=PARTS, metavar="PART", help=text)
     text = "turn the pages, so that they are wider than high"
     add("--landscape", action="store_true", help=text)
     text = "boxes that lie, with their names over them, only for boxes"
@@ -206,6 +208,7 @@ def _plot(args: argparse.Namespace) -> int:
         args.output,
         split=args.split,
         plots_per_page=args.plots_per_page,
+        best=args.best,
         landscape=args.landscape,
         horizontal=args.horizontal,
         value_scale=args.value_scale,

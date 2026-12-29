@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from textwrap import fill
 from typing import TYPE_CHECKING, Any, Literal
@@ -76,6 +76,7 @@ def plot(
     *,
     split: str | Sequence[str] = (),
     plots_per_page: int = 1,
+    best: str | None = None,
     landscape: bool = False,
     horizontal: bool = False,
     value_scale: str = "auto",
@@ -97,6 +98,8 @@ def plot(
             combination, gets a plot of its own. By default, all setups are in one plot.
         plots_per_page: How many of these plots are on a page at most. Plots on the same page
             have the same axis with the objective values.
+        best: A part of the setup, such as ``surrogate``. For each of its values, a plot
+            shows only the setup with the best median.
         landscape: Whether the pages are turned, so that they are wider than high.
         horizontal: Whether ``boxes`` lie, with their names over them. By default, they stand
             upright and have numbers, which a legend explains.
@@ -124,12 +127,13 @@ def plot(
     for value, known, what in (
         (kind, KINDS, "kind of plot"),
         *((part, PARTS, "part") for part in split),
+        (best, (None, *PARTS), "part"),
         (value_scale, VALUE_SCALES, "scale"),
         (evaluation_scale, EVALUATION_SCALES, "scale"),
     ):
         if value not in known:
             raise ComparisonError(
-                f"unknown {what} {value!r}; possible are: {', '.join(known)}"
+                f"unknown {what} {value!r}; possible are: {', '.join(filter(None, known))}"
             )
     if plots_per_page < 1:
         raise ComparisonError(f"a page has at least 1 plot, not {plots_per_page}")
@@ -172,6 +176,7 @@ def plot(
             kind,
             split=split,
             plots_per_page=plots_per_page,
+            best=best,
             landscape=landscape,
             horizontal=horizontal,
             value_scale=value_scale,
@@ -252,6 +257,7 @@ def draw_pages(
     *,
     split: Sequence[str] = (),
     plots_per_page: int = 1,
+    best: str | None = None,
     **options: Any,
 ) -> tuple[list[Figure], tuple[str, ...]]:
     """Draw all pages.
@@ -261,6 +267,7 @@ def draw_pages(
         kind: One of ``KINDS``.
         split: The parts whose values get plots of their own.
         plots_per_page: The largest number of plots on a page.
+        best: The part for whose values only the best setup is shown, or ``None``.
         **options: The other fields of ``_Page``.
 
     Returns:
@@ -273,8 +280,11 @@ def draw_pages(
     notes = []
     for one in results.problems:
         groups = _split(one.setups, split)
+        if best is not None:
+            groups = [(value, _keep_best(group, best)) for value, group in groups]
         for start in range(0, len(groups), plots_per_page):
             on_page = groups[start : start + plots_per_page]
+            styles = {looks[r.setup].line for _, group in on_page for r in group}
             plots = []
             for value, group in on_page:
                 names = [", ".join(r.names[part] for part in shown) for r in group]
@@ -283,18 +293,31 @@ def draw_pages(
                         ", ".join(filter(None, (one.problem, value))),
                         [name or value for name in names],
                         group,
-                        [looks[r.setup] for r in group],
+                        [
+                            # A style that all lines have tells nothing, and solid lines
+                            # are the easiest to follow.
+                            replace(looks[r.setup], line="solid")
+                            if len(styles) == 1
+                            else looks[r.setup]
+                            for r in group
+                        ],
                     )
                 )
             contents.append((one, plots))
         about = [*one.notes, *(time_notes(one) if kind == "times" else ())]
         notes += [f"{one.problem}: {note}" for note in about]
+    if best is not None:
+        notes.append(
+            f"For each value of {best}, a plot shows only the setup with the best median. "
+            "It was chosen by the same results that the plot shows, so it looks a little "
+            "better than it is."
+        )
     every = [plot for _, plots in contents for plot in plots]
     if kind == "curves" and any(len(set(p.looks)) < len(p.looks) for p in every):
         notes.append(
             "Some lines in the same plot look the same, because a part of the setups has "
             "more values than there are looks for it. The numbers at their ends still tell "
-            "them apart. --where and --split show fewer setups at once."
+            "them apart. --where, --split and --best show fewer setups at once."
         )
     places = max(len(plots) for _, plots in contents)
     most = max(len(plot.names) for plot in every)
@@ -327,6 +350,17 @@ def _split(
         values = [result.names[part] for part in parts if part in result.names]
         groups[", ".join(values)].append(result)
     return sorted(groups.items())
+
+
+def _keep_best(setups: Sequence[SetupResult], part: str) -> list[SetupResult]:
+    """Keep only the best setup for each value of a part.
+
+    Args:
+        setups: The setups, the best one first.
+        part: The part.
+    """
+    first = {getattr(result.setup, part): result for result in reversed(setups)}
+    return [result for result in setups if result in first.values()]
 
 
 def _draw_curves(page: _Page) -> Figure:
