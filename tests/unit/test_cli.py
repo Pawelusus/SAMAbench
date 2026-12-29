@@ -7,9 +7,9 @@ from samabench import cli
 from samabench.batch import BatchResult
 
 
-def call(monkeypatch: pytest.MonkeyPatch, *arguments: str) -> int:
-    """Type ``samabench run`` with these arguments and return the exit code."""
-    monkeypatch.setattr("sys.argv", ["samabench", "run", *arguments])
+def call(monkeypatch: pytest.MonkeyPatch, *arguments: str, command: str = "run") -> int:
+    """Type a command of ``samabench`` with these arguments and return the exit code."""
+    monkeypatch.setattr("sys.argv", ["samabench", command, *arguments])
     try:
         return cli.main()
     except SystemExit as caught:
@@ -61,14 +61,22 @@ def test_failed_runs_are_listed_and_change_the_exit_code(
     )
 
 
+@pytest.mark.parametrize(
+    "command,function",
+    [("run", "run_experiments"), ("calculate-fitness", "calculate_fitness")],
+)
 def test_interruption_says_how_to_continue(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: str,
+    function: str,
 ) -> None:
     def interrupted(*args: Any, **options: Any) -> BatchResult:
         raise KeyboardInterrupt
 
-    monkeypatch.setattr(cli, "run_experiments", interrupted)
-    assert call(monkeypatch, "configs", "--output", "out") == 130
+    monkeypatch.setattr(cli, function, interrupted)
+    options = ["--output", "out"] if command == "run" else []
+    assert call(monkeypatch, "folder", *options, command=command) == 130
     assert "same command continues" in capsys.readouterr().err
 
 

@@ -101,7 +101,7 @@ def run_experiments(
     with _locked(output) as lock:
         # Not before the folder is locked: an earlier command may just have finished some.
         finished, left = split_finished(runs)
-        _report(f"{len(runs)} runs, {len(finished)} finished before")
+        report_progress(f"{len(runs)} runs, {len(finished)} finished before")
         batch = _Batch(output, at_once, threads, lock)
         new, failed = batch.run(left)
     return BatchResult(new, _folders(finished), failed)
@@ -159,12 +159,12 @@ class _Batch:
                         done = len(finished) + len(failed)
                         message = (
                             f"[{done}/{total}] {'finished' if ended_well else 'FAILED'} "
-                            f"{folder} in {_duration(took)}"
+                            f"{folder} in {duration_text(took)}"
                         )
                         if done < total:
                             rest = seconds / done * (total - done) / self.at_once
-                            message += f", about {_duration(rest)} left"
-                        _report(message)
+                            message += f", about {duration_text(rest)} left"
+                        report_progress(message)
             finally:
                 for process in running:
                     process.terminate()
@@ -242,7 +242,7 @@ def _locked(output: Path) -> Iterator[tuple[int, ...]]:
         OutputError: If it cannot be created or locked.
     """
     if sys.platform == "win32":
-        _report(
+        report_progress(
             "WARNING: on Windows, nothing stops a second command from starting runs in "
             f"the same folder. Do not start one for {output} before this one has ended."
         )
@@ -290,7 +290,7 @@ def _folders(runs: Iterable[PlannedRun]) -> tuple[Path, ...]:
     return tuple(run.folder for run in runs)
 
 
-def _duration(seconds: float) -> str:
+def duration_text(seconds: float) -> str:
     """Write a duration in the unit that suits it.
 
     Args:
@@ -303,7 +303,7 @@ def _duration(seconds: float) -> str:
     return f"{seconds / 3600:.1f} h"
 
 
-def _report(message: str) -> None:
+def report_progress(message: str) -> None:
     """Print a line about the progress at once.
 
     Args:

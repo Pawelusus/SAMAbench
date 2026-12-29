@@ -163,7 +163,12 @@ class ManagedAlgorithm:
             proposed = self._initial_design.generate(self._space)
         candidates = self._checked(proposed, size, "the initial design")
         records = evaluate_candidates(
-            self._problem, candidates, 1, self._archive, writer, self._add_seconds
+            self._problem,
+            candidates,
+            1,
+            self._archive,
+            writer.measurement,
+            self._add_seconds,
         )
         records.sort(key=lambda record: (record.fitness, record.evaluation_id))
         best = records[: self._declarations.batch_size]
@@ -313,7 +318,7 @@ class ManagedAlgorithm:
                 candidates,
                 iteration,
                 self._archive,
-                writer,
+                writer.measurement,
                 self._add_seconds,
             )
         finally:
