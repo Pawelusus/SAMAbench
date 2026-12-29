@@ -27,14 +27,11 @@ class RBF(SurrogateModel):
 
     Args:
         columns: The number of features that describe a candidate.
-        interpolate: Builds SciPy's interpolator for rows and their values.
+        interpolate: Builds SciPy's interpolator for rows and their values. It holds the
+            settings.
     """
 
-    def __init__(
-        self,
-        columns: int,
-        interpolate: Callable[[FloatMatrix, FloatVector], Predictor],
-    ) -> None:
+    def __init__(self, columns: int, interpolate: partial[Predictor]) -> None:
         self._columns = columns
         self._interpolate = interpolate
         self._predictor: Predictor | None = None
@@ -51,6 +48,11 @@ class RBF(SurrogateModel):
             precision="float64",
             uses_in_context_learning=False,
         )
+
+    @property
+    def settings(self) -> dict[str, object]:
+        """Every setting of its model, also those that no config can change."""
+        return self._interpolate.keywords
 
     @property
     def minimum_training_samples(self) -> int:

@@ -1,6 +1,7 @@
 """What the contract tests of all roles share."""
 
 import importlib
+import json
 import pkgutil
 from typing import Any, TypeVar
 
@@ -78,6 +79,7 @@ def check_surrogate(name: str) -> None:
     space = example_space()
     model = build(surrogates, name, space)
     model.prepare()
+    json.dumps(model.settings, allow_nan=False)  # a run saves them
     runtime = SurrogateRuntime(model)
     rng = np.random.default_rng(1)
     candidates = space.to_features(space.sample(rng, 7))

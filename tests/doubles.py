@@ -155,6 +155,10 @@ class MeanSurrogate(SurrogateModel):
         return SurrogateMetadata("mean", "mean", "1", "numpy", "cpu", "float64", False)
 
     @property
+    def settings(self) -> dict[str, object]:
+        return {}
+
+    @property
     def minimum_training_samples(self) -> int:
         return self.minimum
 
@@ -196,6 +200,10 @@ class ScoringSurrogate(ClassificationSurrogateModel):
     def metadata(self) -> SurrogateMetadata:
         return SurrogateMetadata("score", "x", "1", "numpy", "cpu", "float64", False)
 
+    @property
+    def settings(self) -> dict[str, object]:
+        return {}
+
     def fit(self, X: FloatMatrix, good: BoolVector) -> None:
         self.fits.append((X, good))
 
@@ -213,6 +221,10 @@ class MeanICL(InContextSurrogateModel, SurrogateModel):
     @property
     def metadata(self) -> SurrogateMetadata:
         return SurrogateMetadata("mean", "icl", "1", "numpy", "cpu", "float64", True)
+
+    @property
+    def settings(self) -> dict[str, object]:
+        return {}
 
     @property
     def maximum_context_size(self) -> int:

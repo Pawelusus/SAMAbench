@@ -6,7 +6,11 @@ from typing import Any, Literal
 import numpy as np
 
 from samabench.core.arrays import BoolVector, FloatMatrix, FloatVector
-from samabench.core.surrogate import ClassificationSurrogateModel, SurrogateMetadata
+from samabench.core.surrogate import (
+    ClassificationSurrogateModel,
+    SurrogateMetadata,
+    estimator_settings,
+)
 from samabench.registry.builtins import surrogates
 
 # The most steps of one fit. scikit-learn has no limit, and some settings need very many
@@ -41,6 +45,11 @@ class SVCSurrogate(ClassificationSurrogateModel):
             precision="float64",
             uses_in_context_learning=False,
         )
+
+    @property
+    def settings(self) -> dict[str, object]:
+        """Every setting of its model, also those that no config can change."""
+        return estimator_settings(self._classifier)
 
     def fit(self, X: FloatMatrix, good: BoolVector) -> None:
         """Learn from measurements and forget all earlier ones.

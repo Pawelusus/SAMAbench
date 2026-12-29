@@ -2,6 +2,7 @@
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from typing import Any
 
 from samabench.core.arrays import BoolVector, FloatMatrix, FloatVector
 
@@ -42,6 +43,15 @@ class BaseSurrogate(ABC):
     @abstractmethod
     def metadata(self) -> SurrogateMetadata:
         """Which model it uses and how it is run."""
+
+    @property
+    @abstractmethod
+    def settings(self) -> dict[str, object]:
+        """Every setting of its model by name, also those that no config can change.
+
+        They are saved in ``provenance.json``, so JSON has to be able to hold them. A run
+        reads them after ``prepare``.
+        """
 
     @property
     def minimum_training_samples(self) -> int:
@@ -163,3 +173,17 @@ class InContextSurrogateModel(BaseSurrogate):
     @abstractmethod
     def context_size(self) -> int:
         """The number of measurements it stores now."""
+
+
+def estimator_settings(estimator: Any) -> dict[str, object]:
+    """List the settings of a model with the interface of scikit-learn.
+
+    Args:
+        estimator: The model, fitted or not.
+
+    Returns:
+        Every setting by its name in the model's own library. ``model_path`` is left out:
+        it is a folder on this computer, and ``metadata`` names the file.
+    """
+    settings: dict[str, object] = estimator.get_params(deep=False)
+    return {name: settings[name] for name in settings if name != "model_path"}

@@ -40,6 +40,9 @@ class FakeRegressor:
     def __init__(self, **options: object) -> None:
         self.options = options
 
+    def get_params(self, deep: bool) -> dict[str, object]:
+        return self.options
+
     def fit(self, X: Any, y: Any) -> None:
         self.mean = y.mean()
 
@@ -103,12 +106,10 @@ def test_model_is_built_from_one_exact_weight_file(
 ) -> None:
     surrogate = create(name, seed=7)
     surrogate.prepare()
-    assert getattr(surrogate, attribute).options == {
-        "model_path": hub.file,
-        "allow_auto_download": False,
-        "device": "cpu",
-        "random_state": 7,
-    }
+    settings = {"allow_auto_download": False, "device": "cpu", "random_state": 7}
+    assert surrogate.settings == settings
+    options = getattr(surrogate, attribute).options
+    assert options == {**settings, "model_path": hub.file}
     assert hub.asked_for == [(adapter.WEIGHTS_REPOSITORY, file, adapter.WEIGHTS_COMMIT)]
     metadata = surrogate.metadata
     assert (metadata.family, metadata.model_id) == (name, file)

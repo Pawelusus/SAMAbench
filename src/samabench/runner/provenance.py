@@ -6,14 +6,12 @@ import os
 import platform
 import subprocess
 from collections.abc import Mapping
-from dataclasses import asdict
 from datetime import UTC, datetime
 from importlib import metadata
 from pathlib import Path
 
 from threadpoolctl import threadpool_info
 
-from samabench.core.surrogate import SurrogateMetadata
 from samabench.errors import IssueCode, OutputError
 from samabench.output.atomic import atomic_json
 from samabench.runner.seeding import RoleStream
@@ -25,14 +23,15 @@ THREAD_SETTINGS = ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS")
 def collect_provenance(
     resolved_config: Mapping[str, object],
     streams: Mapping[str, RoleStream],
-    surrogate: SurrogateMetadata | None = None,
+    surrogate: Mapping[str, object] | None = None,
 ) -> dict[str, object]:
     """Describe a run that is about to start.
 
     Args:
         resolved_config: The validated config, as ``resolved-config.json`` holds it.
         streams: The random streams of the run, by role.
-        surrogate: Which model the surrogate is, or ``None`` without a surrogate.
+        surrogate: Which model the surrogate is and all its settings, or ``None`` without
+            a surrogate.
 
     Returns:
         The content of ``provenance.json``. The end time is still ``None``.
@@ -60,7 +59,7 @@ def collect_provenance(
             },
             "packages": _installed_packages(),
         },
-        "surrogate": None if surrogate is None else asdict(surrogate),
+        "surrogate": surrogate,
         "hardware": {
             "os": platform.system(),
             "kernel": platform.release(),
