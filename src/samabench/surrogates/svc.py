@@ -1,9 +1,10 @@
 """A surrogate that separates good from bad candidates with a support vector machine."""
 
 from importlib.metadata import version
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import numpy as np
+from pydantic import Field
 
 from samabench.core.arrays import BoolVector, FloatMatrix, FloatVector
 from samabench.core.surrogate import (
@@ -13,9 +14,7 @@ from samabench.core.surrogate import (
 )
 from samabench.registry.builtins import surrogates
 
-# The most steps of one fit. scikit-learn has no limit, and some settings need very many
-# steps. It counts steps and not seconds, so that equal runs give equal results.
-_MAXIMUM_STEPS = 1_000_000
+Positive = Annotated[float, Field(gt=0)]
 
 
 class SVCSurrogate(ClassificationSurrogateModel):
@@ -79,12 +78,21 @@ class SVCSurrogate(ClassificationSurrogateModel):
 def create_svc(
     *,
     good_share: float,
-    C: float = 1.0,
-    gamma: float | Literal["scale", "auto"] = "scale",
+    C: Positive = 1.0,
+    gamma: Positive | Literal["scale", "auto"] = "scale",
     class_weight: Literal["balanced"] | None = None,
     kernel: Literal["rbf", "linear", "poly", "sigmoid"] = "rbf",
+    degree: Annotated[int, Field(ge=0)] = 3,
+    coef0: float = 0.0,
+    shrinking: bool = True,
+    tol: Positive = 0.001,
+    max_iter: Annotated[int, Field(ge=1)] = 1_000_000,
 ) -> SVCSurrogate:
     """Build ``svc``. Apart from ``good_share``, the parameters are those of scikit-learn.
+
+    Their defaults are too, except ``max_iter``: scikit-learn has no limit, and some
+    settings need very many steps. The limit counts steps and not seconds, so that equal
+    runs give equal results.
 
     Args:
         good_share: The share of the measurements that count as good in a fit, greater
@@ -97,22 +105,29 @@ def create_svc(
         class_weight: With ``balanced``, the good and the bad measurements count equally
             much, however many there are of each.
         kernel: The shape of the boundary.
+        degree: The highest power in the kernel ``poly``, at least 0. Only this kernel uses
+            it.
+        coef0: The constant in the kernels ``poly`` and ``sigmoid``. The others do not use
+            it.
+        shrinking: Whether a fit may leave out measurements that seem not to matter, which
+            is usually faster.
+        tol: How exact a fit has to be before it stops, above 0. Lower is more exact.
+        max_iter: The most steps of one fit, at least 1.
 
     Raises:
-        ValueError: If ``C`` or ``gamma`` is not above 0, or ``good_share`` is not
-            between 0 and 1.
+        ValueError: If ``good_share`` is not between 0 and 1.
     """
     from sklearn.svm import SVC
 
-    if not C > 0:
-        raise ValueError("C must be greater than 0")
-    if not isinstance(gamma, str) and not gamma > 0:
-        raise ValueError("gamma must be greater than 0")
     classifier = SVC(
         C=C,
         gamma=gamma,
         class_weight=class_weight,
         kernel=kernel,
-        max_iter=_MAXIMUM_STEPS,
+        degree=degree,
+        coef0=coef0,
+        shrinking=shrinking,
+        tol=tol,
+        max_iter=max_iter,
     )
     return SVCSurrogate(good_share, classifier)
