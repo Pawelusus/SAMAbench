@@ -22,7 +22,10 @@ The experiment
    The most objective evaluations the run may make, the initial design included. The run
    ends when the next iteration would not fit, so a few evaluations can stay unused.
 ``snapshot_interval``
-   How many iterations lie between two snapshots, or ``null`` for no snapshots.
+   How many iterations lie between two snapshots, or ``null`` for no snapshots. A snapshot is a
+   small file that sums up the progress so far. Nothing is lost without snapshots: every
+   evaluation is saved right away, ``compare`` does not read them, and a run cannot be resumed
+   from one. They help to watch a long run.
 ``output_dir``
    The folder for the output files. Every run needs one of its own.
 
