@@ -36,6 +36,10 @@ surrogates = [
     "tabpfn==10.5.0",
 ]
 
+battery = [
+    "pybamm==26.12.1.0",
+]
+
 [project.scripts]
 samabench = "samabench.cli:main"
 
@@ -103,6 +107,7 @@ plugins = ["pydantic.mypy"]
 #
 module = [
     "tabpfn.*", "tabicl.*", "huggingface_hub.*", "cocoex.*", "cocopp.*", "cma.*",
+    "pybamm.*",
     "matplotlib.*", "pyarrow.*", "scipy.*", "sklearn.*", "floris.*", "xgboost.*",
     "threadpoolctl.*", "torch.*",
 ]
