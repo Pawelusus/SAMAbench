@@ -177,7 +177,8 @@ class _Batch:
 
         Args:
             run: The run.
-            configs: A folder for the config that the process reads.
+            configs: A folder for the config that the process reads and for its temporary
+                files.
 
         Raises:
             OutputError: If a file or folder cannot be created.
@@ -197,7 +198,11 @@ class _Batch:
                     stdin=subprocess.DEVNULL,
                     stdout=log,
                     stderr=subprocess.STDOUT,
-                    env=os.environ | dict.fromkeys(THREAD_SETTINGS, str(self.threads)),
+                    env=os.environ
+                    | dict.fromkeys(THREAD_SETTINGS, str(self.threads))
+                    # A stopped run cannot delete its temporary files, but this folder
+                    # is always deleted.
+                    | {"TMPDIR": str(configs)},
                     pass_fds=self.lock,
                 )
         except OSError as exc:
