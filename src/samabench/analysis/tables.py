@@ -1,4 +1,4 @@
-"""A table that can be written as text and as LaTeX."""
+"""Tables, numbers and counts as text, and tables as LaTeX."""
 
 import re
 from collections.abc import Iterable
@@ -66,6 +66,29 @@ class Table:
             r"\end{tabular}",
         ]
         return "\n".join(lines) + "\n"
+
+
+def number_text(value: float, digits: int) -> str:
+    """Write a number with a fixed number of digits, not counting zeros at its beginning.
+
+    Args:
+        value: The number.
+        digits: How many digits to show. A number below a million never shows fewer digits
+            than it has before the decimal point.
+    """
+    if 10**digits <= abs(value) < 1e6:
+        return f"{value:.0f}"
+    return f"{value:#.{digits}g}".rstrip(".")
+
+
+def count_text(number: int, what: str) -> str:
+    """Write a number of things, such as ``1 run`` or ``2 runs``.
+
+    Args:
+        number: How many there are.
+        what: The word for one of them.
+    """
+    return f"{number} {what}{'' if number == 1 else 's'}"
 
 
 def _escape(text: str) -> str:
