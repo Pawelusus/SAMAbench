@@ -11,7 +11,7 @@ exist for them. They need an extra package:
 
    uv sync --extra surrogates --extra plots --extra coco
 
-``--extra coco`` alone removes the packages of the other two extras, if they are installed.
+``--extra coco`` alone removes the packages of all other extras, if they are installed.
 
 ``function``
    The number of the function, from 1 to 24.

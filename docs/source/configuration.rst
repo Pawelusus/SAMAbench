@@ -56,8 +56,9 @@ Without a ``space`` section, the run uses the space that the problem supplies. F
      "parameters": {"lower": [-100, -100], "upper": [100, 100]}
    }
 
-Two problems refuse this section, because their bounds are a part of them:
-:ref:`cantilever_beam <cantilever-beam>` and :ref:`bbob <coco>`.
+Three problems refuse this section, because their bounds are a part of them:
+:ref:`cantilever_beam <cantilever-beam>`, :ref:`battery_design <battery-design>` and
+:ref:`bbob <coco>`.
 
 Some strategies use a surrogate, a model that predicts how good a candidate is. They need
 four more sections, which the next part describes.
