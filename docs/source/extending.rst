@@ -103,8 +103,9 @@ Type in the function    Accepted in a config
 an enum                 one of its values, as text
 ======================= ==============================================================
 
-A parameter without a default must be in the config. A misspelled name is an error. Limits
-such as "at least 1" are not part of the type, so the component checks them itself and
+A parameter without a default must be in the config. A misspelled name is an error. A limit
+such as "at least 1" can be a part of the type: ``Annotated[int, Field(ge=1)]``, with ``Field``
+from ``pydantic``. If a limit depends on another parameter, the component checks it itself and
 raises a ``ValueError``.
 
 Three keywords are not parameters. The library supplies them if the function asks for them,
