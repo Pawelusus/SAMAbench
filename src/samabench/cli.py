@@ -133,6 +133,10 @@ def _add_compare(
     add("--pairs", action="store_true", help=text)
     text = "also show how long fitting, predicting and evaluating took"
     add("--times", action="store_true", help=text)
+    text = (
+        "also show how well the surrogates ranked candidates; needs calculate-fitness"
+    )
+    add("--ranking", action="store_true", help=text)
     text = "also write every table to a LaTeX file in this folder"
     add("--latex", type=Path, metavar="FOLDER", help=text)
     parser.set_defaults(command=_compare)
@@ -153,6 +157,7 @@ def _compare(args: argparse.Namespace) -> int:
         target=args.target,
         pairs=args.pairs,
         times=args.times,
+        ranking=args.ranking,
     )
     print(comparison)
     if args.latex is not None:
