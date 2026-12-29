@@ -55,10 +55,16 @@ def _check_space(config: AppConfig, parts: RunComponents) -> None:
     """
     problem, space, optimizer = parts.problem, parts.space, parts.optimizer
     if config.space is not None and not problem.space_replaceable:
-        raise _incompatible(
-            f"the problem {problem.identity!r} has a fixed search space; remove the "
-            "space section from the config"
-        )
+        fixed = problem.default_space
+        # A saved config always names the space, and has to run again as it is.
+        if (config.space.name, config.space.parameters) != (
+            fixed.name,
+            fixed.parameters,
+        ):
+            raise _incompatible(
+                f"the problem {problem.identity!r} has a fixed search space; remove the "
+                "space section from the config"
+            )
     if space.dimension != problem.dimension:
         raise _incompatible(
             f"the search space has {space.dimension} variables, but the problem "

@@ -73,6 +73,20 @@ def test_fixed_space_cannot_be_replaced(tmp_path: Path) -> None:
     check(tmp_path, {"space": None}, problem=problem)
 
 
+@pytest.mark.parametrize(
+    "problem",
+    [
+        {"name": "cantilever_beam", "parameters": {}},
+        {"name": "sphere", "parameters": {"dimension": 2}},
+    ],
+)
+def test_saved_config_can_run_again(tmp_path: Path, problem: dict[str, Any]) -> None:
+    data = config(tmp_path / "config.json", tmp_path / "out")
+    data |= {"problem": problem, "space": None}
+    saved = build_components(parse_config(json.dumps(data))).resolved_config
+    check(tmp_path, json.loads(json.dumps(saved)))
+
+
 def test_optimizer_has_to_use_the_space_of_the_run(tmp_path: Path) -> None:
     other = build_components(
         parse_config(json.dumps(config(tmp_path / "other.json", tmp_path / "out")))

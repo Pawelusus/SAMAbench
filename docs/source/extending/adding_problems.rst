@@ -98,7 +98,7 @@ Problems with a simulation
 shows what else such a problem can need:
 
 - **Fixed bounds.** Its variables are lengths and angles, so other bounds would make no
-  sense. With ``space_replaceable = False``, a config with a ``space`` section is refused.
+  sense. With ``space_replaceable = False``, a config with another ``space`` is refused.
 - **Limits.** The library has no constraints. The beam adds a penalty to the value of a
   candidate that uses too much material, which also tells the surrogate how far it is above
   the limit.
