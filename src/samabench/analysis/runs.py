@@ -31,6 +31,8 @@ _PACKAGES = (
     "tabicl",
     "tabpfn",
     "coco-experiment",
+    "beamz",
+    "jax",
 )
 
 
