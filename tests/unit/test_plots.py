@@ -107,22 +107,35 @@ def test_numbers_at_the_lines_are_those_of_the_legend(tmp_path: Path) -> None:
     assert ordered[-1] <= 1
 
 
+def test_plots_on_a_page_share_the_numbers(tmp_path: Path) -> None:
+    values = {("rbf", 30): 1.0, ("svc", 30): 2.0, ("rbf", 50): 4.0, ("svc", 50): 3.0}
+    write_variants(tmp_path, values)
+    options: dict[str, Any] = {"split": ["archive_management"], "plots_per_page": 2}
+    first, second = draw(tmp_path, "boxes", **options)
+    assert legend(first) == ["1  rbf", "2  svc"]
+    # The best setup of each plot is on the left.
+    ticks = [
+        [label.get_text() for label in a.get_xticklabels()] for a in (first, second)
+    ]
+    assert ticks == [["1", "2"], ["2", "1"]]
+
+
 def test_page_is_higher_if_the_legend_needs_much_room(tmp_path: Path) -> None:
     write_setups(tmp_path, rbf=[[1]])
-    width, height = draw(tmp_path, "curves")[0].figure.get_size_inches()
-    turned = draw(tmp_path, "curves", landscape=True)[0].figure.get_size_inches()
+    width, height = draw(tmp_path, "boxes")[0].figure.get_size_inches()
+    turned = draw(tmp_path, "boxes", landscape=True)[0].figure.get_size_inches()
     assert tuple(turned) == (height, width)
     names = {f"{number}_{'long_name' * 6}": [[1.0]] for number in range(40)}
     write_setups(tmp_path / "many", **names)
-    (axes,) = draw(tmp_path / "many", "curves")
+    (axes,) = draw(tmp_path / "many", "boxes")
     figure = axes.figure
     figure.draw_without_rendering()
     assert figure.get_size_inches()[1] > height
     # The plot itself is as high as always.
-    assert inches(axes) == inches(draw(tmp_path, "curves")[0])
+    assert inches(axes) == inches(draw(tmp_path, "boxes")[0])
 
 
-@pytest.mark.parametrize("kind", ["curves"])
+@pytest.mark.parametrize("kind", ["curves", "boxes"])
 @pytest.mark.parametrize("plots_per_page", [1, 2])
 def test_plots_have_the_same_size_on_every_page(
     tmp_path: Path, kind: str, plots_per_page: int
@@ -136,6 +149,31 @@ def test_plots_have_the_same_size_on_every_page(
     assert len({inches(axes) for axes in plots}) == 1
 
 
+@pytest.mark.parametrize("horizontal", [False, True])
+def test_box_plot_has_a_dot_for_each_run_and_the_best_setup_first(
+    tmp_path: Path, horizontal: bool
+) -> None:
+    write_setups(tmp_path, rbf=[[9, 3], [9, 5]], svc=[[9, 1], [9, 2], [9, 2]])
+    (axes,) = draw(tmp_path, "boxes", horizontal=horizontal)
+    dots = [line.get_data() for line in axes.lines if line.get_marker() == "o"]
+    if horizontal:
+        assert [text.get_text() for text in axes.texts] == ["svc", "rbf"]
+        assert axes.yaxis_inverted()
+    else:
+        assert legend(axes) == ["1  svc", "2  rbf"]
+        dots = [(values, places) for places, values in dots]
+    assert [list(values) for values, _ in dots] == [[1, 2, 2], [3, 5]]
+    assert [round(places.mean(), 9) for _, places in dots] == [0, 1]
+
+
+def test_names_stand_beside_the_boxes_if_there_are_many(tmp_path: Path) -> None:
+    write_setups(tmp_path, **{f"model_{i:02}": [[float(i)]] for i in range(13)})
+    (axes,) = draw(tmp_path, "boxes", horizontal=True)
+    assert not axes.texts
+    names = [label.get_text() for label in axes.get_yticklabels()]
+    assert names == [f"model_{i:02}" for i in range(13)]
+
+
 def test_every_value_of_a_part_has_a_plot(tmp_path: Path) -> None:
     pytest.importorskip("matplotlib", reason="needs samabench[plots]")
     values = {(name, size): float(size) for name in ("rbf", "svc") for size in (30, 50)}
@@ -144,7 +182,7 @@ def test_every_value_of_a_part_has_a_plot(tmp_path: Path) -> None:
     found = read_runs(tmp_path)
 
     def titles(*split: str, **options: Any) -> list[list[str]]:
-        pages, _ = draw_pages(found, "curves", split=split, **options)
+        pages, _ = draw_pages(found, "boxes", split=split, **options)
         return [
             [axes.get_title(loc="left").replace("\n", " ") for axes in page.axes]
             for page in pages
@@ -205,7 +243,7 @@ def test_markers_are_spread_evenly_along_the_axis(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     "lowest,scale", [(1.0, "log"), (1.01, "linear"), (0.0, "linear")]
 )
-@pytest.mark.parametrize("kind,axis", [("curves", "y")])
+@pytest.mark.parametrize("kind,axis", [("curves", "y"), ("boxes", "y")])
 def test_scale_is_logarithmic_if_values_differ_much(
     tmp_path: Path, kind: str, axis: str, lowest: float, scale: str
 ) -> None:
@@ -228,19 +266,19 @@ def test_file_is_the_same_for_the_same_runs(tmp_path: Path) -> None:
     (tmp_path / "runs" / "svc" / "1" / "final.json").unlink()
     found = read_runs(tmp_path / "runs")
     files = [tmp_path / "new" / name for name in ("a.pdf", "b.pdf")]
-    first, second = (plot(found, "curves", file) for file in files)
+    first, second = (plot(found, "boxes", file) for file in files)
     assert files[0].read_bytes() == files[1].read_bytes()
     assert first == second
     assert first[0].startswith("sphere: The runs have different budgets")
     assert first[1].startswith("Left out: 1 run\n")
     with pytest.raises(OutputError, match="cannot write"):
-        plot(found, "curves", files[0] / "c.pdf")
+        plot(found, "boxes", files[0] / "c.pdf")
 
 
 @pytest.mark.parametrize(
     "kind,options,message",
     [
-        ("lines", {}, "kind of plot 'lines'.*: curves"),
+        ("lines", {}, "kind of plot 'lines'.*: curves, boxes"),
         ("curves", {"split": "problem"}, "part 'problem'.*: surrogate, strategy"),
         ("curves", {"value_scale": "cubic"}, "scale 'cubic'.*: auto, linear, log"),
         ("curves", {"evaluation_scale": "auto"}, "scale 'auto'.*: linear, log"),
@@ -250,6 +288,9 @@ def test_file_is_the_same_for_the_same_runs(tmp_path: Path) -> None:
             {"split": "strategy", "plots_per_page": 0},
             "at least 1 plot, not 0",
         ),
+        ("curves", {"horizontal": True}, "only boxes can be horizontal, not curves"),
+        ("boxes", {"evaluation_scale": "log"}, "only curves have.*not boxes"),
+        ("boxes", {"first_evaluation": 3}, "only curves have.*not boxes"),
     ],
 )
 def test_wrong_options_are_refused(

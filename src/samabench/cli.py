@@ -163,7 +163,7 @@ def _add_plot(
     )
     _add_choice(parser)
     add = parser.add_argument
-    text = "the best value after each evaluation"
+    text = "the best value after each evaluation, or the final results"
     add("--kind", choices=KINDS, required=True, help=text)
     text = "the PDF file; an existing one is replaced"
     add("--output", type=Path, required=True, metavar="FILE", help=text)
@@ -176,12 +176,14 @@ def _add_plot(
     add("--plots-per-page", type=int, default=1, metavar="N", help=text)
     text = "turn the pages, so that they are wider than high"
     add("--landscape", action="store_true", help=text)
-    text = "shade the middle half of the runs around each line"
+    text = "boxes that lie, with their names over them, only for boxes"
+    add("--horizontal", action="store_true", help=text)
+    text = "shade the middle half of the runs around each line, only for curves"
     add("--bands", action="store_true", help=text)
     text = "the axis with the objective values; auto is logarithmic if all values are "
     text += "above 0 and the largest is at least 100 times the smallest (default: auto)"
     add("--value-scale", choices=VALUE_SCALES, default="auto", help=text)
-    text = "the axis with the evaluations (default: linear)"
+    text = "the axis with the evaluations, only for curves (default: linear)"
     add("--evaluation-scale", choices=EVALUATION_SCALES, default="linear", help=text)
     text = "show curves only from this evaluation on (default: 1)"
     add("--first-evaluation", type=int, default=1, metavar="N", help=text)
@@ -204,6 +206,7 @@ def _plot(args: argparse.Namespace) -> int:
         split=args.split,
         plots_per_page=args.plots_per_page,
         landscape=args.landscape,
+        horizontal=args.horizontal,
         value_scale=args.value_scale,
         evaluation_scale=args.evaluation_scale,
         first_evaluation=args.first_evaluation,
