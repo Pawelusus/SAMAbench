@@ -35,9 +35,41 @@ def test_smoothing_allows_a_distance_to_the_measured_values() -> None:
     assert np.abs(model.predict(MEASURED) - VALUES).max() > 0.01
 
 
-def test_negative_smoothing_is_refused() -> None:
-    with pytest.raises(ComponentError, match="smoothing must be at least 0"):
-        rbf(smoothing=-0.1)
+@pytest.mark.parametrize(
+    "chosen,degree",
+    [
+        ({"kernel": "linear"}, 0),
+        ({"kernel": "thin_plate_spline"}, 1),
+        ({"kernel": "cubic"}, 1),
+        ({"kernel": "quintic"}, 2),
+        ({"kernel": "gaussian", "epsilon": 3.0}, 0),
+        ({"kernel": "linear", "epsilon": 2.0, "degree": 1, "smoothing": 0.5}, 1),
+        ({"kernel": "cubic", "neighbors": 3}, 1),
+    ],
+)
+def test_chosen_values_reach_the_model(chosen: dict[str, Any], degree: int) -> None:
+    model = rbf(**chosen)
+    assert model.metadata.model_id == chosen["kernel"]
+    defaults = {"epsilon": 1.0, "neighbors": None, "smoothing": 0.0}
+    assert model.settings == {**defaults, **chosen, "degree": degree}
+
+
+@pytest.mark.parametrize(
+    "parameters,message",
+    [
+        ({"smoothing": -0.1}, "smoothing.*should be"),
+        ({"kernel": "gaussian", "epsilon": 0}, "epsilon.*should be"),
+        ({"kernel": "gaussian"}, "needs epsilon"),
+        ({"degree": 0}, "degree must be at least 1 with the kernel cubic"),
+        ({"kernel": "linear", "degree": -1}, "degree must be at least 0"),
+        ({"neighbors": 2}, "neighbors must be at least 3 with 2 variables"),
+    ],
+)
+def test_values_that_do_not_work_are_refused(
+    parameters: dict[str, Any], message: str
+) -> None:
+    with pytest.raises(ComponentError, match=message):
+        rbf(**parameters)
 
 
 def test_only_the_first_of_equal_rows_is_used() -> None:
@@ -96,6 +128,23 @@ def test_minimum_depends_on_the_features_and_not_on_the_variables() -> None:
 
     assert rbf().minimum_training_samples == 3
     assert rbf(ThreeFeatures([0.0], [1.0])).minimum_training_samples == 4
+
+
+def test_rows_have_to_determine_the_polynomial() -> None:
+    constant, quadratic = rbf(degree=0, kernel="linear"), rbf(degree=2)
+    assert constant.minimum_training_samples == 2
+    # 1, x, y, x*x, x*y and y*y.
+    assert quadratic.minimum_training_samples == 6
+    angles = np.linspace(0, 6, 12)
+    circle = 0.5 + 0.4 * np.column_stack([np.cos(angles), np.sin(angles)])
+    assert rbf().unusable_rows(circle) is None
+    reason = "rows do not determine the polynomial"
+    assert quadratic.unusable_rows(circle) == reason
+    assert quadratic.unusable_rows(MEASURED) is None
+    quadratic.fit(MEASURED, VALUES)
+    on_a_line = np.array([[0.1, 0.1], [0.4, 0.4]])
+    assert constant.unusable_rows(on_a_line) is None
+    constant.fit(on_a_line, np.array([1.0, 2.0]))
 
 
 def test_prediction_before_the_first_fit_is_refused() -> None:

@@ -126,7 +126,13 @@ def test_surrogate_run_evaluates_only_some_of_the_candidates(
         "device": "cpu",
         "precision": "float64",
         "uses_in_context_learning": False,
-        "settings": {"kernel": "cubic", "degree": 1, "smoothing": 0.0},
+        "settings": {
+            "kernel": "cubic",
+            "epsilon": 1.0,
+            "degree": 1,
+            "neighbors": None,
+            "smoothing": 0.0,
+        },
     }
     assert capsys.readouterr().err == ""
 

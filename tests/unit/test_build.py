@@ -60,7 +60,9 @@ def test_surrogate_is_built_if_the_strategy_uses_one(tmp_path: Path) -> None:
         FeatureNormalization.UNIT_CUBE, TargetNormalization.STANDARD
     )
     resolved = parts.resolved_config
-    assert resolved["surrogate"] == {"name": "rbf", "parameters": {"smoothing": 0.0}}
+    left_out = dict.fromkeys(["epsilon", "degree", "neighbors"])
+    defaults = {"kernel": "cubic", "smoothing": 0.0, **left_out}
+    assert resolved["surrogate"] == {"name": "rbf", "parameters": defaults}
     assert resolved["normalization"] == WITH_SURROGATE["normalization"]
     assert parse_config(json.dumps(resolved)).model_dump(mode="json") == resolved
 
