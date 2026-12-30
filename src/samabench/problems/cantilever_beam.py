@@ -1,10 +1,11 @@
-"""The cantilever beam problem: place three bars so that a plate bends little."""
+"""The cantilever beam problem: place bars so that a plate bends little."""
 
 from itertools import product
 from math import cos, log10, pi, sin
-from typing import Final
+from typing import Annotated, Final
 
 import numpy as np
+from pydantic import Field
 from threadpoolctl import ThreadpoolController
 
 from samabench.core.arrays import FloatMatrix, FloatVector
@@ -14,36 +15,43 @@ from samabench.registry.builtins import problems
 
 # The plate is twice as long as high and divided into square elements.
 _COLUMNS, _ROWS = 100, 50
-_BARS = 3
 # A bar's middle along and up the plate, its angle, length and thickness. The unit of
 # length is the height of the plate.
 _LOWEST = [0.0, 0.0, -pi / 2, 0.3, 0.1]
 _HIGHEST = [2.0, 1.0, pi / 2, 2.5, 0.5]
-# More material than this share of the plate makes the value worse.
-_MATERIAL_LIMIT = 0.4
+# The share of material above the limit is added to the value this many times.
 _PENALTY = 5
 # Without a little stiffness in empty elements, the equations would have no solution.
 _EMPTY = 0.001
 _POISSON_RATIO = 0.3
 
+Bars = Annotated[int, Field(ge=1)]
+ShareOfPlate = Annotated[float, Field(gt=0, le=1)]
+
 
 class CantileverBeam:
-    """Minimizes how far a plate made of three bars bends under a force.
+    """Minimizes how far a plate made of a few bars bends under a force.
 
     The plate is fixed at its left edge, and the force pulls down at the middle of its
     right edge. The value is the decimal logarithm of how many times as far the plate
     bends as a solid one, plus a penalty if it uses too much material.
+
+    Args:
+        bars: How many bars there are. Each one has five variables.
+        material_limit: More material than this share of the plate makes the value worse.
     """
 
     identity = "cantilever_beam"
     objective_direction = ObjectiveDirection.MINIMIZE
-    dimension = _BARS * len(_LOWEST)
     space_replaceable = False
 
-    def __init__(self) -> None:
+    def __init__(self, bars: int, material_limit: float) -> None:
         # Imported here, because loading it would slow down every start of the library.
         from scipy.linalg import solveh_banded
 
+        self.dimension: Final = bars * len(_LOWEST)
+        self._bars: Final = bars
+        self._material_limit: Final = material_limit
         self._solve: Final = solveh_banded
         self._threads: Final = ThreadpoolController()
         self._x: Final = (np.arange(_COLUMNS)[:, None] + 0.5) / _ROWS
@@ -77,7 +85,8 @@ class CantileverBeam:
     def default_space(self) -> ComponentConfig:
         """The bounds of the five variables of a bar, once for every bar."""
         return ComponentConfig(
-            "continuous_space", {"lower": _LOWEST * _BARS, "upper": _HIGHEST * _BARS}
+            "continuous_space",
+            {"lower": _LOWEST * self._bars, "upper": _HIGHEST * self._bars},
         )
 
     def evaluate_batch(self, X: FloatMatrix) -> tuple[float, ...]:
@@ -98,7 +107,7 @@ class CantileverBeam:
             candidate: The five variables of the first bar, then those of the others.
         """
         material = self.material(candidate)
-        excess = max(0.0, float(material.mean()) - _MATERIAL_LIMIT)
+        excess = max(0.0, float(material.mean()) - self._material_limit)
         return log10(self.bending(material) / self._solid) + _PENALTY * excess
 
     def material(self, candidate: FloatVector) -> FloatMatrix:
@@ -116,7 +125,7 @@ class CantileverBeam:
         """
         shares = np.zeros((_COLUMNS, _ROWS))
         for middle_x, middle_y, angle, length, thickness in candidate.reshape(
-            _BARS, -1
+            self._bars, -1
         ):
             x, y = self._x - middle_x, self._y - middle_y
             along = np.abs(x * cos(angle) + y * sin(angle)) - length / 2
@@ -176,6 +185,14 @@ def _element_stiffness() -> FloatMatrix:
 
 
 @problems.register("cantilever_beam", example={})
-def create_cantilever_beam() -> CantileverBeam:
-    """Build ``cantilever_beam``."""
-    return CantileverBeam()
+def create_cantilever_beam(
+    *, bars: Bars = 3, material_limit: ShareOfPlate = 0.4
+) -> CantileverBeam:
+    """Build ``cantilever_beam``.
+
+    Args:
+        bars: How many bars there are, at least 1. Each one has five variables.
+        material_limit: More material than this share of the plate makes the value worse.
+            With 1, there is no limit.
+    """
+    return CantileverBeam(bars, material_limit)
