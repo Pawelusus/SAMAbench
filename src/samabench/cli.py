@@ -12,6 +12,7 @@ from samabench.analysis.setups import PARTS
 from samabench.api import run_experiment
 from samabench.batch import (
     calculate_fitness,
+    compare_coco,
     export_coco,
     run_experiments,
 )
@@ -35,6 +36,7 @@ def main() -> int:
     _add_compare(commands)
     _add_plot(commands)
     _add_calculate_fitness(commands)
+    _add_compare_coco(commands)
     _add_export_coco(commands)
     args = parser.parse_args()
     try:
@@ -295,6 +297,51 @@ def _calculate_fitness(args: argparse.Namespace) -> int:
         args.parser.exit(130, message)
     print(result)
     return 2 if result.failed else 0
+
+
+def _add_compare_coco(
+    commands: "argparse._SubParsersAction[argparse.ArgumentParser]",
+) -> None:
+    """Add the command ``compare-coco``.
+
+    Args:
+        commands: The commands of the program.
+    """
+    parser = commands.add_parser(
+        "compare-coco",
+        help="show finished runs next to published results of COCO",
+        description="Write one page for the browser that compares the finished runs on the "
+        "problem bbob with published results, in numbers and in COCO's own plots.",
+    )
+    _add_choice(parser)
+    add = parser.add_argument
+    text = "the page, whose name ends in .html; an existing one is replaced"
+    add("--output", type=Path, required=True, metavar="FILE", help=text)
+    text = (
+        "a published result, as in lmm-CMA-ES_auger, which COCO downloads, or a folder "
+    )
+    text += "with files of COCO; can be given several times"
+    add("--published", action="append", default=[], metavar="NAME", help=text)
+    text = "plots whose setups differ only in this part; can be given several times "
+    text += "(default: the first part in which any differ)"
+    add("--by", choices=PARTS, action="append", default=[], metavar="PART", help=text)
+    parser.set_defaults(command=_compare_coco)
+
+
+def _compare_coco(args: argparse.Namespace) -> int:
+    """Write the page with finished runs and published results.
+
+    Args:
+        args: The arguments of the command.
+
+    Returns:
+        The exit code.
+    """
+    page = compare_coco(
+        _choose(args), args.output, published=args.published, by=args.by
+    )
+    print(page)
+    return 2 if page.refused else 0
 
 
 def _add_export_coco(

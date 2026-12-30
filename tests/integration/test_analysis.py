@@ -172,7 +172,7 @@ def test_ranking_needs_the_calculated_fitness(
     assert code == 0 and pdf.read_bytes().startswith(b"%PDF")
 
 
-def test_export_coco_says_what_it_wrote(
+def test_commands_for_coco_say_what_they_wrote(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     pytest.importorskip("cocoex", reason="needs samabench[coco]")
@@ -211,3 +211,11 @@ Next: python -m cocopp --expensive -o PAGES {output}/*
     assert printed.startswith("Exported 2 runs to")
     refused = f"\n\nRefused: {tmp_path / 'runs' / '1'}\n   evaluation 1 is"
     assert refused in printed
+
+    page = tmp_path / "page.html"
+    command[1] = "compare-coco"
+    command += ["--published", str(next(output.iterdir())), "--by", "surrogate"]
+    monkeypatch.setattr("sys.argv", [*command, "--output", str(page)])
+    assert cli.main() == 2
+    printed = capsys.readouterr().out
+    assert printed.startswith(f"Wrote 1 picture to {page}") and refused in printed
