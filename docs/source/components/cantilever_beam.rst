@@ -170,12 +170,20 @@ What to know about it
 Sources
 -------
 
-**The problem** follows J. Westra, I. Olarte Rodríguez, N. van Stein, T. Bäck and E. Raponi,
-`Investigating the Interplay of Parameterization and Optimizer in Gradient-Free Topology
-Optimization: A Cantilever Beam Case Study <https://arxiv.org/abs/2601.22241>`_,
-arXiv:2601.22241, 2026. The shape of the plate, the wall, the force and the grid of 100 times 50
-elements are the same. They also describe each bar with five numbers and use differential
-evolution. The values cannot be compared with theirs, because these things differ:
+- **The problem:** J. Westra and others, `Investigating the Interplay of Parameterization and
+  Optimizer in Gradient-Free Topology Optimization: A Cantilever Beam Case Study
+  <https://arxiv.org/abs/2601.22241>`_, arXiv:2601.22241, 2026.
+- **The idea of moving bars:** X. Guo, W. Zhang and W. Zhong, `Doing Topology Optimization Explicitly
+  and Geometrically: A New Moving Morphable Components Based Framework
+  <https://doi.org/10.1115/1.4027609>`_, Journal of Applied Mechanics 81(8), 2014 (`preprint
+  <https://arxiv.org/abs/1404.4820>`_).
+- **The simulation:** E. Andreassen and others, `Efficient topology optimization in MATLAB using 88
+  lines of code <https://doi.org/10.1007/s00158-010-0594-7>`_, Structural and Multidisciplinary
+  Optimization 43(1), 1-16, 2011. An empty element has 0.001 of the stiffness of a solid one here, and
+  0.000000001 there.
+
+The plate, the wall, the force and the grid are those of the first study. Values cannot be compared
+with it, because these things differ:
 
 ======================== =============================== =====================================
 \                        ``cantilever_beam``             The study
@@ -187,23 +195,3 @@ Material                 Equally stiff in all directions Stiffer in one directio
 Most material            40% by default, with a penalty  50%, with a penalty
 Bars without connection  Simulated like all others       Get a penalty and are not simulated
 ======================== =============================== =====================================
-
-**The idea of moving bars** comes from X. Guo, W. Zhang and W. Zhong, `Doing Topology Optimization
-Explicitly and Geometrically: A New Moving Morphable Components Based Framework
-<https://doi.org/10.1115/1.4027609>`_, Journal of Applied Mechanics 81(8), 2014 (`preprint
-<https://arxiv.org/abs/1404.4820>`_). Usually, topology optimization decides for every small element
-of the plate how much material it gets. Here, that would be 5000 variables, far too many for the
-optimizers and surrogates of SAMAbench. This article describes a shape by a few bars instead, each
-with a position, an angle, a length and a thickness. Its first example is a plate with the same
-wall and the same force. ``cantilever_beam`` does the same with three bars by default, and so it has
-only 15 variables.
-
-**The simulation** follows E. Andreassen, A. Clausen, M. Schevenels, B. S. Lazarov and O. Sigmund,
-`Efficient topology optimization in MATLAB using 88 lines of code
-<https://doi.org/10.1007/s00158-010-0594-7>`_, Structural and Multidisciplinary Optimization
-43(1), 1-16, 2011. This article is not about this beam but about the method: it explains a short
-program, step by step, that calculates how far a plate bends and then improves its shape. Its
-example is another common beam, which rests on a support at each end. ``cantilever_beam`` uses only
-the first part, the bending, in code of its own. A solid element resists the forces exactly as in their program. An
-empty one still has a very small stiffness there too, because the equations would otherwise have no
-solution. It is 0.001 of the solid one here and 0.000000001 there.
