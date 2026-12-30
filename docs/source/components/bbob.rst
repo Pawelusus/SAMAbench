@@ -97,6 +97,8 @@ Year         Instances
 differ only in ``instance`` and in the name of the experiment, and give their folder to
 :ref:`samabench run <many-runs>`. In the tables, each instance is a problem of its own.
 
+**How to compare with a published result.** :doc:`../coco` shows it step by step.
+
 
 Sources
 -------

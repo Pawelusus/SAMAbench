@@ -164,6 +164,8 @@ uv run samabench run examples/bbob_ga_ps_rbf.json
 
 [Components](docs/source/components.rst) explains the functions and their instances.
 
+`samabench compare-coco output/study --output study.html --published lmm-CMA-ES_auger` shows finished runs on these functions next to published results, with numbers and COCO's own plots on a single page. `samabench export-coco` writes the runs in COCO's file format instead. See [Comparing with published results](docs/source/coco.rst).
+
 ## Optional: The battery
 
 The problem `battery_design` looks for the layers of a battery cell that deliver the most energy for their size. [PyBaMM](https://pybamm.org/) simulates each cell. With the parameter `cycles`, the cell ages first, which takes longer. The problem needs an extra too:

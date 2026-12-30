@@ -9,6 +9,10 @@ Running experiments
 
 .. autofunction:: samabench.calculate_fitness
 
+.. autofunction:: samabench.batch.compare_coco
+
+.. autofunction:: samabench.batch.export_coco
+
 .. autoclass:: samabench.RunSummary
    :no-members:
 
@@ -16,4 +20,10 @@ Running experiments
    :no-members:
 
 .. autoclass:: samabench.batch.FitnessResult
+   :no-members:
+
+.. autoclass:: samabench.batch.CocoPage
+   :no-members:
+
+.. autoclass:: samabench.batch.CocoExport
    :no-members:
