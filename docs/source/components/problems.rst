@@ -11,13 +11,15 @@ Name                Variables What it is
 ``rastrigin``       1 or more A formula: a bowl covered with waves
 ``ackley``          1 or more A formula: a hole in a wavy plain
 ``rosenbrock``      2 or more A formula: a curved valley
-``cantilever_beam`` 15        A simulation: :doc:`how far a beam bends <cantilever_beam>`
+``cantilever_beam`` 5 per bar A simulation: :doc:`how far a beam bends <cantilever_beam>`
 ``battery_design``  7         A simulation: :doc:`how much energy a battery cell delivers
                               <battery_design>`
-``light_splitter``  13        A simulation: :doc:`how much light a splitter loses
+``light_splitter``  2 or more A simulation: :doc:`how much light a splitter loses
                               <light_splitter>`
 ``bbob``            2 to 40   Formulas: :doc:`the 24 test functions of COCO <bbob>`
 =================== ========= ==============================================================
+
+By default, the beam has 3 bars and so 15 variables, and the splitter has 13.
 
 All of these problems are minimized, except ``battery_design``, where a high value is better.
 
