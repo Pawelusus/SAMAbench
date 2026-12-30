@@ -170,3 +170,44 @@ def test_ranking_needs_the_calculated_fitness(
     pdf = tmp_path / "ranking.pdf"
     code, _ = call("plot", str(runs), "--kind", "ranking", "--output", str(pdf))
     assert code == 0 and pdf.read_bytes().startswith(b"%PDF")
+
+
+def test_export_coco_says_what_it_wrote(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pytest.importorskip("cocoex", reason="needs samabench[coco]")
+    for instance in (1, 2, 4):
+        config = example("bbob_ga_ps_rbf", tmp_path / "runs" / str(instance))
+        config["experiment"]["evaluation_budget"] = 60
+        config["problem"] = named("bbob", function=21, dimension=2, instance=instance)
+        run_experiment(config)
+    output = tmp_path / "coco"
+    command = ["samabench", "export-coco", str(tmp_path / "runs")]
+    command += ["--where", "problem=bbob"]
+    monkeypatch.setattr("sys.argv", [*command, "--output", str(output)])
+    assert cli.main() == 0
+    assert (
+        capsys.readouterr().out
+        == f"""\
+Exported 3 runs to {output}
+
+   Folder                                                 Runs    Functions    Variables    Instances
+   --------------------------------------------------------------------------------------------------
+   rbf-preselection-all_measurements-genetic_algorithm       3    21           2            1-2, 4
+
+Next: python -m cocopp --expensive -o PAGES {output}/*
+"""
+    )
+    with pytest.raises(SystemExit) as caught:
+        cli.main()
+    assert caught.value.code == 2
+    assert "INVALID_OUTPUT_CONFIGURATION" in capsys.readouterr().err
+
+    file = tmp_path / "runs" / "1" / "evaluations.jsonl"
+    file.write_text(file.read_text().replace('"objective":', '"objective":1', 1))
+    monkeypatch.setattr("sys.argv", [*command, "--output", str(tmp_path / "again")])
+    assert cli.main() == 2
+    printed = capsys.readouterr().out
+    assert printed.startswith("Exported 2 runs to")
+    refused = f"\n\nRefused: {tmp_path / 'runs' / '1'}\n   evaluation 1 is"
+    assert refused in printed

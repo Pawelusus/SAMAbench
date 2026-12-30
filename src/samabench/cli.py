@@ -10,7 +10,11 @@ from samabench.analysis.comparison import TARGET_RULES
 from samabench.analysis.plots import EVALUATION_SCALES, KINDS, VALUE_SCALES
 from samabench.analysis.setups import PARTS
 from samabench.api import run_experiment
-from samabench.batch import calculate_fitness, run_experiments
+from samabench.batch import (
+    calculate_fitness,
+    export_coco,
+    run_experiments,
+)
 from samabench.batch.plan import find_configs
 from samabench.errors import SAMAbenchError
 
@@ -22,8 +26,8 @@ def main() -> int:
     """Carry out one command, such as ``samabench run config.json``.
 
     Returns:
-        The exit code: 0, or 2 if one of several runs failed. Any other failure ends the
-        program with exit code 2 instead.
+        The exit code: 0, or 2 if one of several runs failed or was refused. Any other
+        failure ends the program with exit code 2 instead.
     """
     parser = argparse.ArgumentParser(description="Benchmark surrogate-assisted search")
     commands = parser.add_subparsers(title="commands", metavar="COMMAND", required=True)
@@ -31,6 +35,7 @@ def main() -> int:
     _add_compare(commands)
     _add_plot(commands)
     _add_calculate_fitness(commands)
+    _add_export_coco(commands)
     args = parser.parse_args()
     try:
         exit_code: int = args.command(args)
@@ -290,6 +295,43 @@ def _calculate_fitness(args: argparse.Namespace) -> int:
         args.parser.exit(130, message)
     print(result)
     return 2 if result.failed else 0
+
+
+def _add_export_coco(
+    commands: "argparse._SubParsersAction[argparse.ArgumentParser]",
+) -> None:
+    """Add the command ``export-coco``.
+
+    Args:
+        commands: The commands of the program.
+    """
+    parser = commands.add_parser(
+        "export-coco",
+        help="write finished runs in the format of COCO",
+        description="Write the finished runs on the problem bbob in the file format of "
+        "COCO, one folder for each setup. COCO's program cocopp compares them with "
+        "published results.",
+    )
+    _add_choice(parser)
+    text = "where to write; the folder has to be new or empty"
+    parser.add_argument(
+        "--output", type=Path, required=True, metavar="FOLDER", help=text
+    )
+    parser.set_defaults(command=_export_coco)
+
+
+def _export_coco(args: argparse.Namespace) -> int:
+    """Write finished runs in the format of COCO and print what was exported.
+
+    Args:
+        args: The arguments of the command.
+
+    Returns:
+        The exit code.
+    """
+    result = export_coco(_choose(args), args.output)
+    print(result)
+    return 2 if result.refused else 0
 
 
 def _add_choice(parser: argparse.ArgumentParser) -> None:

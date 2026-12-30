@@ -111,7 +111,7 @@ def collect_results(found: FoundRuns) -> Results:
         if (run.problem, run.setup, run.seed) not in usable
     ]
     if not usable:
-        raise ComparisonError(f"no run can be used. {_list_left_out(left_out)}")
+        raise ComparisonError(f"no run can be used. {list_left_out(left_out)}")
     setups = list(dict.fromkeys(run.setup for run in found.runs))
     parts = differing_parts(setups)
     labels = {
@@ -131,7 +131,7 @@ def collect_results(found: FoundRuns) -> Results:
         )
         for problem, name in sorted(problems.items(), key=lambda item: item[1])
     ]
-    notes = [_list_left_out(left_out)] if left_out else []
+    notes = [list_left_out(left_out)] if left_out else []
     return Results(
         parts,
         tuple(name for name in same if name != "none"),
@@ -227,8 +227,8 @@ def _median(values: Sequence[float]) -> float | None:
     return float(np.median(values)) if values else None
 
 
-def _list_left_out(runs: Sequence[UnusableRun]) -> str:
-    """List the runs that a comparison leaves out, with the reasons.
+def list_left_out(runs: Sequence[UnusableRun]) -> str:
+    """List the runs that cannot be used, with the reasons.
 
     Args:
         runs: The runs.
