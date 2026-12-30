@@ -5,7 +5,8 @@ A battery cell
 
 ``battery_design`` is an engineering problem from chemistry. A battery cell consists of thin
 layers. How thick and how porous should they be, so that the cell delivers as much energy as
-possible for its size, both at a normal and at a high current?
+possible for its size, both at a normal and at a high current? Which currents these are can be
+chosen.
 
 The cell is a real one: the LG M50, a round lithium-ion cell of 21 times 70 mm, bigger than an AA
 battery. Inside is a long strip, rolled up. This is a cut through its layers, with their
@@ -37,6 +38,9 @@ battery.
 ``cycles``
    How often the cell is used and charged again before its energy is measured, a whole number
    from 0. The default is 0, a new cell. See `Ageing`_.
+``discharges``
+   How this energy is measured: a list with the current in amperes and the temperature in degrees
+   Celsius of each discharge. The default is ``[[5, 25], [15, 15]]``. See `Other discharges`_.
 
 A config cannot set another ``space``. The problem needs an extra package:
 
@@ -81,10 +85,11 @@ What a value means
 
 The problem is **maximized**. The value is the energy per volume, in watt-hours per litre:
 
-.. math:: f = \frac{E_1 + E_2}{2 V}
+.. math:: f = \frac{E_1 + E_2 + \dots + E_n}{n V}
 
-The charged cell is discharged twice, each time from the same state until its voltage has fallen
-to 2.5 volts. :math:`E_1` and :math:`E_2` are the energies that it delivers:
+The charged cell is discharged :math:`n` times, each time from the same state until its voltage has
+fallen to 2.5 volts. :math:`E_1` to :math:`E_n` are the energies that it delivers. By default, there
+are two discharges:
 
 =========== ======= ===========
 Discharge   Current Temperature
@@ -98,7 +103,7 @@ the size of the unrolled strip. The foils always have 12 and 16 µm. `PyBOP
 <https://github.com/pybop-team/PyBOP/blob/HEAD/pybop/pybamm/parameter_utils.py>`_, a program that
 designs batteries with PyBaMM, calculates the volume in the same way.
 
-Both discharges are needed. With the first one alone, thick and dense cells would win. Four new
+There are two because with the first one alone, thick and dense cells would win. Four new
 cells show this, with the energy of each discharge per litre. Numbers
 after a name are the seven variables:
 
@@ -116,8 +121,31 @@ has moved.
 
 **A value of exactly 0 means that a simulation failed**, because its equations could not be solved,
 the discharge did not end at 2.5 volts or the cell could not finish all cycles. PyBaMM then prints
-an error message, and the run goes on. One failed simulation is enough. This is rare, and no
-working cell has the value 0.
+an error message, and the run goes on. One failed simulation is enough. This is rare with the
+default discharges, and no working cell has the value 0.
+
+
+Other discharges
+----------------
+
+``discharges`` can have one or more pairs of a current and a temperature. This looks for a cell that
+only has to deliver 5 A at 25 °C:
+
+.. code-block:: json
+
+   "problem": {"name": "battery_design", "parameters": {"discharges": [[5, 25]]}}
+
+- **The current decides which cells are good.** The table above shows it: the thick and dense cell is
+  better than the original one at 5 A, and much worse at 15 A. The temperature changes little, see
+  `What to know about it`_.
+- **A current has to be at least 0.5 A.** PyBaMM ends every discharge after 24 hours. With less
+  current, the cells that store the most would not be empty by then. They would count as failed, and
+  the search would avoid the best cells.
+- **If no cell can deliver a current,** all values are 0. SAMAbench sets no upper limit, so try
+  a high current with a few evaluations first.
+- **Every list is another problem.** Values of runs with different discharges cannot be compared, and
+  ``samabench compare`` treats them as different problems.
+- **Each discharge is a simulation of its own,** so a cell takes longer with more of them.
 
 
 Ageing
@@ -130,7 +158,7 @@ cell that is still good after that:
 
    "problem": {"name": "battery_design", "parameters": {"cycles": 10}}
 
-Before the two discharges, the cell goes through this cycle again and again, at 25 °C:
+Before the discharges that count, the cell goes through this cycle again and again, always at 25 °C:
 
 #. Discharge at 5 A down to 2.5 volts.
 #. Charge at 1.5 A up to 4.2 volts.
@@ -140,7 +168,7 @@ Each time, some lithium reacts with the liquid at the surface of the negative pa
 there as a film, which is called SEI (solid electrolyte interphase). This lithium is lost, and the
 film makes it harder for the rest to pass. Small particles have more surface for the same amount of
 material, so they lose more. A cell that is better when it is new can therefore be worse when it is
-old. The last row shows this, compared with the first:
+old. The last row shows this, compared with the first. The discharges are the default ones:
 
 ============================================ ====== ========= =========
 Cell                                         New    10 cycles 20 cycles
@@ -170,7 +198,7 @@ How it is calculated
 
 #. It starts with its description of the original cell, called ``Chen2020``. The seven variables
    replace the values there.
-#. If the cell has to age, it simulates all cycles. Both discharges start from the state after the
+#. If the cell has to age, it simulates all cycles. Every discharge starts from the state after the
    last one.
 #. It simulates each discharge with the Doyle-Fuller-Newman model, the standard model of a
    lithium-ion cell, named after its authors. The model looks at the cell along one line, from one
@@ -191,7 +219,7 @@ What to know about it
 
 - **The values are for comparing optimizers, not for building a battery.** The authors of
   ``Chen2020`` compared the model with real cells at 25 °C and up to 7.5 A. The demanding
-  discharge is far outside of that.
+  discharge is far outside of that, and so are all others with more current.
 - **The cold changes little.** In this description, only the reaction at the surface of the
   particles gets slower when it is cold. A real cell would lose more. What makes the second
   discharge demanding is the current.
@@ -212,8 +240,8 @@ Sources
 **The problem** follows D. Han, M. Lee and I. Lee, `LLM-Assisted Multi-Fidelity Bayesian
 Optimization: Fusing Expert Knowledge with Numerical Data <https://arxiv.org/abs/2611.24377>`_,
 arXiv:2611.24377, 2026. The study uses this battery to test an optimizer. The seven variables, both
-discharges, the cell and the model are the same. The values cannot be compared with theirs, because
-these things differ, and the ageing is SAMAbench's own addition:
+default discharges, the cell and the model are the same. The values cannot be compared with theirs,
+because these things differ, and the ageing is SAMAbench's own addition:
 
 ====================== ============================ =====================================
 \                      ``battery_design``           The study

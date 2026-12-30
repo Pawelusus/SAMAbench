@@ -168,7 +168,7 @@ uv run samabench run examples/bbob_ga_ps_rbf.json
 
 ## Optional: The battery
 
-The problem `battery_design` looks for the layers of a battery cell that deliver the most energy for their size. [PyBaMM](https://pybamm.org/) simulates each cell. With the parameter `cycles`, the cell ages first, which takes longer. The problem needs an extra too:
+The problem `battery_design` looks for the layers of a battery cell that deliver the most energy for their size. [PyBaMM](https://pybamm.org/) simulates each cell. With the parameter `cycles`, the cell ages first, which takes longer. `discharges` sets the currents and temperatures at which the energy is measured. The problem needs an extra too:
 
 ```bash
 uv sync --extra surrogates --extra plots --extra coco --extra battery
@@ -179,7 +179,7 @@ uv run samabench run examples/battery_ga_ps_rbf.json
 
 ## Optional: The splitter
 
-The problem `light_splitter` looks for the shape that loses the least light where one strip of silicon divides into two. [BeamZ](https://github.com/beamzorg/beamz) simulates each shape. The problem needs an extra too:
+The problem `light_splitter` looks for the shape that loses the least light where one strip of silicon divides into two. [BeamZ](https://github.com/beamzorg/beamz) simulates each shape. The parameters `widths`, `length` and `gap` set the number of variables, the length of the splitter and the space between the two strips. The problem needs an extra too:
 
 ```bash
 uv sync --extra surrogates --extra plots --extra coco --extra battery --extra splitter

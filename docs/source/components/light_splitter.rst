@@ -30,13 +30,30 @@ This is a published splitter, seen from above. Silicon is ``#``, and the glass a
    <-- strip -->|<----------- splitter, 2 µm ---------->|<-- strips --->
 
 - **A strip guides light,** because light is slower in silicon than in glass. It stays in the slower
-  material, as in a glass fibre. All strips here are 0.5 µm wide, and the two behind the splitter
-  are 0.2 µm apart.
+  material, as in a glass fibre. All strips here are 0.5 µm wide.
 - **Light gets lost** where the shape changes in a bad way. It then escapes into the glass or runs
   back.
 
-Such a part is also called a Y-junction or Y-branch. The problem has no parameters, and a config
-cannot set another ``space``. It needs an extra package:
+Such a part is also called a Y-junction or Y-branch. The problem has three parameters:
+
+``widths``
+   At how many places the splitter gets a width, a whole number from 2. The default is 13.
+``length``
+   How long the splitter is, in micrometres. The default is 2.
+``gap``
+   How far the two strips behind the splitter are apart, in micrometres, from 0.1 to 0.6. The default
+   is 0.2.
+
+`Other splitters`_ explains what they change. A config cannot set another ``space``.
+
+.. note::
+
+   The three wavelengths of the light are fixed for now. A future version will make them a parameter,
+   and this may be a breaking change: the same config with the same seed can then give other results,
+   and runs from before and after it may not be comparable. ``provenance.json`` names the commit of
+   SAMAbench that each run used, see :doc:`../reproducibility`.
+
+The problem needs an extra package:
 
 .. code-block:: bash
 
@@ -49,8 +66,9 @@ small run.
 The variables
 -------------
 
-There are 13: the width of the splitter at 13 places, evenly spaced from its start to its end. Each
-one can be between 0.4 and 1.6 µm. The third column shows the published splitter from the picture:
+The variables are the widths of the splitter at some places, evenly spaced from its start to its end.
+Each one can be between 0.4 and 1.6 µm. By default, there are 13. The third column shows the
+published splitter from the picture:
 
 ======== ===================== =========
 Variable Behind the start (µm) Published
@@ -100,7 +118,8 @@ Value Light that arrives
 10    A tenth
 ===== =====================
 
-A few splitters have known values. This table shows the loss at each wavelength, too:
+A few splitters have known values with the default settings. This table shows the loss at each
+wavelength, too:
 
 =============================== ====== ====== ====== ======
 Splitter                        1.50   1.55   1.60   Value
@@ -113,6 +132,31 @@ All widths 0.5                  4.821  4.450  4.130  4.467
 
 The light cannot be measured perfectly. Even a single strip that simply goes on has a value of 0.003
 instead of 0.
+
+
+Other splitters
+---------------
+
+This splitter is longer and has fewer variables, and its two strips are further apart:
+
+.. code-block:: json
+
+   "problem": {
+     "name": "light_splitter",
+     "parameters": {"widths": 8, "length": 3, "gap": 0.3}
+   }
+
+- **More widths allow finer shapes,** but every width is a variable, which makes the search harder.
+  With 2, the splitter is a straight cone. The simulation uses squares of 0.05 µm, so widths that are
+  closer together make no sense. A splitter of 2 µm should have at most 41.
+- **The length decides which shapes are good,** because the waves add up at other places. A shape that
+  is good for one length can be bad for another.
+- **A longer splitter takes longer to simulate.** The area is larger, and the light needs more time.
+- **A larger gap is harder,** because the light has to move further apart in the same length. With more
+  than 0.6 µm, even the widest splitter would not reach the outer edges of the two strips. With less
+  than 0.1 µm, half of the gap would be smaller than a square of the simulation.
+- **Every setting is another problem.** Values of runs with different settings cannot be compared, and
+  ``samabench compare`` treats them as different problems.
 
 
 How it is calculated
@@ -130,7 +174,8 @@ calculation:
 #. A short pulse with all three wavelengths starts in the single strip. It has the form in which
    such a strip guides light. BeamZ follows the electric and the magnetic field in tiny steps of
    time, for 400 femtoseconds. A femtosecond is a millionth of a billionth of a second. After that,
-   the light has passed.
+   the light has passed. A splitter that is longer than 2 µm gets 200 femtoseconds for each
+   micrometre.
 #. Behind the splitter, the field is compared with the form in which the two strips guide light.
    Only this share counts. Light beside the strips is lost.
 
@@ -165,8 +210,8 @@ Sources
 Hochberg, `A compact and low loss Y-junction for submicron silicon waveguide
 <https://doi.org/10.1364/OE.21.001310>`_, Optics Express 21(1), 1310-1316, 2013. They searched for
 the best 13 widths of a splitter with these strips and this length, then built and measured it. The
-strips, the length, the smooth curve and the published widths are theirs. The values cannot be
-compared with theirs, because these things differ:
+strips, the default settings, the smooth curve and the published widths are theirs. The values
+cannot be compared with theirs, because these things differ:
 
 =================== ================================ =========================================
 \                   ``light_splitter``               The study
