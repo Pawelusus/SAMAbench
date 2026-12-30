@@ -824,4 +824,5 @@ Unusable runs are filtered in the same way. Those whose setup is unknown always 
 list, because they could belong to the runs you chose.
 
 :doc:`plotting` shows how to draw the results, and :doc:`api/analysis` describes all functions and
-classes.
+classes. For the functions of COCO, :doc:`coco` shows how to compare your setups with published
+results.

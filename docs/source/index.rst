@@ -23,6 +23,7 @@ Start with the :doc:`quickstart`.
    comparing
    grouping
    plotting
+   coco
    reproducibility
 
 .. toctree::

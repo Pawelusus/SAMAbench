@@ -23,9 +23,13 @@ Run writer          Saves what happens.
 =================== =====================================================================
 
 Only the managed algorithm calls the problem. No evaluation can therefore be forgotten in
-the count or in the archive. The one exception comes after a run: ``samabench calculate-fitness``
-evaluates candidates that the run only predicted, to :ref:`judge the predictions <ranking>`. These
-values are in a file of their own and are not part of the run.
+the count or in the archive. There are two exceptions, both after a run, and neither changes its
+result:
+
+* ``samabench calculate-fitness`` evaluates candidates that the run only predicted, to :ref:`judge the
+  predictions <ranking>`. These values are in a file of their own and are not part of the run.
+* ``samabench compare-coco`` and ``samabench export-coco`` evaluate all candidates of a run again, so
+  that COCO can write :doc:`files of its own <coco>`.
 
 
 The loop
