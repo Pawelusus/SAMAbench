@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Comparison on the functions of COCO</title>
+<style>
+:root { color-scheme: light; --line: #dcdfe6; --link: #28407a }
+body { margin: 0; display: grid; grid-template-columns: 19rem minmax(0, 1fr); font: 15px/1.5 system-ui, sans-serif; color: #1d2330; background: #f5f6f8 }
+nav { position: sticky; top: 0; height: 100vh; overflow: auto; box-sizing: border-box; padding: 1.2rem 1rem; background: #fff; border-right: 1px solid var(--line); font-size: 13.5px }
+nav b, nav i { display: block; margin: 1rem 0 .2rem }
+nav i { margin-top: .5rem }
+nav a { display: block; padding: .15rem .4rem; border-radius: 4px; color: var(--link); text-decoration: none }
+nav a:hover, nav a:focus { background: #e9eefb }
+main { box-sizing: border-box; width: 100%; max-width: 80rem; padding: 1.5rem 2rem 4rem }
+h1 { margin: .2rem 0 1rem; font-size: 1.6rem }
+h2 { margin: 2.5rem 0 .5rem; font-size: 1.3rem }
+h3 { margin: 1rem 0 .6rem; font-size: 1.05rem }
+p { max-width: 46rem }
+section { margin: 1rem 0; padding: .2rem 1.2rem 1rem; scroll-margin-top: 1rem; background: #fff; border: 1px solid var(--line); border-radius: 8px }
+section div { overflow-x: auto }
+img { display: block; width: 100%; max-width: 58rem }
+summary { cursor: pointer; color: var(--link) }
+table { border-collapse: collapse; font-size: 13.5px; font-variant-numeric: tabular-nums }
+td, th { padding: .25rem .6rem; border-bottom: 1px solid var(--line); text-align: left; font-weight: 400 }
+thead th, thead td { font-weight: 600 }
+section > div td:nth-child(n+5), section > div td:first-child { text-align: right }
+input { box-sizing: border-box; width: min(20rem, 100%); padding: .4rem .6rem; font: inherit; border: 1px solid #9aa3b5; border-radius: 6px }
+pre { white-space: pre-wrap; font-size: 13px }
+@media (max-width: 60rem) {
+  body { display: block }
+  nav { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line) }
+  main { padding: 1rem }
+}
+</style>
+</head>
+<body>
+<nav>
+<a href="#top">How to read this page</a>
+<a href="#notes">What is not on it</a>
+$links
+</nav>
+<main>
+<h1 id="top">Comparison on the functions of COCO</h1>
+<p>All setups have in common: $shared.</p>
+<p><b>Best values.</b> The table has the median distance of the runs from the best possible value, after some
+numbers of evaluations. Lower is better. Compare setups only if they ran on the same instances, or on enough of them.
+The field above the table takes the beginnings of words, such as "tab pre" for tabicl and tabpfn with preselection.</p>
+<p><b>Pictures.</b> A curve shows which share of COCO's targets was reached after some number of evaluations. Higher is
+better, and so is further to the left. A name has the same colour in all pictures. The horizontal axis has the evaluations divided by the number of variables, as a
+power of ten: with 10 variables, 1 means 100 evaluations and 2 means 1000. The line from the end of a curve leads to
+its name. "best 2009" is COCO's reference: for every target, the best optimizer of that year. The heading of a picture
+says what its setups have in common.</p>
+<p><b>COCO's tables</b>, below the pictures. The first row has five targets, from easy to hard, each with the
+evaluations that "best 2009" needed. The rows below say how many times as many the others needed. A small number in
+front, such as .7, is the share of the runs that reached the target, if it was not all of them. The small numbers behind
+a value say how far chance could have moved it. The last column counts the runs that reached the hardest target.</p>
+$chapters
+<h2 id="notes">What is not on this page</h2>
+<pre>$notes</pre>
+</main>
+<script>
+for (const field of document.querySelectorAll("input")) {
+  field.addEventListener("input", () => {
+    const words = field.value.toLowerCase().split(/\s+/).filter(Boolean);
+    for (const row of field.closest("section").querySelectorAll("tbody tr")) {
+      const name = row.cells[1].textContent.toLowerCase().split(/[\s·(),=]+/);
+      row.hidden = !words.every(word => name.some(part => part.startsWith(word)));
+    }
+  });
+}
+</script>
+</body>
+</html>
