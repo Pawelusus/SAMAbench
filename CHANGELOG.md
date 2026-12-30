@@ -1,3 +1,128 @@
+## v0.3.0 (2026-12-30)
+
+### BREAKING CHANGE
+
+- "samabench config.json" becomes "samabench run config.json"
+- "samabench config.json" becomes "samabench run config.json"
+
+### Feat
+
+- **problems**: add widths, length and gap to light_splitter
+- **problems**: add bars and material_limit to cantilever_beam
+- **problems**: add discharges to battery_design
+- **cli**: show runs next to published results on one page
+- **cli**: export runs to COCO
+- **analysis**: name folders after setups
+- **cli**: draw how well surrogates rank candidates
+- **cli**: show how well surrogates rank candidates
+- **cli**: calculate the fitness of predicted candidates
+- **cli**: draw a heat map of two parts
+- **cli**: compare the values of one part
+- **analysis**: test two sides over several groups
+- **cli**: show the average places over all problems
+- **cli**: test every setup against every other
+- **cli**: test the first setup against the others
+- **analysis**: test the difference between setups
+- **cli**: show only the best setups in plots
+- **cli**: draw the times as bars
+- **cli**: draw the final results as boxes
+- **cli**: draw the curves of finished runs
+- **analysis**: choose what every setup looks like in a plot
+- **problems**: add light_splitter
+- **problems**: add battery_design
+- **surrogates**: make the settings of tabicl and tabpfn configurable
+- **surrogates**: make the settings of svc configurable
+- **surrogates**: make the settings of rbf configurable
+- **surrogates**: add random_forest
+- **surrogates**: add kriging
+- save every setting of the surrogate
+- **cli**: add --times to compare
+- **analysis**: compare the times of runs
+- save how long the evaluations took
+- **analysis**: name COCO's functions by their numbers
+- **problems**: add bbob, the functions of COCO
+- **problems**: add cantilever_beam
+- **cli**: compare runs with "samabench compare"
+- **analysis**: write the tables for LaTeX
+- **analysis**: say which runs used different software
+- **analysis**: compare the final results of setups
+- **analysis**: name setups by what makes them different
+- **analysis**: choose runs with filters
+- **analysis**: read the results of many runs
+- **analysis**: tell problems and setups apart
+- **cli**: run many configs with "samabench run"
+- **batch**: run many experiments at once
+- **batch**: find and check the runs of many configs
+- **cli**: start an experiment with "samabench run"
+- **cli**: run many configs with "samabench run"
+- **batch**: run many experiments at once
+- **batch**: find and check the runs of many configs
+- **cli**: start an experiment with "samabench run"
+- **optimizers**: add differential_evolution
+- **surrogates**: add tabpfn_classifier
+- **surrogates**: add tabicl_classifier
+- **surrogates**: add svc
+- **managed**: save scores and select by them
+- **runner**: refuse scores where fitness is needed
+- **managed**: fit a surrogate to good and bad measurements
+- **surrogates**: add a base class for surrogates that return scores
+- **managed**: decide which measurements are good
+- **surrogates**: choose between two models of tabpfn
+- **problems**: add rosenbrock
+- **problems**: add ackley
+- **problems**: add rastrigin
+- **problems**: move the default space of sphere off its best point
+- **surrogates**: check the weight file of tabicl before a run
+- **surrogates**: add the tabicl surrogate
+- **strategies**: add generation_based
+- **strategies**: let preselection select within groups
+- **strategies**: add preselection
+- **runner**: name the strategy and the optimizer that do not fit together
+- **runner**: warn at the end of a run about skipped fits
+- **runner**: name the surrogate model in the provenance
+- **runner**: run experiments with a surrogate
+- **runner**: check how many measurements a surrogate gets
+- **runner**: build the surrogate that a config names
+- **config**: accept the sections of a surrogate
+- **strategies**: add the individual-based strategy
+- **optimizers**: let the genetic algorithm propose larger generations
+- **optimizers**: refuse impossible settings of the genetic algorithm
+- **optimizers**: add the genetic algorithm
+- **surrogates**: check the weight file of tabpfn before a run
+- **surrogates**: add the tabpfn surrogate
+- **surrogates**: refuse measurements that rbf cannot learn from
+- **surrogates**: add the rbf surrogate
+- **managed**: save the predictions of a failed iteration
+- **managed**: save every prediction with its evaluation
+- **managed**: allow generations that are only predicted
+- **managed**: tell the optimizer the predicted fitness
+- **managed**: show the strategy the predicted fitness
+- **managed**: skip a fit that the surrogate cannot do
+- **managed**: predict with the fitted surrogate
+- **managed**: fit the surrogate when it is due
+- **managed**: scale candidates and fitness for the surrogate
+- **managed**: check and time every call to the surrogate
+- **core**: add the surrogate interface
+- **archive-management**: add a rule that selects the closest
+- **archive-management**: add a rule that selects the best
+- **archive-management**: add a rule that selects the newest
+- **archive-management**: add a rule that selects all measurements
+- **core**: add the archive management interface
+- **training**: add a strategy that counts iterations
+- **training**: add a strategy that counts evaluations
+- **training**: add a strategy that fits in every iteration
+- **core**: add the training strategy interface
+
+### Fix
+
+- **batch**: delete the temporary files of a stopped run
+- accept the saved config of every problem
+
+### Refactor
+
+- **analysis**: collect the results apart from the tables
+- **surrogates**: state the type of the model setting of tabpfn
+
 ## v0.2.0 (2026-12-27)
 
 ### Feat
