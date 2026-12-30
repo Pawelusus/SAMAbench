@@ -14,7 +14,7 @@ CANDIDATE = np.array([[80, 70, 12, 0.3, 0.4, 5, 6]])
 TELEMETRY = "PYBAMM_DISABLE_TELEMETRY"
 
 
-def test_value_is_the_mean_energy_of_both_discharges_per_litre() -> None:
+def test_value_is_the_mean_energy_of_all_discharges_per_litre() -> None:
     # 80 + 70 + 12 micrometres and 28 for the foils, times 0.1027 square metres
     values = BatteryDesign(lambda cell: [20, 10]).evaluate_batch(CANDIDATE)
     assert values == pytest.approx((768.7,), abs=0.1)
@@ -42,6 +42,13 @@ def test_failed_simulation_makes_the_value_0() -> None:
 def test_number_of_cycles_cannot_be_negative() -> None:
     with pytest.raises(ComponentError, match="cycles must be at least 0") as caught:
         problems.create("battery_design", {"cycles": -1})
+    assert caught.value.code is IssueCode.INVALID_COMPONENT_PARAMETERS
+
+
+@pytest.mark.parametrize("discharges", [[], [[0.4, 25]], [[5, -273.15]]])
+def test_impossible_discharges_are_refused(discharges: list[list[float]]) -> None:
+    with pytest.raises(ComponentError, match="discharges") as caught:
+        problems.create("battery_design", {"discharges": discharges})
     assert caught.value.code is IssueCode.INVALID_COMPONENT_PARAMETERS
 
 

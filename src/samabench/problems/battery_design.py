@@ -3,14 +3,21 @@
 import os
 from collections.abc import Callable, Sequence
 from functools import partial
-from typing import Any, Final
+from typing import Annotated, Any, Final
 
 import numpy as np
+from pydantic import Field
 
 from samabench.core.arrays import FloatMatrix, FloatVector
 from samabench.core.component_config import ComponentConfig
 from samabench.core.constants import ObjectiveDirection
 from samabench.registry.builtins import problems
+
+# PyBaMM ends a discharge after 24 hours. With less current, the cells that store the most
+# would not be empty by then, and count as failed.
+Amperes = Annotated[float, Field(ge=0.5)]
+Celsius = Annotated[float, Field(gt=-273.15)]
+Discharges = Annotated[tuple[tuple[Amperes, Celsius], ...], Field(min_length=1)]
 
 # PyBaMM's name of each variable and its bounds. Lengths are in micrometres here and in
 # metres in PyBaMM, which marks them with "[m]".
@@ -29,8 +36,6 @@ _FOILS = 12.0 + 16.0
 _MICROMETRE = 1e-6
 # The size of the layers, if they are unrolled, in square metres.
 _AREA = 0.065 * 1.58
-# The current in amperes and the temperature in degrees Celsius of each discharge.
-_DISCHARGES = ((5.0, 25.0), (15.0, 15.0))
 _EMPTY_AT = 2.5  # volts
 # How the cell ages: each time it is used and charged, a film on the particles of the
 # negative electrode takes up lithium.
@@ -48,9 +53,9 @@ _FILM = {"SEI": "ec reaction limited"}
 class BatteryDesign:
     """Maximizes the energy that a battery cell delivers for each litre of its layers.
 
-    The cell is discharged twice, once under normal and once under demanding conditions.
-    The value is the mean energy of both in watt-hours per litre, or 0 if one of the
-    simulations failed.
+    The charged cell is discharged under one or more conditions. The value is the mean
+    energy of all discharges in watt-hours per litre, or 0 if one of the simulations
+    failed.
 
     Args:
         simulate: Gets PyBaMM's parameters to change. It returns the energy of each
@@ -119,13 +124,15 @@ def _to_parameters(candidate: FloatVector) -> dict[str, float]:
 
 
 def _simulate(
-    pybamm: Any, cycles: int, parameters: dict[str, float]
+    pybamm: Any, cycles: int, discharges: Discharges, parameters: dict[str, float]
 ) -> list[float] | None:
     """Simulate how a charged cell ages and what it delivers afterwards.
 
     Args:
         pybamm: The package PyBaMM.
         cycles: How often the cell is used and charged again before it is measured.
+        discharges: The current in amperes and the temperature in degrees Celsius of each
+            discharge.
         parameters: What to change in PyBaMM's description of the cell LG M50.
 
     Returns:
@@ -143,7 +150,7 @@ def _simulate(
             return None
         model = model.set_initial_conditions_from(aged, inplace=False)
     energies = []
-    for current, celsius in _DISCHARGES:
+    for current, celsius in discharges:
         step = f"Discharge at {current} A until {_EMPTY_AT} V"
         solution = _solve(pybamm, model, parameters, celsius, [step])
         if solution is None:
@@ -199,12 +206,17 @@ def _solve(
 
 
 @problems.register("battery_design", example={}, extra="battery")
-def create_battery_design(*, cycles: int = 0) -> BatteryDesign:
+def create_battery_design(
+    *, cycles: int = 0, discharges: Discharges = ((5.0, 25.0), (15.0, 15.0))
+) -> BatteryDesign:
     """Build ``battery_design``.
 
     Args:
         cycles: How often the cell is used and charged again before its energy is
             measured, at least 0. With 0, the cell is new.
+        discharges: How its energy is measured, at least one pair of the current in
+            amperes, at least 0.5, and the temperature in degrees Celsius. Every
+            discharge starts with the same charged cell.
 
     Raises:
         ValueError: If ``cycles`` is negative.
@@ -215,4 +227,4 @@ def create_battery_design(*, cycles: int = 0) -> BatteryDesign:
     os.environ.setdefault("PYBAMM_DISABLE_TELEMETRY", "true")
     import pybamm
 
-    return BatteryDesign(partial(_simulate, pybamm, cycles))
+    return BatteryDesign(partial(_simulate, pybamm, cycles, discharges))
