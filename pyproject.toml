@@ -28,7 +28,7 @@ plots = [
 
 coco = [
     "coco-experiment>=2.8.2",
-    "cocopp>=2.9.1",
+    "cocopp>=2.9.5",
 ]
 
 surrogates = [
