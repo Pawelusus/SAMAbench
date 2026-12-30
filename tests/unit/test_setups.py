@@ -8,6 +8,7 @@ from samabench.analysis.setups import (
     Component,
     Setup,
     differing_parts,
+    folder_names,
     label_components,
     problem_of,
     setup_of,
@@ -161,3 +162,18 @@ def test_parameters_are_shown_only_where_names_are_equal(
     found = [Component(name, parameters) for name, parameters in components]
     # A component that occurs again needs no parameters to be told from itself.
     assert label_components(found + found) == dict(zip(found, labels, strict=True))
+
+
+def test_folder_names_show_only_what_is_needed(tmp_path: Path) -> None:
+    first = setup(tmp_path)
+    assert folder_names([first, first]) == {
+        first: "rbf-individual_based-most_recent-random_search"
+    }
+    more = setup(tmp_path, surrogate=named("rbf", smoothing=0.5, kernel="a, b"))
+    later = setup(tmp_path, training_strategy=named("periodic_iterations"))
+    assert list(folder_names([first, more, later]).values()) == [
+        "rbf-individual_based-most_recent-random_search-every_iteration",
+        "rbf-kernel-a-b-smoothing-0_5-individual_based-most_recent-random_search"
+        "-every_iteration",
+        "rbf-individual_based-most_recent-random_search-periodic_iterations",
+    ]
