@@ -206,12 +206,24 @@ What to know about it
 Sources
 -------
 
-**The problem** follows Y. Zhang, S. Yang, A. E.-J. Lim, G.-Q. Lo, C. Galland, T. Baehr-Jones and M.
-Hochberg, `A compact and low loss Y-junction for submicron silicon waveguide
-<https://doi.org/10.1364/OE.21.001310>`_, Optics Express 21(1), 1310-1316, 2013. They searched for
-the best 13 widths of a splitter with these strips and this length, then built and measured it. The
-strips, the default settings, the smooth curve and the published widths are theirs. The values
-cannot be compared with theirs, because these things differ:
+- **The problem:** Y. Zhang and others, `A compact and low loss Y-junction for submicron silicon
+  waveguide <https://doi.org/10.1364/OE.21.001310>`_, Optics Express 21(1), 1310-1316, 2013.
+- **The program:** Q. Wach, `BeamZ: CUDA-accelerated Differentiable FDTD for Photonics
+  <https://doi.org/10.5281/zenodo.25104151>`_, version 0.7.0, 2026.
+- **From three to two dimensions:** V. Nikkhah and others, `Inverse-designed low-index-contrast
+  structures on silicon photonics platform for vector-matrix multiplication
+  <https://arxiv.org/abs/2302.00793>`_, arXiv:2302.00793, 2023. The index of 2.848 was calculated in
+  this way.
+- **The index of silicon,** 3.476 at 1.55 µm: H. H. Li, `Refractive index of silicon and germanium and
+  its wavelength and temperature derivatives <https://doi.org/10.1063/1.555624>`_, Journal of
+  Physical and Chemical Reference Data 9, 561, 1980.
+- **The index of glass,** 1.444 at 1.55 µm: D. B. Leviton and B. J. Frey, `Temperature-dependent
+  absolute refractive index measurements of synthetic fused silica
+  <https://doi.org/10.1117/12.672853>`_, SPIE Proceedings 6273, 62732K, 2006 (`free copy
+  <https://ntrs.nasa.gov/citations/20070018851>`_).
+
+The strips, the default settings, the smooth curve and the published widths are those of the first
+study. Values cannot be compared with it, because these things differ:
 
 =================== ================================ =========================================
 \                   ``light_splitter``               The study
@@ -222,28 +234,5 @@ Bounds              0.4 to 1.6 µm for every width    Not stated
 Optimizer           Any of SAMAbench                 Particle swarm, 30 candidates at a time
 =================== ================================ =========================================
 
-At 1.55 µm, they state a loss below 0.2 dB for their simulation in two dimensions. Here, it is 0.17.
-
-**The program** is Q. Wach, `BeamZ: CUDA-accelerated Differentiable FDTD for Photonics
-<https://doi.org/10.5281/zenodo.25104151>`_, version 0.7.0, 2026. SiEPIC, an open toolkit for such
-chips, `used an older version of it
-<https://github.com/SiEPIC/gds_fdtd/blob/main/benchmarks/DEVICE_RESULTS.md>`_ for a splitter with
-the same 13 widths, in three dimensions. At 1.55 µm, the loss from the single strip to one of the
-two was 3.17 dB, and 3.20 dB with two commercial programs. Without any loss, it would be 3.01 dB,
-because each strip gets half of the light.
-
-**From three to two dimensions:** V. Nikkhah and others, `Inverse-designed low-index-contrast
-structures on silicon photonics platform for vector-matrix multiplication
-<https://arxiv.org/abs/2302.00793>`_, arXiv:2302.00793, 2023. One section explains why a flat chip
-can be calculated as if it had only one index in each place. SAMAbench's index was calculated in
-this way, for a silicon layer of 220 nm in glass.
-
-**The index of silicon** comes from H. H. Li, `Refractive index of silicon and germanium and its
-wavelength and temperature derivatives <https://doi.org/10.1063/1.555624>`_, Journal of Physical and
-Chemical Reference Data 9, 561, 1980. It compares the measurements of many studies and recommends
-3.476 for silicon at 1.55 µm.
-
-**The index of glass** comes from D. B. Leviton and B. J. Frey, `Temperature-dependent absolute
-refractive index measurements of synthetic fused silica <https://doi.org/10.1117/12.672853>`_, SPIE
-Proceedings 6273, 62732K, 2006 (`free copy <https://ntrs.nasa.gov/citations/20070018851>`_). They
-measured 1.444 at 1.55 µm.
+At 1.55 µm, the study states a loss below 0.2 dB for its simulation in two dimensions. Here, the same
+splitter loses 0.17 dB.

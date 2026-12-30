@@ -237,11 +237,26 @@ What to know about it
 Sources
 -------
 
-**The problem** follows D. Han, M. Lee and I. Lee, `LLM-Assisted Multi-Fidelity Bayesian
-Optimization: Fusing Expert Knowledge with Numerical Data <https://arxiv.org/abs/2611.24377>`_,
-arXiv:2611.24377, 2026. The study uses this battery to test an optimizer. The seven variables, both
-default discharges, the cell and the model are the same. The values cannot be compared with theirs,
-because these things differ, and the ageing is SAMAbench's own addition:
+- **The problem:** D. Han, M. Lee and I. Lee, `LLM-Assisted Multi-Fidelity Bayesian Optimization:
+  Fusing Expert Knowledge with Numerical Data <https://arxiv.org/abs/2611.24377>`_,
+  arXiv:2611.24377, 2026.
+- **The cell,** ``Chen2020``: C.-H. Chen and others, `Development of Experimental Techniques for
+  Parameterization of Multi-scale Lithium-ion Battery Models
+  <https://doi.org/10.1149/1945-7111/ab9050>`_, Journal of The Electrochemical Society 167(8),
+  080534, 2020.
+- **The model:** S. G. Marquis and others, `An asymptotic derivation of a single particle model with
+  electrolyte <https://doi.org/10.1149/2.0341915jes>`_, Journal of The Electrochemical Society
+  166(15), A3693-A3706, 2019 (`preprint <https://arxiv.org/abs/1905.12553>`_), section 2.
+- **The cycle of the ageing:** S. E. J. O'Kane and others, `Lithium-ion battery degradation: how to
+  model it <https://arxiv.org/abs/2112.02037>`_, arXiv:2112.02037, 2022.
+- **The film:** PyBaMM's model ``ec reaction limited`` with the `example numbers
+  <https://docs.pybamm.org/en/stable/source/api/parameters/parameter_sets.html>`_ in ``Chen2020``.
+- **The program:** V. Sulzer and others, `Python Battery Mathematical Modelling (PyBaMM)
+  <https://doi.org/10.5334/jors.309>`_, Journal of Open Research Software 9(1), 14, 2021.
+
+The seven variables, the default discharges, the cell and the model are those of the first study. The
+ageing is SAMAbench's own addition. Values cannot be compared with the study, because these things
+differ:
 
 ====================== ============================ =====================================
 \                      ``battery_design``           The study
@@ -251,33 +266,3 @@ Volume                 With both foils              Only the electrodes and the 
 Precision of the       A relative error of 0.000001 A relative error of 0.0001 for each
 solver                 for each step                step
 ====================== ============================ =====================================
-
-**The original cell** was measured by C.-H. Chen, F. Brosa Planella, K. O'Regan, D. Gastol, W. D.
-Widanage and E. Kendrick, `Development of Experimental Techniques for Parameterization of
-Multi-scale Lithium-ion Battery Models <https://doi.org/10.1149/1945-7111/ab9050>`_, Journal of The
-Electrochemical Society 167(8), 080534, 2020. They opened cells of this type and measured 35
-numbers that a simulation needs, such as the thickness of the layers and the size of the particles.
-Then they changed eight of them, until the simulated voltage was close to that of a real cell.
-``Chen2020`` holds the changed numbers.
-
-**The model** is explained by S. G. Marquis, V. Sulzer, R. Timms, C. P. Please and S. J. Chapman,
-`An asymptotic derivation of a single particle model with electrolyte
-<https://doi.org/10.1149/2.0341915jes>`_, Journal of The Electrochemical Society 166(15),
-A3693-A3706, 2019 (`preprint <https://arxiv.org/abs/1905.12553>`_). The article is about a simpler
-model, but its second section describes the full one, with a drawing and all equations. PyBaMM names
-it as the source of its version.
-
-**The cycle** is the standard one of S. E. J. O'Kane, W. Ai, G. Madabattula, D. Alonso Alvarez, R.
-Timms, V. Sulzer, J. S. Edge, B. Wu, G. J. Offer and M. Marinescu, `Lithium-ion battery degradation:
-how to model it <https://arxiv.org/abs/2112.02037>`_, arXiv:2112.02037, 2022. They simulate 1000
-cycles of the same kind of cell and explain the ways in which it ages. Their film follows other
-equations and grows much more slowly.
-
-**The film** follows PyBaMM's model ``ec reaction limited``, with the numbers in ``Chen2020``.
-`PyBaMM's documentation
-<https://docs.pybamm.org/en/stable/source/api/parameters/parameter_sets.html>`_ says that these
-numbers are examples and names the studies that they come from.
-
-**The program** is described by V. Sulzer, S. G. Marquis, R. Timms, M. Robinson and S. J. Chapman,
-`Python Battery Mathematical Modelling (PyBaMM) <https://doi.org/10.5334/jors.309>`_, Journal of
-Open Research Software 9(1), 14, 2021.
