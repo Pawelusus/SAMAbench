@@ -1,6 +1,7 @@
 """Says which problem and which setup a run had, and how to name them."""
 
 import json
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, fields
 from typing import Any
@@ -58,6 +59,8 @@ class Setup:
 
 
 PARTS = tuple(part.name for part in fields(Setup))
+# The names of folders leave these out if all setups agree on them.
+_RARELY_COMPARED = ("training_strategy", "initial_design")
 
 
 def problem_of(config: AppConfig) -> Component:
@@ -158,6 +161,34 @@ def label_components(components: Iterable[Component]) -> dict[Component, str]:
         for group in alike.values()
         for component, label in zip(group, _labels(group), strict=True)
     }
+
+
+def folder_names(setups: Iterable[Setup]) -> dict[Setup, str]:
+    """Name the folders for several setups.
+
+    Args:
+        setups: The setups. The same one can occur more than once.
+
+    Returns:
+        A name for each setup, such as
+        ``rbf-preselection-best_measured-max_size-30-genetic_algorithm``. It has only
+        letters, digits, ``-`` and ``_``. The training strategy and the initial design are
+        part of it only if the setups differ in them, and parameters only where
+        ``label_components`` shows them.
+    """
+    different = list(dict.fromkeys(setups))
+    differing = differing_parts(different)
+    labels = {
+        part: label_components(getattr(setup, part) for setup in different)
+        for part in PARTS
+        if part in differing or part not in _RARELY_COMPARED
+    }
+    names = {}
+    for setup in different:
+        name = "-".join(labels[part][getattr(setup, part)] for part in labels)
+        name = re.sub(r"[(=]|, ", "-", name).replace(")", "")
+        names[setup] = re.sub(r"[^A-Za-z0-9_-]", "_", name)
+    return names
 
 
 def value_text(value: object) -> str:
